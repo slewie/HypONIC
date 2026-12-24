@@ -5,6 +5,32 @@
 the hyperparameters of machine learning models. The library provides a simple interface for Sklearn, XGBoost, LightGBM models.
 
 *Documentation*: https://hyponic.readthedocs.io/en/latest/
+
+## Known limitations in 0.1.1
+
+- HypONIC ranks models on their training data. Evaluate the selected model on
+  held-out data before drawing conclusions about generalization.
+- The built-in classification losses receive predicted labels. Binary cross-entropy
+  can return NaN, and multiclass log loss can favor incorrect predictions.
+- PSO and IWPSO can lose personal bests. GA can miss the best observed score
+  during maximization and fails on single-parameter searches.
+- Check that objective values are finite. The optimizers can propagate NaN or
+  infinity into their results.
+
+## Running the tests
+
+From the repository root in a fresh virtual environment, run
+
+```bash
+python -m pip install . pytest
+python -m pytest -q
+```
+
+The CPU suite runs on Linux and Windows. Use `python -m pytest -q -rx` to see
+known failures and their task IDs. Each expected failure is strict, so a fix
+will fail CI until its marker is removed. Use `--runxfail` to reproduce the
+underlying failures. The timing scripts in `experiments/` run separately.
+
 ## Library Structure
 ```
 |-- hyponic/
