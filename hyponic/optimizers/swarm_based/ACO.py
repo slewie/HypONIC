@@ -1,9 +1,9 @@
-from hyponic.optimizers.base_optimizer import BaseOptimizer
+from hyponic.optimizers.population import PopulationOptimizer
 
 import numpy as np
 
 
-class ACO(BaseOptimizer):
+class ACO(PopulationOptimizer):
     """
     Ant Colony Optimization (ACO)
 
@@ -39,10 +39,21 @@ class ACO(BaseOptimizer):
     >>> print(aco.get_best_solution())
     """
 
-    def __init__(self, epoch: int = 10, population_size: int | None = None, minmax: str = None, alpha: float = 1,
-                 beta: float = 1, rho: float = 0.5, q: float = 1,
-                 verbose: bool = False, mode: str = 'single', n_workers: int = 4, early_stopping: int | None = None,
-                 **kwargs):
+    def __init__(
+        self,
+        epoch: int = 10,
+        population_size: int | None = None,
+        minmax: str = None,
+        alpha: float = 1,
+        beta: float = 1,
+        rho: float = 0.5,
+        q: float = 1,
+        verbose: bool = False,
+        mode: str = "single",
+        n_workers: int = 4,
+        early_stopping: int | None = None,
+        **kwargs,
+    ):
         """
         :param epoch: number of iterations
         :param population_size: number of individuals in the population
@@ -57,9 +68,8 @@ class ACO(BaseOptimizer):
         :param rho: the pheromone evaporation rate
         :param q: the pheromone intensity
         """
-        super().__init__(population_size=population_size, **kwargs)
+        super().__init__(population_size=population_size, minmax=minmax, **kwargs)
         self.epoch = epoch
-        self.minmax = minmax
         self.verbose = verbose
         self.mode = mode
         self.n_workers = n_workers
@@ -71,10 +81,6 @@ class ACO(BaseOptimizer):
         self.q = q
 
         self.pheromone = None
-        self.population = None
-        self.scores = None
-        self.best_score = None
-        self.best_solution = None
 
     def _before_initialization(self):
         super()._before_initialization()
@@ -90,60 +96,28 @@ class ACO(BaseOptimizer):
     def initialize(self, problem_dict):
         super().initialize(problem_dict)
 
-        self.pheromone = np.ones((self.population_size, self.dimensions))
-        self.best_score = np.inf if self.minmax == 'min' else -np.inf
-
-        self.population = np.random.uniform(low=self.lb, high=self.ub, size=(self.population_size, self.dimensions))
-        self.scores = np.zeros(self.population_size)
-        for i in range(self.population_size):
-            self.scores[i] = self.function(self.population[i])
-            if self._minmax()(self.scores[i]) < self._minmax()(self.best_score):
-                self.best_score = self.scores[i]
-                self.best_solution = self.population[i]
+        self.pheromone = np.ones_like(self.coords)
+        self._update_pheromone()
 
     def evolve(self, epoch):
-        new_population = np.zeros((self.population_size, self.dimensions))
-        new_scores = np.zeros(self.population_size)
-
+        population = np.empty_like(self.coords)
+        scores = np.empty_like(self.fitness)
         for i in range(self.population_size):
-            ant_position = np.random.uniform(low=self.lb, high=self.ub, size=self.dimensions)
-
+            ant = np.random.uniform(self.lb, self.ub)
             for j in range(self.dimensions):
-                pheromone_weights = self.pheromone[:, j] ** self.alpha
-                heuristic_weights = 1 / (np.abs(ant_position[j] - self.population[:, j]) + 1e-6) ** self.beta
-                probs = pheromone_weights * heuristic_weights
-                probs /= np.sum(probs)
-                ant_position[j] = np.random.choice(self.population[:, j], p=probs)
+                distance = np.abs(ant[j] - self.coords[:, j]) + 1e-6
+                weights = self.pheromone[:, j] ** self.alpha / distance**self.beta
+                total = weights.sum()
+                probs = weights / total if total else None
+                ant[j] = np.random.choice(self.coords[:, j], p=probs)
+            scores[i] = self._evaluate(ant)
+            population[i] = ant
+        self.coords = population
+        self.fitness = scores
+        self._update_pheromone()
 
-            ant_score = self.function(ant_position)
-            self._update_pheromone(ant_score)
-
-            if self._minmax()(ant_score) < self._minmax()(self.best_score):
-                self.best_solution = ant_position
-                self.best_score = ant_score
-
-            new_population[i] = ant_position
-            new_scores[i] = ant_score
-
-        self.population = new_population
-        self.scores = new_scores
-
-    def get_best_score(self):
-        return self.best_score
-
-    def get_best_solution(self):
-        return self.best_solution
-
-    def get_current_best_score(self):
-        return self._minmax()(self.scores.min())
-
-    def get_current_best_solution(self):
-        return self.population[self.scores.argmin()]
-
-    def _initialize_pheromone(self):
-        self.pheromone = np.ones((self.population_size, self.dimensions))
-
-    def _update_pheromone(self, ant_score):
-        delta_pheromone = np.zeros((self.population_size, self.dimensions))
-        delta_pheromone[:, :] = self.q / ant_score
-        self.pheromone = (1 - self.rho) * self.pheromone + self.rho * delta_pheromone
+    def _update_pheromone(self):
+        # Deposit by rank rather than dividing by zero or a signed objective.
+        ranks = self._preference_weights()
+        deposit = self.q * ranks[:, None] / ranks.max()
+        self.pheromone = (1 - self.rho) * self.pheromone + self.rho * deposit
