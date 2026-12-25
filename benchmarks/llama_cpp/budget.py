@@ -23,16 +23,20 @@ def unique(row):
     return (order + remaining)[:CALLS]
 
 
+def pooled(plan, task):
+    return {
+        p
+        for row in plan["rows"]
+        if row["task"] == task and row["seed"] == 0
+        for p in unique(row)
+    }
+
+
 def shortlist(data, plan):
     result = {}
     for task in grid.TASKS:
         train, _ = grid.table(data, task, 0)
-        pool = {
-            p
-            for r in plan["rows"]
-            if r["task"] == task and r["seed"] == 0
-            for p in unique(r)
-        }
+        pool = pooled(plan, task)
         valid = [p for p in sorted(pool) if p != DEFAULT and train[p] is not None]
         result[task] = sorted(valid, key=train.get)[:2]
     return result
@@ -129,6 +133,60 @@ def collect(args, data, plan):
         )
 
 
+def accounting(data, plan, checks):
+    """Count one physical process once, even when both workloads use it."""
+    first = {
+        r["point"]: r["cost_s"]
+        for r in data["rows"]
+        if r["repeat"] == 0 and r["point"] != -1
+    }
+    fresh = checks["rows"]
+    shared = set()
+    lines = [
+        "## Cost of pooled selection",
+        "",
+        "Each task pools six post-processed seed-0 lists. This selection uses more observations than a single 20-call search.",
+        "The first pass already measured every point. The subset column sums recorded attempt seconds for the IDs used. "
+        "It is an allocation of existing measurements, not a timed run of an adaptive optimizer.",
+        "",
+        "| Task | List slots | Distinct IDs | Domain | Subset s | Fresh processes | Fresh s |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    slots = CALLS * len(compare.METHODS)
+    for task in grid.TASKS:
+        ids = pooled(plan, task)
+        shared.update(ids)
+        points = {-1, *checks["spec"]["shortlist"][task]}
+        repeats = [r for r in fresh if r["point"] in points]
+        lines.append(
+            f"| {task} | {slots} | {len(ids)} | {len(grid.ids(task))} | "
+            f"{sum(first[p] for p in sorted(ids)):.2f} | {len(repeats)} | {sum(r['cost_s'] for r in repeats):.2f} |"
+        )
+    cost = sum(r["cost_s"] for r in fresh)
+    subset = sum(first[p] for p in sorted(shared))
+    lines += [
+        f"| Union | {slots * len(grid.TASKS)} | {len(shared)} | {len(first)} | {subset:.2f} | {len(fresh)} | {cost:.2f} |",
+        "",
+        "The union counts shared IDs and repeated measurements once per physical process. Do not add task rows.",
+        "",
+        "| Recorded phase | Processes | Attempt s |",
+        "|---|---:|---:|",
+    ]
+    for k, label in enumerate(("Search table", "Scoring table")):
+        rows = [r for r in data["rows"] if r["repeat"] == k]
+        lines.append(
+            f"| {label} including controls | {len(rows)} | {sum(r['cost_s'] for r in rows):.2f} |"
+        )
+    lines += [
+        f"| Fresh pooled checks | {len(fresh)} | {cost:.2f} |",
+        f"| Total | {len(data['rows']) + len(fresh)} | {sum(r['cost_s'] for r in data['rows']) + cost:.2f} |",
+        "",
+        "These phases exclude preflight, optimizer CPU time, the separate seed-0 comparison checks and the grouping experiment below.",
+        "",
+    ]
+    return lines
+
+
 def render(data, plan, checks):
     if checks["spec"] != spec(data, plan):
         raise ValueError("Changed shortlist or source")
@@ -137,7 +195,8 @@ def render(data, plan, checks):
         "",
         environment.caption(data["machine"]),
         "",
-        "All methods start with the default-equivalent point. Compare with the [original trajectories](comparison.md).",
+        "Post-process the [original trajectories](comparison.md) by prepending the default-equivalent ID to the first 19 proposals. "
+        "This does not change the feedback those optimizers received.",
         "The table is fixed. Each method gets 20 distinct IDs including uniformly sampled replacements for duplicates.",
         "Gaps are means among eligible picks against the observed second-pass minimum.",
         "",
@@ -162,12 +221,13 @@ def render(data, plan, checks):
     fresh = compare.checked_values(checks["rows"], set().union(*leaders.values()))
     lines += [
         "",
+        *accounting(data, plan, checks),
         "## Selection by repeated measurements",
         "",
         "Pool the six seed-0 candidate lists per workload. Remeasure the two best eligible alternatives and default in three new rounds.",
         "Select by the median across fresh processes. Show the untouched second-pass score separately. A dash indicates missing or ineligible.",
         "",
-        "| Task | Alternatives | Selected | Fresh median ms | Second-pass ms | Fresh cost s |",
+        "| Task | Alternatives | Selected | Fresh median ms | Second-pass ms | Fresh only s |",
         "|---|---|---|---:|---:|---:|",
     ]
     for task, points in leaders.items():

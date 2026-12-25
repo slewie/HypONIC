@@ -39,3 +39,18 @@ def test_budget_report():
     obs["spec"]["seed"] = -1
     with pytest.raises(ValueError, match="Changed shortlist"):
         budget.render(data, plan, obs)
+
+
+def test_pooled_cost_counts_shared_observations_once():
+    data, plan = compare_grid.load()
+    obs = json.loads((report.ROOT / "budget.json").read_text())
+    lines = budget.accounting(data, plan, obs)
+    pools = [budget.pooled(plan, t) for t in grid.TASKS]
+    assert list(map(len, pools)) == [32, 50, 52]
+    assert any(
+        line.startswith(f"| Union | 360 | {len(set.union(*pools))} | 64 |")
+        and line.endswith("| 18 | 44.67 |")
+        for line in lines
+    )
+    assert any(line.startswith("| Total | 164 |") for line in lines)
+    assert len({r["point"] for r in obs["rows"]}) == 6

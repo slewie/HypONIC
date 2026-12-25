@@ -2,7 +2,7 @@
 
 Qwen2.5-0.5B-Instruct Q4_K_M · NVIDIA GeForce RTX 4060 Laptop GPU · llama.cpp b13368 · CUDA
 
-All methods start with the default-equivalent point. Compare with the [original trajectories](comparison.md).
+Post-process the [original trajectories](comparison.md) by prepending the default-equivalent ID to the first 19 proposals. This does not change the feedback those optimizers received.
 The table is fixed. Each method gets 20 distinct IDs including uniformly sampled replacements for duplicates.
 Gaps are means among eligible picks against the observed second-pass minimum.
 
@@ -27,12 +27,35 @@ Gaps are means among eligible picks against the observed second-pass minimum.
 | limited | pso | 36.3% | 50 | 9.34 |
 | limited | iwpso | 33.9% | 50 | 11.98 |
 
+## Cost of pooled selection
+
+Each task pools six post-processed seed-0 lists. This selection uses more observations than a single 20-call search.
+The first pass already measured every point. The subset column sums recorded attempt seconds for the IDs used. It is an allocation of existing measurements, not a timed run of an adaptive optimizer.
+
+| Task | List slots | Distinct IDs | Domain | Subset s | Fresh processes | Fresh s |
+|---|---:|---:|---:|---:|---:|---:|
+| short | 120 | 32 | 32 | 101.94 | 9 | 22.63 |
+| long | 120 | 50 | 64 | 154.22 | 9 | 21.75 |
+| limited | 120 | 52 | 64 | 160.66 | 9 | 22.58 |
+| Union | 360 | 58 | 64 | 180.78 | 18 | 44.67 |
+
+The union counts shared IDs and repeated measurements once per physical process. Do not add task rows.
+
+| Recorded phase | Processes | Attempt s |
+|---|---:|---:|
+| Search table including controls | 73 | 223.64 |
+| Scoring table including controls | 73 | 218.02 |
+| Fresh pooled checks | 18 | 44.67 |
+| Total | 164 | 486.33 |
+
+These phases exclude preflight, optimizer CPU time, the separate seed-0 comparison checks and the grouping experiment below.
+
 ## Selection by repeated measurements
 
 Pool the six seed-0 candidate lists per workload. Remeasure the two best eligible alternatives and default in three new rounds.
 Select by the median across fresh processes. Show the untouched second-pass score separately. A dash indicates missing or ineligible.
 
-| Task | Alternatives | Selected | Fresh median ms | Second-pass ms | Fresh cost s |
+| Task | Alternatives | Selected | Fresh median ms | Second-pass ms | Fresh only s |
 |---|---|---|---:|---:|---:|
 | short | [31, 59] | 31 | 191.85 | 190.91 | 22.63 |
 | long | [29, 30] | 30 | 136.99 | 134.79 | 21.75 |

@@ -361,7 +361,10 @@ not change optimizer feedback or use cached timings as fresh observations.
 For noisy selection, pool the six seed-0 lists on the training pass. For each task,
 remeasure default and the two fastest eligible alternatives. Use the median of
 three new process medians, then inspect the selected ID on the separate second
-pass. Rechecks cost extra and overlapping candidates share measurements.
+pass. Rechecks cost extra and overlapping candidates share measurements. The pooled
+choice has access to 120 list slots per task. The cost table separates the
+union of IDs used, both full passes with controls and fresh checks. Each
+process runs both profiles, so adding per-task seconds double counts work.
 
 Finally, compare eight isolated processes against one grouped process with the
 same settings and tests, fixing batch and microbatch at 256. Grouping changes
