@@ -42,3 +42,9 @@ def test_replay_preserves_scores():
     extra["source"] = "other"
     with pytest.raises(ValueError, match="Unrelated"):
         s.render(data, plan, checks, extra)
+
+
+def test_sensitivity_includes_exact_boundary(monkeypatch):
+    monkeypatch.setattr(s.cmp, "SEEDS", range(3))
+    scores = s.scores([1, 2, None], {0: 100.0, 1: 105.0, 2: 105.000001})
+    assert s.summary(scores).startswith("2 | 1 |")

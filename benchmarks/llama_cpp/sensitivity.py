@@ -52,7 +52,9 @@ def scores(picks, table):
         raise ValueError("Invalid sensitivity picks")
     return np.array(
         [
-            100 * (table[p] / table[ref] - 1) if table.get(p) is not None else np.nan
+            cmp.gap_percent(table[p], table[ref])
+            if table.get(p) is not None
+            else np.nan
             for p in picks
         ]
     )

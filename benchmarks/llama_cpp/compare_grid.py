@@ -131,6 +131,15 @@ def load(folder=report.ROOT):
     return data, plan
 
 
+def gap_percent(value, reference):
+    """The median of three PG samples is an integer number of nanoseconds."""
+    ns, base = round(value * 1_000_000), round(reference * 1_000_000)
+    if min(ns, base) <= 0:
+        raise ValueError("Expected positive PG durations in nanoseconds")
+    # Subtract before dividing so the inclusive 5% boundary is exactly 5.0.
+    return 100 * (ns - base) / base
+
+
 def evaluate(rows, task, test):
     """Report failure counts separately from the gaps conditional on success."""
     ref = grid.winner(test)
@@ -140,7 +149,7 @@ def evaluate(rows, task, test):
                 row for row in rows if row["task"] == task and row["method"] == method
             ]
             times = [test.get(row["picks"][i]) for row in runs]
-            gaps = [100 * (v / test[ref] - 1) for v in times if v is not None]
+            gaps = [gap_percent(v, test[ref]) for v in times if v is not None]
             distinct = mean(len(set(r["order"][:n])) for r in runs)
             yield dict(
                 task=task,

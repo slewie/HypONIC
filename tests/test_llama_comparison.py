@@ -45,3 +45,15 @@ def test_reference_requires_matching_checks_and_grid():
     data["rows"][1]["ms"][1] += 1
     with pytest.raises(ValueError, match="Changed training"):
         compare.validate(plan, compare.training(data))
+
+
+def test_inclusive_five_percent_uses_nanoseconds():
+    times = {0: 100.0, 1: 104.999999, 2: 105.0, 3: 105.000001, 4: None}
+    rows = [
+        dict(task="short", method="random", picks=[p], order=[p]) for p in (1, 2, 3, 4)
+    ]
+    result = next(compare.evaluate(rows, "short", times))
+    assert (result["hits"], result["success"], result["runs"]) == (2, 3, 4)
+    assert result["mid"] == compare.gap_percent(0.000021, 0.000020) == 5
+    with pytest.raises(ValueError, match="nanoseconds"):
+        compare.gap_percent(1.0, 0.0)

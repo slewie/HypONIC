@@ -237,7 +237,7 @@ def render(data, plan, checks):
             ]
             duplicate = mean(1 - len(set(r["order"][:CALLS])) / CALLS for r in rows)
             chosen = [test.get(compare.best(unique(r), train)) for r in rows]
-            gaps = [100 * (v / test[ref] - 1) for v in chosen if v is not None]
+            gaps = [compare.gap_percent(v, test[ref]) for v in chosen if v is not None]
             lines.append(
                 f"| {task} | {method} | {duplicate:.1%} | {len(gaps)} | {report.shown(mean(gaps) if gaps else None)} |"
             )
