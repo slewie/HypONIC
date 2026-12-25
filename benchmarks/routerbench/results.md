@@ -84,13 +84,23 @@ Both targets use the same proposals. Below, validation cost and test ranges are 
 
 ## Paired comparisons at the same proposal budget
 
-IWPSO minus batched TPE for the primary selection. Values are mean differences across all paired seeds, with paired group intervals. Positive accuracy and negative cost favor IWPSO. See the pass counts above.
+IWPSO minus batched TPE for the primary selection. Values are mean differences across the ten observed runs. The 95% intervals resample only question groups and hold those runs fixed. Positive accuracy and negative cost favor IWPSO. Check pass counts before comparing costs.
 
 | Calls | Accuracy difference (pp) | 95% CI | Cost difference | 95% CI |
 |---:|---:|---:|---:|---:|
 | 20 | +0.22 | 0.10 to 0.34 | +0.0196 | 0.0163 to 0.0230 |
 | 60 | +0.18 | 0.06 to 0.30 | +0.0183 | 0.0147 to 0.0219 |
 | 200 | +0.09 | -0.09 to 0.26 | +0.0087 | 0.0042 to 0.0130 |
+
+### Sensitivity to search seeds
+
+Post-hoc 95% percentile ranges for the same differences. We resample question groups and ten whole search runs (12,000 draws). Paired draws match run numbers across methods. Independent draws allow different run numbers since the same seed does not imply the same starting points. Both versions use the same questions on both sides. The split and fitted predictors stay fixed. These pointwise ranges describe sensitivity with only ten runs per method.
+
+| Calls | Accuracy (pp), paired | Accuracy (pp), independent | Cost, paired | Cost, independent |
+|---:|---:|---:|---:|---:|
+| 20 | -0.11 to 0.57 | -0.14 to 0.59 | -0.0049 to 0.0423 | -0.0043 to 0.0432 |
+| 60 | -0.06 to 0.42 | -0.05 to 0.42 | 0.0068 to 0.0293 | 0.0071 to 0.0295 |
+| 200 | -0.17 to 0.35 | -0.17 to 0.35 | 0.0013 to 0.0165 | 0.0014 to 0.0167 |
 
 ## Breakdown at final budgets
 

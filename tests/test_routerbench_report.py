@@ -8,7 +8,8 @@ import pytest
 from benchmarks.routerbench.compare import runs
 from benchmarks.routerbench.protocol import TARGETS, Outcomes
 from benchmarks.routerbench.replay import timing_batches
-from benchmarks.routerbench.report import aggregate, paired_intervals
+from benchmarks.routerbench.report import aggregate
+from benchmarks.routerbench.resampling import paired_intervals, seed_intervals
 
 pytestmark = pytest.mark.integration
 ROOT = Path(__file__).resolve().parents[1] / "benchmarks" / "routerbench"
@@ -83,3 +84,21 @@ def test_timing_covers_sorted_prompts_and_partial_batch():
     assert [len(batch) for batch in batches] == [256, 256, 256, 3]
     assert set(p.split()[0] for p in batches[0]) == {"arc", "hellaswag", "mmlu"}
     assert sorted(p for batch in batches for p in batch) == sorted(prompts)
+
+
+def test_seed_sensitivity_keeps_whole_runs_and_shared_questions():
+    # Across methods the seed effects match. Drawing the same run numbers
+    # cancels them, but independent samples retain between-run variation.
+    values = np.array([[0, 4], [4, 0], [1, 5]], dtype=float)
+    pairs = np.stack((values + 2, values), axis=1)[:, None, :, :]
+    groups = ["x", "x", "y"]
+    paired, independent = seed_intervals(groups, pairs, draws=301)
+    np.testing.assert_allclose(paired, [[2, 2]], rtol=0, atol=1e-12)
+    assert independent[0, 0] < 2 < independent[0, 1]
+    np.testing.assert_array_equal(
+        (paired, independent), seed_intervals(groups, pairs, draws=301)
+    )
+    # With one indivisible group the per-question differences cancel for
+    # every run. Resampling seeds separately per question would break this.
+    together = seed_intervals(groups[:2], pairs[:2], draws=101)
+    np.testing.assert_array_equal(together, [[[2, 2]], [[2, 2]]])

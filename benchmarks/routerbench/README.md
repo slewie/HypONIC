@@ -27,6 +27,11 @@ on average, batched TPE 156.8 and Random 200. The exact validation winner
 among all 688 ridge policies also missed the test floor at 82.12%.
 Search budget alone did not resolve the transfer error.
 
+The primary intervals hold the ten observed runs fixed. When we also
+resample runs, the accuracy difference between IWPSO and batched TPE spans
+zero at all three checkpoints. The results do not establish an accuracy
+advantage across new searches.
+
 With a separate 75% price cap, the length rule spent 75.64% and missed.
 At 200 calls, batched TPE reached 78.19% accuracy at 72.68% of GPT-4 cost
 and IWPSO reached 77.75% at 71.35%. Both met the cap in all ten runs.
@@ -182,6 +187,18 @@ a template. All 895 MMLU moral-scenario items formed one training group.
 Each distinct ID keeps its weight, including five repeated prompt texts.
 Identical repeated IDs count once, conflicting IDs abort. Missing answers,
 scores or prices exclude the pair. A zero score is a valid observation.
+
+### Sensitivity to search randomness
+
+After the initial analysis we checked how the comparison changes when a
+search is repeated. The original 2,000 group draws still describe variation
+across questions conditional on the observed seeds. For the diagnostic we
+use 12,000 draws of groups (seed 42) and whole runs (seed 2030). Each draw
+keeps the same groups on both sides. One version pairs run numbers, another
+samples them independently by method. The sampled runs stay together across
+all questions and checkpoints. Neither version changes the split or refits
+the predictors. The three budgets share a trajectory. Intervals are
+pointwise and do not account for choosing a budget after seeing the results.
 
 ### Routing time
 

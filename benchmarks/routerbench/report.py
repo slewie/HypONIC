@@ -11,6 +11,7 @@ from .compare import load_frozen, oracle
 from .data import ROOT, read_outcomes, read_table
 from .protocol import BUDGETS, TARGETS, TASKS, UNITS, Score
 from .replay import saved
+from .resampling import paired_intervals, seed_intervals
 
 NAMES = {
     "cheap": "GPT-3.5",
@@ -27,23 +28,6 @@ def name(row):
     if row["method"] == "tpe":
         return f"TPE-{row['batch']}"
     return NAMES[row["method"]]
-
-
-def paired_intervals(groups, differences, draws=2000):
-    """Rows are questions, columns are paired differences averaged over seeds."""
-    labels, inverse = np.unique(groups, return_inverse=True)
-    totals = np.zeros((len(labels), differences.shape[1]))
-    np.add.at(totals, inverse, differences)
-    sizes = np.bincount(inverse)
-    rng = np.random.default_rng(42)
-    boot = []
-    for start in range(0, draws, 100):
-        indices = rng.integers(len(labels), size=(min(100, draws - start), len(labels)))
-        weights = np.stack(
-            [np.bincount(sample, minlength=len(labels)) for sample in indices]
-        )
-        boot.append((weights @ totals) / (weights @ sizes)[:, None])
-    return np.percentile(np.vstack(boot), [2.5, 97.5], axis=0).T
 
 
 def columns(masks, outcomes):
@@ -246,29 +230,54 @@ def tables(directory, frozen, masks, times, inputs, outcomes, summary, hits, pri
             "## Paired comparisons at the same proposal budget",
             "",
             "IWPSO minus batched TPE for the primary selection. Values are mean "
-            "differences across all paired seeds, with paired group intervals. "
-            "Positive accuracy and negative cost favor IWPSO. See the pass counts above.",
+            "differences across the ten observed runs. The 95% intervals resample only question "
+            "groups and hold those runs fixed. Positive accuracy and negative cost favor IWPSO. "
+            "Check pass counts before comparing costs.",
             "",
             "| Calls | Accuracy difference (pp) | 95% CI | Cost difference | 95% CI |",
             "|---:|---:|---:|---:|---:|",
         ]
     )
-    differences = []
+    # Each metric keeps the two methods and all search seeds until resampling.
+    metrics = []
     for budget in BUDGETS:
         left = summary["quality", "IWPSO", budget]["indices"]
         right = summary["quality", "TPE-10", budget]["indices"]
-        differences.extend(
-            [
-                100 * (hits[left].mean(0) - hits[right].mean(0)),
-                1000 * (prices[left].mean(0) - prices[right].mean(0)) / UNITS,
-            ]
-        )
-    ci = paired_intervals([row[2] for row in inputs], np.column_stack(differences))
+        for values, scale in ((hits, 100), (prices, 1000 / UNITS)):
+            metrics.append(np.stack([values[left].T, values[right].T], axis=1) * scale)
+    samples = np.stack(metrics, axis=1)
+    groups = [row[2] for row in inputs]
+    differences = (samples[:, :, 0] - samples[:, :, 1]).mean(axis=2)
+    ci = paired_intervals(groups, differences)
     for j, budget in enumerate(BUDGETS):
         k = 2 * j
         lines.append(
-            f"| {budget} | {differences[k].mean():+.2f} | {span(ci[k])} | "
-            f"{differences[k + 1].mean():+.4f} | {span(ci[k + 1], 4)} |"
+            f"| {budget} | {differences[:, k].mean():+.2f} | {span(ci[k])} | "
+            f"{differences[:, k + 1].mean():+.4f} | {span(ci[k + 1], 4)} |"
+        )
+    lines.extend(
+        [
+            "",
+            "### Sensitivity to search seeds",
+            "",
+            "Post-hoc 95% percentile ranges for the same differences. We resample "
+            "question groups and ten whole search runs (12,000 draws). Paired draws "
+            "match run numbers across methods. Independent draws allow different "
+            "run numbers since the same seed does not imply the same starting points. "
+            "Both versions use the same questions on both sides. The split and fitted "
+            "predictors stay fixed. These pointwise ranges describe sensitivity with "
+            "only ten runs per method.",
+            "",
+            "| Calls | Accuracy (pp), paired | Accuracy (pp), independent | Cost, paired | Cost, independent |",
+            "|---:|---:|---:|---:|---:|",
+        ]
+    )
+    paired, independent = seed_intervals(groups, samples)
+    for j, budget in enumerate(BUDGETS):
+        k = 2 * j
+        lines.append(
+            f"| {budget} | {span(paired[k])} | {span(independent[k])} | "
+            f"{span(paired[k + 1], 4)} | {span(independent[k + 1], 4)} |"
         )
     subjects = np.array([r[1] for r in inputs])
     lines.extend(
@@ -415,9 +424,9 @@ def report(directory=ROOT):
         summary, hits, prices, scores = aggregate(
             frozen["rows"], masks, outcomes, [row[2] for row in inputs]
         )
-    text = tables(
-        directory, frozen, masks, times, inputs, outcomes, summary, hits, prices
-    )
+        text = tables(
+            directory, frozen, masks, times, inputs, outcomes, summary, hits, prices
+        )
     svg = directory / "routing.svg"
     plot(svg, curve, outcomes, summary)
     # Matplotlib leaves spaces at the end of multi-line SVG path commands.
