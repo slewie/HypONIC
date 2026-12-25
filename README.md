@@ -395,7 +395,9 @@ pull requests and pushes to `main`.
 | `-m release` | README examples, plotting and distribution checks |
 | `-m slow` | Timing, process startup, repeated I/O, package builds and expensive fits |
 
-Give each new test one scope marker (`unit`, `integration` or `release`).
+Each test under `tests/` needs exactly one scope (`unit`, `integration` or
+`release`). Pytest checks each collected case, including inherited and
+parameter-specific markers, before applying `-m` and `-k` filters.
 Add `slow` for expensive cases and `gpu` for tests that require GPU hardware.
 Use `--durations=10` to identify the slowest steps.
 
