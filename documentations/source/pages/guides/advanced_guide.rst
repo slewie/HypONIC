@@ -4,11 +4,12 @@ Advanced guide
 Installation
 ------------
 
-Install model search dependencies from a source checkout.
+Install model search and plotting dependencies from a source checkout.
+The example uses the experimental ABC optimizer.
 
 ::
 
-    $ python -m pip install ".[sklearn]"
+    $ python -m pip install ".[sklearn,plot]"
 
 Example
 -------

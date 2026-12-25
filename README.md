@@ -6,9 +6,10 @@ estimators using cross-validation. It runs on CPU with Python 3.10 or later.
 
 ## Installation
 
-The 0.2 API is available from a source checkout. Run `python -m pip install .`
-for function search or `python -m pip install ".[sklearn,plot]"` for model
-selection and history plots. The base package needs only NumPy and NumExpr.
+From a 0.2.0 source checkout, run `python -m pip install .` for function
+search with NumPy and NumExpr. Use `python -m pip install ".[sklearn,plot]"`
+for model selection and history plots. Add the `parallel` extra for CPU
+worker processes. Async objectives work with the base installation.
 
 For a packaged release, use `python -m pip install "hyponic[sklearn,plot]==0.2.0"`
 once that version is available. See the [migration notes](https://github.com/slewie/HypONIC/blob/main/CHANGELOG.md)
@@ -172,7 +173,7 @@ draws on a finite Random space also set `replace=True`.
 ## Reproducible runs
 
 PSO, IWPSO, GA and Random accept a local random seed and a limit on objective calls.
-Other optimizers reject these options. For example, from a source checkout
+Other optimizers reject these options.
 
 ```python
 from hyponic import IWPSO
@@ -256,6 +257,7 @@ search = HypONIC(
     model, X_train, y_train, metric="log_loss", cv=3, refit=True, seed=42, max_evals=6
 )
 params, loss = search.optimize({"estimator__C": (0.01, 10.0)})
+assert search.n_fits_ == 6 * 3 + 1
 print(params, loss, search.n_fits_)
 print(log_loss(y_test, search.get_optimized_model().predict_proba(X_test)))
 ```

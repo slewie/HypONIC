@@ -3,16 +3,19 @@
 # For the full list of built-in configuration values, see the documentation:
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
-import os
 import sys
+from pathlib import Path
 
-sys.path.insert(0, os.path.abspath('.'))
-sys.path.insert(0, os.path.abspath('../../'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from hyponic import __version__
 
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
 project = 'HypONIC'
+release = __version__
+version = '.'.join(release.split('.')[:2])
 copyright = '2023, Vladislav Kulikov, Daniel Satarov, Ivan Chernakov'
 author = 'Vladislav Kulikov, Daniel Satarov, Ivan Chernakov'
 
