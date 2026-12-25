@@ -8,8 +8,8 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 from matplotlib.ticker import MaxNLocator
 
+from . import environment, report
 from . import experiment as exp
-from . import report
 
 STYLES = {
     "random": ("Random", "#087e76", "solid"),
@@ -35,7 +35,8 @@ def trajectory(runs, horizon):
     return points
 
 
-def draw(rows, dest):
+def draw(rows, dest, machine=None):
+    info = machine or environment.machine()
     cases, checks = report.selection(rows)
     groups = exp.groups(rows)
     horizon = min(v[-1]["elapsed_s"] for v in groups.values())
@@ -118,7 +119,7 @@ def draw(rows, dest):
     fig.text(
         0.075,
         0.916,
-        "Tuning Qwen2.5-0.5B on a single RTX 4060 Laptop GPU",
+        f"Tuning Qwen2.5-0.5B on a single {info['gpu']}",
         fontsize=16,
         color=ink,
         weight="bold",
@@ -126,7 +127,7 @@ def draw(rows, dest):
     fig.text(
         0.075,
         0.855,
-        "PP256 and TG64   /   llama.cpp b13368   /   CUDA 12.4   /   Three seeds per method",
+        f"PP256 and TG64   /   {info['build']}   /   {info['backend']}   /   Three seeds per method",
         fontsize=10,
         color="#50657b",
     )
@@ -160,7 +161,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, default=report.ROOT)
     folder = parser.parse_args().directory
-    draw(report.read_csv(folder / "short.csv"), folder / "time.svg")
+    draw(
+        report.read_csv(folder / "short.csv"),
+        folder / "time.svg",
+        environment.machine(folder),
+    )
 
 
 if __name__ == "__main__":

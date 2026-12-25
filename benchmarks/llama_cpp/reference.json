@@ -1,0 +1,11 @@
+{
+  "machine": {
+    "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+    "gpu": "RTX 4060 Laptop GPU",
+    "build": "llama.cpp b13368",
+    "backend": "CUDA 12.4",
+    "driver": "617.14",
+    "cpu": "AMD Ryzen 7 7735HS with Radeon Graphics",
+    "threads": 8
+  }
+}

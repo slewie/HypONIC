@@ -92,7 +92,7 @@ def preflight(bench, model):
     return flags
 
 
-def verify(text, log, profile, setting):
+def verify(text, log, profile, setting, machine=None):
     """Check both requested options and the normalized values in verbose traces."""
     if profile not in (SHORT, TRANSFER):
         raise ValueError("Unsupported profile")
@@ -112,6 +112,8 @@ def verify(text, log, profile, setting):
         n_gpu_layers=layers,
         flash_attn={None: -1, "off": 0, "on": 1}[flash],
     )
+    if machine is not None:
+        verify_host(rows, machine, setting)
     if not default:
         expected["n_threads"] = setting.threads
     if len(rows) != 2 or any(
@@ -151,3 +153,17 @@ def feasibility(pp, ram, vram, *, gpu=True):
     if not math.isfinite(pp) or pp < PP_FLOOR:
         return "pp_floor"
     return "ok"
+
+
+def verify_host(rows, machine, setting):
+    threads = machine["threads"] if setting is None else setting.threads
+    if type(threads) is not int or threads < 1:
+        raise ValueError("Invalid thread count")
+    for row in rows:
+        if (
+            row.get("n_threads") != threads
+            or row.get("backends") != "CUDA"
+            or row.get("gpu_info") != machine["gpu"]
+            or str(row.get("cpu_info", "")).strip() != machine["cpu"]
+        ):
+            raise ValueError("Device or thread count changed")

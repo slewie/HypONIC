@@ -14,7 +14,8 @@ from dataclasses import asdict
 from pathlib import Path
 from statistics import median
 
-from . import protocol, runner
+from . import environment, protocol, runner
+from .environment import wait_release
 
 
 @contextmanager
@@ -85,19 +86,7 @@ class Peaks:
         self.worker.join()
 
 
-def wait_release(used, baseline, timeout=5):
-    deadline = time.monotonic() + timeout
-    while baseline is not None:
-        now = used()
-        if now is not None and now <= baseline + 128:
-            return True
-        if time.monotonic() >= deadline:
-            break
-        time.sleep(0.05)
-    return False
-
-
-def classify(meta, text, log, profile, setting, ram, vram):
+def classify(meta, text, log, profile, setting, ram, vram, machine=None):
     if meta["timed_out"]:
         return dict(status="timeout")
     if meta["exit_code"]:
@@ -109,7 +98,7 @@ def classify(meta, text, log, profile, setting, ram, vram):
         return dict(status="oom" if oom else "crash")
     try:
         values = runner.parse(text, profile)
-        protocol.verify(text, log, profile, setting)
+        protocol.verify(text, log, profile, setting, machine)
         marks = meta["marks"]
         setup = warmup = 0
         for index, name in enumerate(("prompt", "generation"), 1):
@@ -137,16 +126,25 @@ def save(path, data):
 
 
 class Session:
-    def __init__(self, args, used):
+    def __init__(self, args, used, spec=None):
         self.args, self.used = args, used
         self.root = args.out
         self.root.mkdir(parents=True, exist_ok=True)
         self.flags = protocol.preflight(args.bench, args.model)
-        identity = dict(binary=protocol.digest(args.bench), model=protocol.MODEL_SHA256)
-        manifest = self.root / "manifest.json"
-        if manifest.exists() and json.loads(manifest.read_text()) != identity:
-            raise ValueError("Inputs changed on resume")
-        save(manifest, identity)
+        if spec is None:
+            from .experiment import BATCH, BUDGETS, METHODS, RECHECKS, SEEDS
+
+            spec = dict(
+                protocol="throughput-v1",
+                batch=BATCH,
+                budgets=BUDGETS,
+                methods=METHODS,
+                repeats=RECHECKS,
+                seeds=SEEDS,
+                order=[741, 852, 963],
+            )
+        identity = environment.describe(args, self.flags, used, spec)
+        self.manifest = environment.bind(self.root, identity, save)
         for started in self.root.glob("*/started.json"):
             if not started.with_name("result.json").exists():
                 raise RuntimeError(
@@ -187,6 +185,7 @@ class Session:
                 setting,
                 peaks.ram,
                 peaks.vram,
+                self.manifest["machine"],
             )
             record = dict(
                 request=request,

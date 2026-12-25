@@ -139,6 +139,17 @@ Missing peaks disqualify an attempt. These observed limits do not guarantee that
 server can handle the same workload.
 
 
+## Run identity
+
+Each live session checks the binary revision, model hash and single CUDA device,
+then runs a default PP/TG smoke test before scoring. The local manifest binds the
+observed GPU, driver, CPU, default threads, executable, adjacent shared libraries,
+package versions and protocol. Keep the unpacked distribution together. Libraries
+loaded from other directories are outside this check. A changed or missing manifest
+requires a new directory. Keep the device fingerprint and raw logs local.
+Custom reports and charts read the machine label from the run directory.
+The original published measurements use [reference metadata](reference.json).
+
 ## Failure handling and calibration
 
 After installing `benchmarks/llama_cpp/requirements.txt`, run

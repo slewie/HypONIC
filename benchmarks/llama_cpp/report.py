@@ -7,6 +7,7 @@ from collections import Counter
 from pathlib import Path
 from statistics import median
 
+from . import environment
 from . import experiment as exp
 from .measure import control_summary
 from .protocol import feasibility
@@ -120,7 +121,7 @@ def selection(rows):
     return cases, checks
 
 
-def report(rows):
+def report(rows, machine=None):
     cases, checks = selection(rows)
     controls = [r for r in rows if r["phase"] == "control"]
     noise = control_summary(controls)
@@ -130,7 +131,7 @@ def report(rows):
     lines = [
         "# Short workload results",
         "",
-        "Qwen2.5-0.5B-Instruct Q4_K_M · RTX 4060 Laptop GPU · llama.cpp b13368 · CUDA 12.4",
+        environment.caption(machine or environment.machine()),
         "",
         "[Protocol and reproduction](README.md) · [Per-process observations](short.csv)",
         "",
@@ -232,7 +233,9 @@ def main():
     parser.add_argument("--directory", type=Path, default=ROOT)
     folder = parser.parse_args().directory
     (folder / "results.md").write_text(
-        report(read_csv(folder / "short.csv")), encoding="utf-8", newline="\n"
+        report(read_csv(folder / "short.csv"), environment.machine(folder)),
+        encoding="utf-8",
+        newline="\n",
     )
 
 

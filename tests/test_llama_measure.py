@@ -50,7 +50,10 @@ def test_timeout_reaps_process_and_retains_logs(tmp_path):
 
 @pytest.mark.unit
 def test_resume_preserves_cost_and_refuses_unresolved(tmp_path, monkeypatch):
-    args = Namespace(out=tmp_path, bench=tmp_path / "fake", model=tmp_path / "model")
+    args = Namespace(
+        out=tmp_path / "run", bench=tmp_path / "fake", model=tmp_path / "model"
+    )
+    monkeypatch.setattr(measure.environment, "describe", lambda *a: {"machine": {}})
     args.bench.touch()
     args.model.touch()
     monkeypatch.setattr(protocol, "preflight", lambda *a: set())
@@ -86,3 +89,57 @@ def test_control_noise_and_failures():
     assert measure.control_summary([good, dict(status="ok", tg=410)])["unstable"]
     assert measure.control_summary([good, dict(status="unknown_memory")])["unstable"]
     assert measure.control_summary([])["unstable"]
+
+
+@pytest.mark.unit
+def test_manifest_covers_runtime_and_experiment(tmp_path):
+    env = measure.environment
+    lib = tmp_path / "backend.dll"
+    lib.write_bytes(b"first")
+    libs = env.libraries(tmp_path)
+    lib.write_bytes(b"second")
+    assert libs != env.libraries(tmp_path)
+    root = tmp_path / "run"
+    root.mkdir()
+    original = {
+        "machine": {"gpu": "Test", "threads": 6, "cpu": "cpu"},
+        "binary": "x",
+        "driver": "10",
+        "libraries": libs,
+        "model": "y",
+        "grid": [1],
+        "experiment": {"budget": (1, 2)},
+    }
+    env.bind(root, original, measure.save)
+    env.bind(root, original, measure.save)
+    assert env.machine(root) == original["machine"]
+    for field in original:
+        with pytest.raises(ValueError, match="changed"):
+            env.bind(root, {**original, field: "different"}, measure.save)
+    (root / "manifest.json").unlink()
+    (root / "existing").touch()
+    with pytest.raises(ValueError, match="Missing manifest"):
+        env.bind(root, original, measure.save)
+
+
+@pytest.mark.unit
+def test_reject_mixed_host_and_default_threads(monkeypatch):
+    info = dict(threads=6, gpu="GPU A", cpu="cpu")
+    row = dict(n_threads=6, backends="CUDA", gpu_info="GPU A", cpu_info="cpu  ")
+    protocol.verify_host([row], info, None)
+    for change in (
+        dict(n_threads=123),
+        dict(gpu_info="GPU B"),
+        dict(cpu_info="other"),
+        dict(backends="Vulkan"),
+    ):
+        with pytest.raises(ValueError, match="Device"):
+            protocol.verify_host([row, {**row, **change}], info, None)
+    env = measure.environment
+    monkeypatch.setattr(
+        env.subprocess,
+        "run",
+        lambda *a, **kw: env.subprocess.CompletedProcess([], 0, b"build 999", b""),
+    )
+    with pytest.raises(ValueError, match="b13368"):
+        env.binary_version("fake")

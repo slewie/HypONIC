@@ -4,8 +4,8 @@ import argparse
 import math
 from pathlib import Path
 
+from . import environment, measure, protocol, report, runner
 from . import experiment as exp
-from . import measure, protocol, report, runner
 
 
 def final_choices(short):
@@ -29,14 +29,14 @@ def payback(cost, baseline, candidate, profile):
     return saving, math.ceil(cost / saving) if saving > 0 else None
 
 
-def transfer_report(short, long):
+def transfer_report(short, long, machine=None):
     runs, checks = final_choices(short)
     points = {p for *_, p in runs if p is not None}
     transfer = report.panels(long, "transfer", points | {-1})
     lines = [
         "# Transfer without retuning",
         "",
-        "Qwen2.5-0.5B-Instruct Q4_K_M · RTX 4060 Laptop GPU · llama.cpp b13368 · CUDA 12.4",
+        environment.caption(machine or environment.machine()),
         "",
         "[Protocol](README.md) · [Short results and setting IDs](results.md) · [Long observations](transfer.csv)",
         "",
@@ -109,7 +109,9 @@ def main():
             exp.write_csv(folder / "transfer.csv", long)
     long = report.read_csv(folder / "transfer.csv")
     (folder / "transfer.md").write_text(
-        transfer_report(short, long), encoding="utf-8", newline="\n"
+        transfer_report(short, long, environment.machine(folder)),
+        encoding="utf-8",
+        newline="\n",
     )
 
 
