@@ -63,18 +63,21 @@ rights. Keep credentials and session data out of release records.
 
 ## Test the workflow filters offline
 
-In a disposable environment, install the Python bindings for jq and run
-the filters on synthetic workflow runs and paginated job lists.
+The distributions build runs this check before packaging, with read-only
+repository access. To repeat it in a disposable environment, install the
+Python bindings for jq and a YAML parser.
 
 ```sh
-python -m pip install jq
+python -m pip install jq PyYAML
 python scripts/check_release_workflow.py
 ```
 
-The check reads the two jq expressions from `publish-to-pypi.yml`. It
-makes no API calls. It covers the event, branch, SHA, conclusion, workflow
-path, attempt number and artifact selection. Environment protections and
-the publisher bindings still require a separate check.
+The check reads `distributions.yml` and `publish-to-pypi.yml`. It checks
+artifact names and attempt outputs for build, installation and publication.
+It runs the verifier's jq filters on synthetic runs and paginated job lists
+using the configured build job name. It makes no API calls and executes
+no workflow shell steps. Check environment protections and publisher
+bindings separately.
 
 For example, if attempt 1 built the files and attempt 2 only retried
 installation, record `build_attempt=2` and artifact `distributions-1`.
