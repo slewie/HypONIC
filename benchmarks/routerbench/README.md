@@ -109,3 +109,23 @@ a template. All 895 MMLU moral-scenario items formed one training group.
 Each distinct ID keeps its weight, including five repeated prompt texts.
 Identical repeated IDs count once, conflicting IDs abort. Missing answers,
 scores or prices exclude the pair. A zero score is a valid observation.
+
+### Selection and frozen records
+
+Run `python -m benchmarks.routerbench.compare` after preparation. This reads
+only training and validation rows. The local `validation.json` records every
+proposal, its outcome or failure and elapsed seconds through scoring.
+`frozen.json` binds selected policies to the journal and input hashes.
+[selections.csv](selections.csv) records the same decisions without timing
+for comparison across runs. Its split hashes are in [manifest.json](manifest.json).
+A seed of -1 marks a deterministic reference. Ridge cut indices 0 and 42
+are the all-GPT-4 and all-GPT-3.5 endpoints, with indices 1–41 in increasing
+threshold order. Vocabulary and penalty are zero-based indices. A mix cut
+is a percentage, with a separate random stream for each split. A length cut
+is a training percentile. Long sends lengths at or above the cutoff to GPT-4,
+short uses its complement. Percentiles 0 and 100 use infinite endpoints.
+
+For the diagnostic cost curve, keep the predictor selected by exhaustive
+validation at the quality floor and vary only its 43 thresholds. Compare
+with the straight line joining fixed endpoints (expected performance of
+random mixing at the same spend). These test points do not select a policy.

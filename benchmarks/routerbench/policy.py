@@ -74,7 +74,7 @@ class Router:
         size = self.scale.transform(np.log1p(lengths(texts)[:, None]))
         return hstack((self.words[v].transform(texts), size), format="csr")
 
-    def decide(self, texts, policy):
+    def decide(self, texts, policy, *, stream=0):
         """One deployed policy. No other predictions or outcomes are needed."""
         if policy.kind == "ridge":
             v = policy.vocab
@@ -82,7 +82,8 @@ class Router:
             return model.predict(self._features(v, texts)) >= CUTS[policy.cut]
         if policy.kind == "mix":
             return (
-                np.random.default_rng(policy.seed).random(len(texts)) < policy.cut / 100
+                np.random.default_rng([policy.seed, stream]).random(len(texts))
+                < policy.cut / 100
             )
         if policy.kind in ("long", "short"):
             mask = lengths(texts) >= self.quantiles[policy.cut]
