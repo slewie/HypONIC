@@ -28,6 +28,8 @@ parallel = ["threadpoolctl>=3"]
 benchmark = ["scikit-learn>=1.4", "optuna>=4", "threadpoolctl>=3"]
 test = [
     "pytest>=7",
+    "build>=1",
+    "setuptools>=77.0.3",
     "pandas>=1.5",
     "scipy>=1.9",
     "scikit-learn>=1.4",

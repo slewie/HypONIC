@@ -102,6 +102,15 @@ python -m twine check --strict dist/*
 python scripts/smoke_dist.py
 ```
 
+In release mode, `check_dist.py` reads the selected Git commit (`HEAD`)
+directly. Match the printed SHA to the workflow run. The check compares
+both sets of Python modules, licenses, package descriptions and the source
+distribution's README, changelog, manifest and pyproject.toml with that
+commit. It normalizes CRLF and LF and tolerates final newline differences
+in generated descriptions. Build timestamps and generated metadata can
+vary across rebuilds. Keep the run ID, attempts and original hashes even
+when the source contents match.
+
 Check each command's exit status before continuing. Record filenames,
 verified hashes, the regression results and any remaining blockers.
 Keep local builds separate. Review the migration notes and examples

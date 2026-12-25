@@ -6,7 +6,11 @@ import subprocess
 import tarfile
 import zipfile
 from email.parser import BytesParser
+from io import BytesIO
 from pathlib import Path
+
+
+SOURCE_FILES = {"LICENSE", "CHANGELOG.md", "MANIFEST.in", "README.md", "pyproject.toml"}
 
 
 def check_files(actual, expected):
@@ -34,24 +38,68 @@ def verify_release(directory, version, wheel_sha256, sdist_sha256):
         print(f"{actual}  {name}")
 
 
+def committed_files():
+    """Read the selected commit without consulting the index or working files."""
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    snapshot = subprocess.check_output(
+        [
+            "git",
+            "archive",
+            "--format=tar",
+            commit,
+            "--",
+            "hyponic",
+            *sorted(SOURCE_FILES),
+        ]
+    )
+    files = {}
+    with tarfile.open(fileobj=BytesIO(snapshot)) as tree:
+        for member in tree:
+            if member.name.endswith(".py") or member.name in SOURCE_FILES:
+                if not member.isfile():
+                    raise ValueError(f"Expected a regular file in Git: {member.name}")
+                files[member.name] = tree.extractfile(member).read()
+    missing = (SOURCE_FILES | {"hyponic/__init__.py"}) - files.keys()
+    if missing:
+        raise ValueError(f"Missing files in {commit}: {sorted(missing)}")
+    print(f"Checking release against Git commit {commit}")
+    return files
+
+
+def check_content(name, actual, expected, *, description=False):
+    actual = actual.replace(b"\r\n", b"\n")
+    expected = expected.replace(b"\r\n", b"\n")
+    if description:
+        # Metadata writers can add a final newline to the README body.
+        actual = actual.rstrip(b"\n")
+        expected = expected.rstrip(b"\n")
+    if actual != expected:
+        raise ValueError(f"Content differs from Git commit: {name}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--verify-release",
         nargs=3,
         metavar=("VERSION", "WHEEL_SHA256", "SDIST_SHA256"),
-        help="Require exactly the two release files and match the build log hashes",
+        help="Match filenames, build log hashes and the contents of Git HEAD",
     )
     args = parser.parse_args()
     directory = Path("dist")
+    committed = None
     if args.verify_release:
         verify_release(directory, *args.verify_release)
+        committed = committed_files()
     (wheel,) = directory.glob("*.whl")
     (source,) = directory.glob("*.tar.gz")
-    tracked = subprocess.check_output(
-        ["git", "ls-files", "hyponic/*.py"], text=True
-    ).splitlines()
-    package = set(tracked)
+    if committed is None:
+        tracked = subprocess.check_output(
+            ["git", "ls-files", "hyponic/*.py"], text=True
+        ).splitlines()
+        package = set(tracked)
+    else:
+        package = committed.keys() - SOURCE_FILES
     if "hyponic/__init__.py" not in package:
         raise ValueError("Run from the root of a Git checkout")
     stem = source.name.removesuffix(".tar.gz")
@@ -73,15 +121,16 @@ def main():
         )
         metadata = BytesParser().parsebytes(archive.read(f"{info}/METADATA"))
 
-    files = package | {
-        "LICENSE",
-        "CHANGELOG.md",
-        "MANIFEST.in",
-        "README.md",
-        "PKG-INFO",
-        "pyproject.toml",
-        "setup.cfg",
-    }
+        if committed is not None:
+            for name in sorted(package):
+                check_content(f"wheel/{name}", archive.read(name), committed[name])
+            check_content(
+                "wheel/LICENSE",
+                archive.read(f"{info}/licenses/LICENSE"),
+                committed["LICENSE"],
+            )
+
+    files = package | SOURCE_FILES | {"PKG-INFO", "setup.cfg"}
     files.update(
         f"hyponic.egg-info/{name}"
         for name in (
@@ -96,9 +145,25 @@ def main():
         check_files(
             (m.name for m in archive if not m.isdir()), {f"{stem}/{p}" for p in files}
         )
+        if committed is not None:
+            for name, expected in committed.items():
+                member = archive.getmember(f"{stem}/{name}")
+                if not member.isfile():
+                    raise ValueError(f"Expected a regular file in sdist: {name}")
+                check_content(
+                    f"sdist/{name}", archive.extractfile(member).read(), expected
+                )
         source_metadata = BytesParser().parsebytes(
             archive.extractfile(f"{stem}/PKG-INFO").read()
         )
+    if committed is not None:
+        for label, headers in (("wheel", metadata), ("sdist", source_metadata)):
+            check_content(
+                f"{label} description (README.md)",
+                headers.get_payload(decode=True) or b"",
+                committed["README.md"],
+                description=True,
+            )
     for name in (
         "Name",
         "Version",
