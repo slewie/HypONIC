@@ -24,13 +24,25 @@ def test_log_loss_matches_sklearn_with_reordered_string_classes(dtype):
 
 
 @pytest.mark.unit
+def test_multiclass_loss_uses_true_class_probabilities():
+    probabilities = np.full((3, 3), 0.1)
+    np.fill_diagonal(probabilities, 0.8)
+    assert hp.log_loss(np.arange(3), probabilities) == pytest.approx(-np.log(0.8))
+
+
+@pytest.mark.unit
 def test_binary_endpoints_and_string_labels():
+    labels = np.array([0, 1])
+    with np.errstate(divide="raise", invalid="raise"):
+        assert hp.binary_crossentropy(labels, labels.astype(float)) == pytest.approx(0)
+
     y = ["no", "yes", "yes"]
-    for p in ([0, 1, 1], [1, 0, 0], [0.1, 0.5, 0.6]):
-        assert hp.binary_crossentropy(y, p) == pytest.approx(
-            metrics.log_loss(y, np.asarray(p, dtype=float))
-        )
-    assert hp.binary_crossentropy(y, [0, 1, 1]) < hp.binary_crossentropy(y, [1, 0, 0])
+    predictions = ([0, 1, 1], [1, 0, 0], [0.1, 0.5, 0.6])
+    losses = [hp.binary_crossentropy(y, p) for p in predictions]
+    for loss, p in zip(losses, predictions):
+        assert loss == pytest.approx(metrics.log_loss(y, np.asarray(p, dtype=float)))
+    perfect, inverted, uncertain = losses
+    assert perfect < uncertain < inverted
     assert hp.accuracy(y, y) == 1
 
 
@@ -69,6 +81,9 @@ def test_scorer_sign_and_metric_dispatch():
 
 @pytest.mark.unit
 def test_rmsle_domain_and_reference():
+    # Both absolute log1p differences are log(2).
+    actual = np.array([0.0, 3.0])
+    assert hp.rmsle(actual, np.ones_like(actual)) == pytest.approx(np.log(2.0))
     y, p = [0, 3, 100], [2, 1, 101]
     assert hp.rmsle(y, p) == pytest.approx(metrics.root_mean_squared_log_error(y, p))
     for bad in (-1, -3, np.nan, np.inf):

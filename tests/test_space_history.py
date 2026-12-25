@@ -7,6 +7,11 @@ import hyponic as hp
 
 @pytest.mark.unit
 def test_discrete_types_and_mapping_endpoints():
+    # Converting this pair to a NumPy array would turn 1 into a string.
+    choice = hp.Discrete([1, "auto"])
+    assert choice.get_value(0) == 1
+    assert choice.get_value(1) == "auto"
+
     values = [None, 1, "auto", True, (2, 3)]
     space = hp.Space({"kind": values, "x": (-3, 5)})
     for index, value in enumerate(values):
