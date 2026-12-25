@@ -33,15 +33,38 @@ point, score = solver.solve({
 print(point, score, solver.n_evals)
 ```
 
-Each solve resets the counters and generator. Seed any stochastic objective
+### Run controls
+
+Each solve resets the counters, records and generator. Seed any stochastic objective
 separately. The initial population counts toward `max_evals`. A small budget
 truncates the initial or final batch. The epoch limit and early stopping can
 end the search sooner. An initialization-only run has no epoch entries.
 
+These three optimizers draw the population in one vectorized operation and
+call the objective sequentially. They accept `mode="single"`, `mode="multithread"`
+and positive `n_workers` for compatibility. Neither setting starts worker threads.
+
+### Objective and results
+
+Bounds and interval widths must be finite in float64. Each objective call
+receives its own copy of the point. You can retain it in a log or modify it
+without changing the optimizer's coordinates. Return a real scalar. Python
+and NumPy integer scores retain their exact ordering even beyond `2**53`.
+Large integers may switch score arrays to object dtype.
+
 `n_attempts` counts evaluation requests, `n_evals` counts actual calls including
 failures, and `n_failures` counts exceptions and non-finite scores. Exceptions
 propagate. Non-finite scores cannot win, and a fully invalid initial batch
-raises `ValueError`. Reading results does not call the objective.
+raises `ValueError`. If initialization fails, the optimizer's best score and
+solution getters return `None`. Reading results never calls the objective.
+
+Save `history = solver.history` after a successful run. Its best-point getters
+keep that run's results when you reuse the solver, even with no completed epochs.
+If a later batch has no finite score, the global record survives. Both current
+best getters return `None`, `history.get_current_best()` returns `(None, None)`,
+and the current point and score arrays contain `NaN` for that epoch.
+After early stopping, raw arrays can contain unused trailing zeros. Use
+`history.get_global_best()` for the final result.
 
 PSO and IWPSO keep a separate record for each particle. The current best
 describes the last evaluated batch, including a partial final batch. The global

@@ -43,8 +43,8 @@ class PSO(GenerationalOptimizer):
         :param population_size: number of individuals in the population
         :param minmax: 'min' or 'max', depending on whether the problem is a minimization or maximization problem
         :param verbose: whether to print the progress, default is False
-        :param mode: 'single' or 'multithread', depending on whether to use multithreading or not
-        :param n_workers: number of workers to use in multithreading mode
+        :param mode: 'single' or 'multithread'. Both modes evaluate objectives sequentially.
+        :param n_workers: positive worker count accepted for compatibility only
         :param early_stopping: number of epochs to wait before stopping the optimization process. If None, then early
         stopping is not used
         :param a1, a2: acceleration parameter
@@ -164,8 +164,8 @@ class IWPSO(PSO):
         :param population_size: number of individuals in the population
         :param minmax: 'min' or 'max', depending on whether the problem is a minimization or maximization problem
         :param verbose: whether to print the progress, default is False
-        :param mode: 'single' or 'multithread', depending on whether to use multithreading or not
-        :param n_workers: number of workers to use in multithreading mode
+        :param mode: 'single' or 'multithread'. Both modes evaluate objectives sequentially.
+        :param n_workers: positive worker count accepted for compatibility only
         :param early_stopping: number of epochs to wait before stopping the optimization process. If None, then early
         stopping is not used
         :param a1, a2: acceleration parameter
