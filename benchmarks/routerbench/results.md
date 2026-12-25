@@ -2,7 +2,7 @@
 
 Retained 25,554 of 25,554 selected questions (0 incomplete, 0 duplicate IDs). Train 15,752, validation 4,915, test 4,887 questions in 4,735 groups.
 
-All prices are historical estimates in dollars per 1,000 questions. Accuracy is a percentage. Means include every seed, including misses. Pass counts test each frozen choice separately. A mean within a limit does not imply that every seed passed.
+All prices are historical estimates in dollars per 1,000 questions. Accuracy is a percentage. Means include every seed, including misses. Pass counts test each frozen choice separately. A mean within a limit does not imply that every seed passed. Both targets use the same proposals. Search receives feedback for the quality floor only. The price cap selects a second policy from each prefix without another search.
 
 ![Cost and accuracy by policy, and quality passes by search budget](routing.svg)
 
@@ -30,7 +30,7 @@ Intervals are paired 95% group bootstrap intervals for differences from GPT-4 in
 | IWPSO | 60 | 10/10 | 7/10 | 82.62 | 1.6141 | -1.06 to -0.63 | -0.0734 to -0.0637 |
 | IWPSO | 200 | 10/10 | 3/10 | 82.39 | 1.5953 | -1.33 to -0.81 | -0.0929 to -0.0818 |
 
-The cheapest eligible fixed endpoint costs $1.6827. Methods meeting the floor with lower mean bills include Length (202), Coin (101), Random (20), TPE-1 (20), TPE-10 (20), IWPSO (20), IWPSO (60).
+The cheapest eligible fixed endpoint costs $1.6827. Methods meeting the floor on average at lower mean cost include Length (202), Coin (101), Random (20), TPE-1 (20), TPE-10 (20), IWPSO (20), IWPSO (60).
 
 ## Maximum accuracy at up to $1.2620 per 1,000 questions
 
@@ -60,47 +60,53 @@ Intervals are paired 95% group bootstrap intervals for differences from GPT-4 in
 
 Shared fitting took 32.97 s and validation preparation took 3.21 s. Search time ends at the checkpoint score. It includes proposal generation and scoring, with fitted predictions shared. These CPU measurements are specific to this run. Route time includes text processing for a single policy. After warm-up, we time three full passes in the same shuffled order (seed 42), in batches of up to 256 prompts. We divide median elapsed time by the full question count. Timing is shared by thresholds of the same predictor. The replay made no paid calls.
 
-Both targets use the same proposals. Below, validation cost and test ranges are for the primary selection. Distinct counts refer to parameter settings, which can produce identical actions. TPE suffixes denote feedback batch size.
+For the primary selection, margin is the mean number of correct validation answers above the 4,057 required. Negative margins indicate a shortfall. Distinct counts refer to parameter settings, which can produce identical actions. TPE suffixes denote feedback batch size.
 
-| Policy | Calls | Mean distinct | Errors | Mean search s | Route µs/question | Validation cost | Test accuracy range | Test cost range |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| GPT-3.5 | 1 | 1.0 | 0 | 0.0001 | 0.01 | 0.1699 | 64.13 to 64.13 | 0.1670 to 0.1670 |
-| GPT-4 | 1 | 1.0 | 0 | 0.0001 | 0.01 | 1.7111 | 83.47 to 83.47 | 1.6827 to 1.6827 |
-| Length | 202 | 202.0 | 0 | 0.1097 | 0.11 | 1.5326 | 82.57 to 82.57 | 1.4962 to 1.4962 |
-| Grid | 688 | 688.0 | 0 | 0.0487 | 131.25 | 1.6182 | 82.12 to 82.12 | 1.5859 to 1.5859 |
-| Coin | 101 | 101.0 | 0 | 0.0133 | 0.10 | 1.6387 | 81.62 to 82.93 | 1.5634 to 1.6291 |
-| Random | 20 | 20.0 | 0 | 0.0045 | 139.83 | 1.6435 | 82.12 to 83.10 | 1.5859 to 1.6404 |
-| Random | 60 | 60.0 | 0 | 0.0119 | 139.45 | 1.6303 | 82.12 to 82.73 | 1.5848 to 1.6184 |
-| Random | 200 | 200.0 | 0 | 0.0399 | 137.14 | 1.6194 | 82.12 to 82.53 | 1.5848 to 1.6002 |
-| TPE-1 | 20 | 20.0 | 0 | 0.0466 | 143.86 | 1.6452 | 82.18 to 83.24 | 1.5848 to 1.6626 |
-| TPE-1 | 60 | 57.2 | 0 | 0.2142 | 140.52 | 1.6256 | 82.12 to 82.55 | 1.5848 to 1.6047 |
-| TPE-1 | 200 | 133.9 | 0 | 0.8489 | 142.10 | 1.6191 | 82.12 to 82.36 | 1.5848 to 1.5859 |
-| TPE-10 | 20 | 20.0 | 0 | 0.0391 | 149.30 | 1.6452 | 82.18 to 83.18 | 1.5848 to 1.6566 |
-| TPE-10 | 60 | 59.2 | 0 | 0.2010 | 145.48 | 1.6274 | 82.18 to 82.57 | 1.5848 to 1.6002 |
-| TPE-10 | 200 | 156.8 | 0 | 0.8368 | 147.99 | 1.6204 | 82.12 to 82.53 | 1.5848 to 1.6002 |
-| IWPSO | 20 | 19.5 | 0 | 0.0040 | 146.91 | 1.6634 | 82.12 to 83.43 | 1.5859 to 1.6784 |
-| IWPSO | 60 | 47.9 | 0 | 0.0109 | 142.88 | 1.6450 | 82.12 to 83.00 | 1.5859 to 1.6354 |
-| IWPSO | 200 | 93.3 | 0 | 0.0346 | 141.26 | 1.6284 | 82.12 to 82.61 | 1.5848 to 1.6078 |
+| Policy | Calls | Mean distinct | Errors | Mean search s | Route µs/question | Validation cost | Margin | Test pass | Test cost | Test accuracy range | Test cost range |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| GPT-3.5 | 1 | 1.0 | 0 | 0.0001 | 0.01 | 0.1699 | -877.0 | 0/1 | 0.1670 | 64.13 to 64.13 | 0.1670 to 0.1670 |
+| GPT-4 | 1 | 1.0 | 0 | 0.0001 | 0.01 | 1.7111 | 49.0 | 1/1 | 1.6827 | 83.47 to 83.47 | 1.6827 to 1.6827 |
+| Length | 202 | 202.0 | 0 | 0.1097 | 0.11 | 1.5326 | 0.0 | 1/1 | 1.4962 | 82.57 to 82.57 | 1.4962 to 1.4962 |
+| Grid | 688 | 688.0 | 0 | 0.0487 | 131.25 | 1.6182 | 0.0 | 0/1 | 1.5859 | 82.12 to 82.12 | 1.5859 to 1.5859 |
+| Coin | 101 | 101.0 | 0 | 0.0133 | 0.10 | 1.6387 | 4.1 | 7/10 | 1.6098 | 81.62 to 82.93 | 1.5634 to 1.6291 |
+| Random | 20 | 20.0 | 0 | 0.0045 | 139.83 | 1.6435 | 16.8 | 5/10 | 1.6123 | 82.12 to 83.10 | 1.5859 to 1.6404 |
+| Random | 60 | 60.0 | 0 | 0.0119 | 139.45 | 1.6303 | 8.5 | 2/10 | 1.5991 | 82.12 to 82.73 | 1.5848 to 1.6184 |
+| Random | 200 | 200.0 | 0 | 0.0399 | 137.14 | 1.6194 | 2.2 | 1/10 | 1.5871 | 82.12 to 82.53 | 1.5848 to 1.6002 |
+| TPE-1 | 20 | 20.0 | 0 | 0.0466 | 143.86 | 1.6452 | 17.2 | 6/10 | 1.6148 | 82.18 to 83.24 | 1.5848 to 1.6626 |
+| TPE-1 | 60 | 57.2 | 0 | 0.2142 | 140.52 | 1.6256 | 6.3 | 3/10 | 1.5934 | 82.12 to 82.55 | 1.5848 to 1.6047 |
+| TPE-1 | 200 | 133.9 | 0 | 0.8489 | 142.10 | 1.6191 | 3.2 | 0/10 | 1.5854 | 82.12 to 82.36 | 1.5848 to 1.5859 |
+| TPE-10 | 20 | 20.0 | 0 | 0.0391 | 149.30 | 1.6452 | 16.6 | 7/10 | 1.6137 | 82.18 to 83.18 | 1.5848 to 1.6566 |
+| TPE-10 | 60 | 59.2 | 0 | 0.2010 | 145.48 | 1.6274 | 8.5 | 6/10 | 1.5958 | 82.18 to 82.57 | 1.5848 to 1.6002 |
+| TPE-10 | 200 | 156.8 | 0 | 0.8368 | 147.99 | 1.6204 | 5.4 | 1/10 | 1.5867 | 82.12 to 82.53 | 1.5848 to 1.6002 |
+| IWPSO | 20 | 19.5 | 0 | 0.0040 | 146.91 | 1.6634 | 25.4 | 8/10 | 1.6333 | 82.12 to 83.43 | 1.5859 to 1.6784 |
+| IWPSO | 60 | 47.9 | 0 | 0.0109 | 142.88 | 1.6450 | 16.0 | 7/10 | 1.6141 | 82.12 to 83.00 | 1.5859 to 1.6354 |
+| IWPSO | 200 | 93.3 | 0 | 0.0346 | 141.26 | 1.6284 | 7.8 | 3/10 | 1.5953 | 82.12 to 82.61 | 1.5848 to 1.6078 |
 
 ## Paired comparisons at the same proposal budget
 
-IWPSO minus batched TPE for the primary selection. Values are mean differences across the ten observed runs. The 95% intervals resample only question groups and hold those runs fixed. Positive accuracy and negative cost favor IWPSO. Check pass counts before comparing costs.
+Each row subtracts the second method from the first for the quality-floor selection. Test differences average the ten observed runs. The 95% intervals resample only question groups and hold those runs fixed. Positive accuracy and negative cost favor the first method. The last column counts lower validation bills by seed number (first / equal / second) where both cleared the validation floor. Check test pass counts before comparing costs.
 
-| Calls | Accuracy difference (pp) | 95% CI | Cost difference | 95% CI |
-|---:|---:|---:|---:|---:|
-| 20 | +0.22 | 0.10 to 0.34 | +0.0196 | 0.0163 to 0.0230 |
-| 60 | +0.18 | 0.06 to 0.30 | +0.0183 | 0.0147 to 0.0219 |
-| 200 | +0.09 | -0.09 to 0.26 | +0.0087 | 0.0042 to 0.0130 |
+| Difference | Calls | Accuracy (pp) | 95% CI | Cost | 95% CI | Lower validation cost |
+|---|---:|---:|---:|---:|---:|---:|
+| IWPSO − TPE-10 | 20 | +0.22 | 0.10 to 0.34 | +0.0196 | 0.0163 to 0.0230 | 3 / 0 / 7 |
+| IWPSO − TPE-10 | 60 | +0.18 | 0.06 to 0.30 | +0.0183 | 0.0147 to 0.0219 | 2 / 0 / 8 |
+| IWPSO − TPE-10 | 200 | +0.09 | -0.09 to 0.26 | +0.0087 | 0.0042 to 0.0130 | 1 / 1 / 8 |
+| Random − TPE-1 | 20 | -0.08 | -0.19 to 0.02 | -0.0025 | -0.0051 to -0.0001 | 4 / 1 / 5 |
+| Random − TPE-1 | 60 | +0.01 | -0.09 to 0.12 | +0.0057 | 0.0033 to 0.0083 | 5 / 0 / 5 |
+| Random − TPE-1 | 200 | -0.01 | -0.08 to 0.07 | +0.0016 | -0.0002 to 0.0035 | 1 / 8 / 1 |
 
 ### Sensitivity to search seeds
 
 Post-hoc 95% percentile ranges for the same differences. We resample question groups and ten whole search runs (12,000 draws). Paired draws match run numbers across methods. Independent draws allow different run numbers since the same seed does not imply the same starting points. Both versions use the same questions on both sides. The split and fitted predictors stay fixed. These pointwise ranges describe sensitivity with only ten runs per method.
 
-| Calls | Accuracy (pp), paired | Accuracy (pp), independent | Cost, paired | Cost, independent |
-|---:|---:|---:|---:|---:|
-| 20 | -0.11 to 0.57 | -0.14 to 0.59 | -0.0049 to 0.0423 | -0.0043 to 0.0432 |
-| 60 | -0.06 to 0.42 | -0.05 to 0.42 | 0.0068 to 0.0293 | 0.0071 to 0.0295 |
-| 200 | -0.17 to 0.35 | -0.17 to 0.35 | 0.0013 to 0.0165 | 0.0014 to 0.0167 |
+| Difference | Calls | Accuracy (pp), paired | Accuracy (pp), independent | Cost, paired | Cost, independent |
+|---|---:|---:|---:|---:|---:|
+| IWPSO − TPE-10 | 20 | -0.11 to 0.57 | -0.14 to 0.59 | -0.0049 to 0.0423 | -0.0043 to 0.0432 |
+| IWPSO − TPE-10 | 60 | -0.06 to 0.42 | -0.05 to 0.42 | 0.0068 to 0.0293 | 0.0071 to 0.0295 |
+| IWPSO − TPE-10 | 200 | -0.17 to 0.35 | -0.17 to 0.35 | 0.0013 to 0.0165 | 0.0014 to 0.0167 |
+| Random − TPE-1 | 20 | -0.41 to 0.22 | -0.45 to 0.26 | -0.0224 to 0.0171 | -0.0243 to 0.0176 |
+| Random − TPE-1 | 60 | -0.22 to 0.23 | -0.22 to 0.23 | -0.0043 to 0.0165 | -0.0033 to 0.0150 |
+| Random − TPE-1 | 200 | -0.13 to 0.10 | -0.21 to 0.15 | -0.0010 to 0.0062 | -0.0020 to 0.0064 |
 
 ## Breakdown at final budgets
 

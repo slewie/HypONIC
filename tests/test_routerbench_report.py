@@ -8,7 +8,7 @@ import pytest
 from benchmarks.routerbench.compare import runs
 from benchmarks.routerbench.protocol import TARGETS, Outcomes
 from benchmarks.routerbench.replay import timing_batches
-from benchmarks.routerbench.report import aggregate
+from benchmarks.routerbench.report import aggregate, matched_pairs
 from benchmarks.routerbench.resampling import paired_intervals, seed_intervals
 
 pytestmark = pytest.mark.integration
@@ -102,3 +102,28 @@ def test_seed_sensitivity_keeps_whole_runs_and_shared_questions():
     # every run. Resampling seeds separately per question would break this.
     together = seed_intervals(groups[:2], pairs[:2], draws=101)
     np.testing.assert_array_equal(together, [[[2, 2]], [[2, 2]]])
+
+
+def test_comparisons_pair_every_seed_across_budgets():
+    rows = [
+        dict(method=r.method, batch=r.batch, seed=r.seed, target=t, budget=b)
+        for r in runs()
+        for b in r.checkpoints()
+        for t in TARGETS
+    ][::-1]
+    matches = list(matched_pairs(rows))
+    assert len(matches) == 6
+    for _, budget, left, right in matches:
+        for ix in (left, right):
+            assert [rows[i]["seed"] for i in ix] == list(range(10))
+            assert all(
+                rows[i]["target"] == "quality" and rows[i]["budget"] == budget
+                for i in ix
+            )
+    with pytest.raises(ValueError, match="Missing"):
+        list(matched_pairs(rows[1:]))
+    with pytest.raises(ValueError, match="duplicate"):
+        list(matched_pairs(rows + [rows[0]]))
+    rows[0]["batch"] = 3
+    with pytest.raises(ValueError, match="batch"):
+        list(matched_pairs(rows))

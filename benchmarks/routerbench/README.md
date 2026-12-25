@@ -25,14 +25,19 @@ cost about $0.020 more per 1,000 questions. At 200 proposals the counts
 fell to three and one respectively. IWPSO visited 93.3 distinct settings
 on average, batched TPE 156.8 and Random 200. The exact validation winner
 among all 688 ridge policies also missed the test floor at 82.12%.
-Search budget alone did not resolve the transfer error.
+At 20, 60 and 200 proposals batched TPE found cheaper qualifying validation
+solutions than IWPSO in 7, 8 and 8 of the ten runs, respectively. IWPSO
+retained a larger average margin above the validation floor and spent more
+on test. The pass counts alone cannot rank the search algorithms.
 
 The primary intervals hold the ten observed runs fixed. When we also
 resample runs, the accuracy difference between IWPSO and batched TPE spans
 zero at all three checkpoints. The results do not establish an accuracy
 advantage across new searches.
 
-With a separate 75% price cap, the length rule spent 75.64% and missed.
+The 75% price cap selects a second policy from each method's existing
+proposals. All searches received feedback for the quality floor only.
+The length rule selected for this cap spent 75.64% and missed.
 At 200 calls, batched TPE reached 78.19% accuracy at 72.68% of GPT-4 cost
 and IWPSO reached 77.75% at 71.35%. Both met the cap in all ten runs.
 These historical estimates omit the cost of serving the router itself.
@@ -187,6 +192,17 @@ a template. All 895 MMLU moral-scenario items formed one training group.
 Each distinct ID keeps its weight, including five repeated prompt texts.
 Identical repeated IDs count once, conflicting IDs abort. Missing answers,
 scores or prices exclude the pair. A zero score is a valid observation.
+
+### Comparing search methods
+
+Both pairs use the same held-out questions and proposal budgets. Compare
+IWPSO with TPE-10 for feedback after ten scores, and Random with TPE-1 for
+serial evaluation. Random samples without replacement. Our reference run
+uses Optuna 5.1.0 with multivariate TPE and `constant_liar=True`, so pending
+proposals in a batch are visible before their scores arrive. Ten startup
+trials count against each TPE budget. The validation margin measures the
+number of hits left above the required floor. The report includes all
+seeds when averaging test prices, even when individual runs miss the floor.
 
 ### Sensitivity to search randomness
 

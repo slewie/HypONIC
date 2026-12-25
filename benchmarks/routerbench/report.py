@@ -9,7 +9,7 @@ from threadpoolctl import threadpool_limits
 
 from .compare import load_frozen, oracle
 from .data import ROOT, read_outcomes, read_table
-from .protocol import BUDGETS, TARGETS, TASKS, UNITS, Score
+from .protocol import BUDGETS, METHODS, SEEDS, TARGETS, TASKS, UNITS, Score
 from .replay import saved
 from .resampling import paired_intervals, seed_intervals
 
@@ -103,6 +103,99 @@ def span(pair, digits=2):
     return f"{pair[0]:.{digits}f} to {pair[1]:.{digits}f}"
 
 
+PAIRS = (("IWPSO", "TPE-10"), ("Random", "TPE-1"))
+
+
+def matched_pairs(rows):
+    """Align primary selections by seed regardless of the order on disk."""
+    indices = defaultdict(dict)
+    for i, row in enumerate(rows):
+        if row["method"] not in ("random", "tpe", "iwpso"):
+            continue
+        key = (row["target"], name(row), row["budget"])
+        seed = row["seed"]
+        if (row["method"], row["batch"]) not in METHODS or seed in indices[key]:
+            raise ValueError(
+                f"Invalid batch or duplicate search run: {key}, seed {seed}"
+            )
+        indices[key][seed] = i
+    expected = {
+        (target, method, budget)
+        for target in TARGETS
+        for pair in PAIRS
+        for method in pair
+        for budget in BUDGETS
+    }
+    if set(indices) != expected or any(
+        set(ix) != set(SEEDS) for ix in indices.values()
+    ):
+        raise ValueError("Missing or unexpected search runs")
+    for left, right in PAIRS:
+        for budget in BUDGETS:
+            yield (
+                f"{left} − {right}",
+                budget,
+                [indices["quality", left, budget][s] for s in SEEDS],
+                [indices["quality", right, budget][s] for s in SEEDS],
+            )
+
+
+def pair_tables(rows, groups, hits, prices):
+    pairs = list(matched_pairs(rows))
+    # Each metric keeps the two methods and all search seeds until resampling.
+    metrics = []
+    for _, _, left, right in pairs:
+        for values, scale in ((hits, 100), (prices, 1000 / UNITS)):
+            metrics.append(np.stack([values[left].T, values[right].T], axis=1) * scale)
+    samples = np.stack(metrics, axis=1)
+    differences = (samples[:, :, 0] - samples[:, :, 1]).mean(axis=2)
+    ci = paired_intervals(groups, differences)
+    paired, independent = seed_intervals(groups, samples)
+    lines = [
+        "## Paired comparisons at the same proposal budget",
+        "",
+        "Each row subtracts the second method from the first for the quality-floor selection. "
+        "Test differences average the ten observed runs. The 95% intervals resample only question "
+        "groups and hold those runs fixed. Positive accuracy and negative cost favor the first method. "
+        "The last column counts lower validation bills by seed number (first / equal / second) "
+        "where both cleared the validation floor. Check test pass counts before comparing costs.",
+        "",
+        "| Difference | Calls | Accuracy (pp) | 95% CI | Cost | 95% CI | Lower validation cost |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    sensitivity = [
+        "### Sensitivity to search seeds",
+        "",
+        "Post-hoc 95% percentile ranges for the same differences. We resample "
+        "question groups and ten whole search runs (12,000 draws). Paired draws "
+        "match run numbers across methods. Independent draws allow different "
+        "run numbers since the same seed does not imply the same starting points. "
+        "Both versions use the same questions on both sides. The split and fitted "
+        "predictors stay fixed. These pointwise ranges describe sensitivity with "
+        "only ten runs per method.",
+        "",
+        "| Difference | Calls | Accuracy (pp), paired | Accuracy (pp), independent | Cost, paired | Cost, independent |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for j, (label, budget, left, right) in enumerate(pairs):
+        k = 2 * j
+        bills = [
+            rows[a]["validation"]["cost"] - rows[b]["validation"]["cost"]
+            for a, b in zip(left, right, strict=True)
+            if rows[a]["feasible"] and rows[b]["feasible"]
+        ]
+        counts = f"{sum(x < 0 for x in bills)} / {bills.count(0)} / {sum(x > 0 for x in bills)}"
+        lines.append(
+            f"| {label} | {budget} | {differences[:, k].mean():+.2f} | {span(ci[k])} | "
+            f"{differences[:, k + 1].mean():+.4f} | {span(ci[k + 1], 4)} | {counts} |"
+        )
+        sensitivity.append(
+            f"| {label} | {budget} | {span(paired[k])} | {span(independent[k])} | "
+            f"{span(paired[k + 1], 4)} | {span(independent[k + 1], 4)} |"
+        )
+    return [*lines, "", *sensitivity]
+
+
 def tables(directory, frozen, masks, times, inputs, outcomes, summary, hits, prices):
     rows = frozen["rows"]
     n = len(inputs)
@@ -124,7 +217,9 @@ def tables(directory, frozen, masks, times, inputs, outcomes, summary, hits, pri
         "All prices are historical estimates in dollars per 1,000 questions. "
         "Accuracy is a percentage. Means include every seed, including misses. "
         "Pass counts test each frozen choice separately. A mean within a limit "
-        "does not imply that every seed passed.",
+        "does not imply that every seed passed. Both targets use the same proposals. "
+        "Search receives feedback for the quality floor only. The price cap selects "
+        "a second policy from each prefix without another search.",
         "",
         "![Cost and accuracy by policy, and quality passes by search budget](routing.svg)",
         "",
@@ -180,7 +275,7 @@ def tables(directory, frozen, masks, times, inputs, outcomes, summary, hits, pri
                 lines.extend(
                     [
                         f"The cheapest eligible fixed endpoint costs ${best:.4f}. "
-                        f"Methods meeting the floor with lower mean bills include {', '.join(cheaper) or 'none'}.",
+                        f"Methods meeting the floor on average at lower mean cost include {', '.join(cheaper) or 'none'}.",
                         "",
                     ]
                 )
@@ -198,12 +293,13 @@ def tables(directory, frozen, masks, times, inputs, outcomes, summary, hits, pri
             "We divide median elapsed time by the full question count. Timing is shared by thresholds "
             "of the same predictor. The replay made no paid calls.",
             "",
-            "Both targets use the same proposals. Below, validation cost and test ranges "
-            "are for the primary selection. Distinct counts refer to parameter settings, "
+            f"For the primary selection, margin is the mean number of correct validation answers "
+            f"above the {frozen['limits']['floor']:,} required. Negative margins indicate a shortfall. "
+            "Distinct counts refer to parameter settings, "
             "which can produce identical actions. TPE suffixes denote feedback batch size.",
             "",
-            "| Policy | Calls | Mean distinct | Errors | Mean search s | Route µs/question | Validation cost | Test accuracy range | Test cost range |",
-            "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+            "| Policy | Calls | Mean distinct | Errors | Mean search s | Route µs/question | Validation cost | Margin | Test pass | Test cost | Test accuracy range | Test cost range |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
         ]
     )
     for (t, method, budget), s in summary.items():
@@ -216,69 +312,21 @@ def tables(directory, frozen, masks, times, inputs, outcomes, summary, hits, pri
             * 1000
             / (UNITS * val_n)
         )
+        margin = (
+            np.mean([r["validation"]["hits"] for r in selected])
+            - frozen["limits"]["floor"]
+        )
         distinct = np.mean([r["unique"] for r in selected])
         seconds = np.mean([r["seconds"] for r in selected])
         errors = sum(r["errors"] for r in selected)
         lines.append(
             f"| {method} | {budget} | {distinct:.1f} | {errors} | {seconds:.4f} | "
-            f"{times[idx].mean():.2f} | {val:.4f} | {span(s['accuracy_range'])} | {span(s['cost_range'], 4)} |"
+            f"{times[idx].mean():.2f} | {val:.4f} | {margin:.1f} | {s['passed']}/{len(idx)} | "
+            f"{s['bill']:.4f} | {span(s['accuracy_range'])} | {span(s['cost_range'], 4)} |"
         )
 
-    lines.extend(
-        [
-            "",
-            "## Paired comparisons at the same proposal budget",
-            "",
-            "IWPSO minus batched TPE for the primary selection. Values are mean "
-            "differences across the ten observed runs. The 95% intervals resample only question "
-            "groups and hold those runs fixed. Positive accuracy and negative cost favor IWPSO. "
-            "Check pass counts before comparing costs.",
-            "",
-            "| Calls | Accuracy difference (pp) | 95% CI | Cost difference | 95% CI |",
-            "|---:|---:|---:|---:|---:|",
-        ]
-    )
-    # Each metric keeps the two methods and all search seeds until resampling.
-    metrics = []
-    for budget in BUDGETS:
-        left = summary["quality", "IWPSO", budget]["indices"]
-        right = summary["quality", "TPE-10", budget]["indices"]
-        for values, scale in ((hits, 100), (prices, 1000 / UNITS)):
-            metrics.append(np.stack([values[left].T, values[right].T], axis=1) * scale)
-    samples = np.stack(metrics, axis=1)
-    groups = [row[2] for row in inputs]
-    differences = (samples[:, :, 0] - samples[:, :, 1]).mean(axis=2)
-    ci = paired_intervals(groups, differences)
-    for j, budget in enumerate(BUDGETS):
-        k = 2 * j
-        lines.append(
-            f"| {budget} | {differences[:, k].mean():+.2f} | {span(ci[k])} | "
-            f"{differences[:, k + 1].mean():+.4f} | {span(ci[k + 1], 4)} |"
-        )
-    lines.extend(
-        [
-            "",
-            "### Sensitivity to search seeds",
-            "",
-            "Post-hoc 95% percentile ranges for the same differences. We resample "
-            "question groups and ten whole search runs (12,000 draws). Paired draws "
-            "match run numbers across methods. Independent draws allow different "
-            "run numbers since the same seed does not imply the same starting points. "
-            "Both versions use the same questions on both sides. The split and fitted "
-            "predictors stay fixed. These pointwise ranges describe sensitivity with "
-            "only ten runs per method.",
-            "",
-            "| Calls | Accuracy (pp), paired | Accuracy (pp), independent | Cost, paired | Cost, independent |",
-            "|---:|---:|---:|---:|---:|",
-        ]
-    )
-    paired, independent = seed_intervals(groups, samples)
-    for j, budget in enumerate(BUDGETS):
-        k = 2 * j
-        lines.append(
-            f"| {budget} | {span(paired[k])} | {span(independent[k])} | "
-            f"{span(paired[k + 1], 4)} | {span(independent[k + 1], 4)} |"
-        )
+    lines.append("")
+    lines.extend(pair_tables(rows, [r[2] for r in inputs], hits, prices))
     subjects = np.array([r[1] for r in inputs])
     lines.extend(
         [
