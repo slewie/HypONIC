@@ -298,3 +298,71 @@ def test_interrupted_before_cost_stop(tmp_path):
             assert not study.ask() and study.done
             assert study.result.best_value == 6 and len(study.trials) == 1
             assert log.budget.confirmed == 1
+
+
+def test_failed_reservation_does_not_shift_trial_seed(tmp_path):
+    path = tmp_path / "db"
+    with journal(path) as log:
+        study = hp.Study(SPACE, seed=7, max_evals=1, journal=log)
+        log.db.execute("""CREATE TEMP TRIGGER fail_once BEFORE INSERT ON trials
+                          BEGIN SELECT RAISE(ABORT, 'no write'); END""")
+        with pytest.raises(sqlite3.IntegrityError, match="no write"):
+            study.ask()
+        assert not study.trials
+        log.db.execute("DROP TRIGGER fail_once")
+        original = study.run(lambda p: 2)
+    with journal(path) as log:
+        restored = hp.Study(SPACE, seed=7, max_evals=1, journal=log)
+        assert restored.result == original
+
+
+def test_failed_multitrial_ask_keeps_ids_recoverable(tmp_path):
+    with journal(tmp_path / "db", cost_bound=2, max_cost=6) as log:
+        study = hp.Study(SPACE, seed=7, max_evals=3, journal=log)
+        log.db.execute("""CREATE TEMP TRIGGER fail_second BEFORE INSERT ON trials
+                          WHEN NEW.id=1 BEGIN SELECT RAISE(ABORT, 'no write'); END""")
+        with pytest.raises(sqlite3.IntegrityError, match="no write"):
+            study.ask(3)
+        assert not study.trials and log.budget.reserved == 0
+        log.db.execute("DROP TRIGGER fail_second")
+        with journal(tmp_path / "control", cost_bound=2, max_cost=6) as control:
+            expected = hp.Study(SPACE, seed=7, max_evals=3, journal=control)
+            assert study.ask(3) == expected.ask(3)
+        assert log.budget.reserved == 6
+
+
+def test_failed_issue_after_cached_generation(tmp_path):
+    path = tmp_path / "cache.db"
+    opts = dict(seed=7, max_evals=4, population_size=1, method="random")
+    with journal(path, deterministic=True, run_id="warm") as log:
+        hp.minimize(
+            lambda _: 4, SPACE, seed=7, max_evals=1, method="random", journal=log
+        )
+    with journal(path, deterministic=True) as log:
+        study = hp.Study(SPACE, **opts, journal=log)
+        log.db.execute("""CREATE TEMP TRIGGER fail_next BEFORE INSERT ON trials
+                          WHEN NEW.id=1 BEGIN SELECT RAISE(ABORT, 'no write'); END""")
+        with pytest.raises(sqlite3.IntegrityError, match="no write"):
+            study.ask()
+        assert not study.trials and not study.done
+        log.db.execute("DROP TRIGGER fail_next")
+        study.run(lambda _: 4)
+        assert study.trials[0].status == "cached"
+        assert study.result.n_evals == 3
+    with journal(path, deterministic=True) as log:
+        assert hp.Study(SPACE, **opts, journal=log).trials == study.trials
+
+
+def test_failed_ask_preserves_existing_pending(tmp_path):
+    with journal(tmp_path / "db", cost_bound=1) as log:
+        study = hp.Study(SPACE, seed=7, max_evals=3, journal=log)
+        first = study.ask()[0]
+        log.db.execute("""CREATE TEMP TRIGGER fail_last BEFORE INSERT ON trials
+                          WHEN NEW.id=2 BEGIN SELECT RAISE(ABORT, 'no write'); END""")
+        with pytest.raises(sqlite3.IntegrityError, match="no write"):
+            study.ask(2)
+        assert study.trials == (first,) and log.budget.reserved == 1
+        assert study.tell(first.id, 9, cost=1)
+        log.db.execute("DROP TRIGGER fail_last")
+        assert study.run(lambda _: hp.Measurement(5, 1)).best_value == 5
+        assert log.budget.confirmed == 3 and not log.budget.reserved

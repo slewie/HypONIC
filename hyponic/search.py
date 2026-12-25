@@ -87,6 +87,11 @@ class Study:
         if journal is not None:
             seed = journal.bind(self.space, method, max_evals, seed, options)
         self._solver = method(seed=seed, max_evals=max_evals, **options)
+        self._initialize()
+        if journal is not None:
+            self._restore()
+
+    def _initialize(self):
         low, high = self.space.bounds
         # The optimizer only proposes and accepts batches here. It never calls a worker.
         self._points = self._solver._start(
@@ -98,14 +103,14 @@ class Study:
                 "space": self.space,
             }
         )
-        self._seeds = np.random.default_rng(np.random.SeedSequence(seed).spawn(1)[0])
+        self._seeds = np.random.default_rng(
+            np.random.SeedSequence(self._solver.seed).spawn(1)[0]
+        )
         self._trials = {}
         self._offset = self._received = self._generation = 0
         self._started = perf_counter()
         self.done = False
         self._unknown = set()
-        if journal is not None:
-            self._restore()
 
     def _restore(self):
         # Reconstruct the RNG, population and history from ordered replies.
@@ -175,6 +180,24 @@ class Study:
             raise ValueError("n must be a positive integer")
         if type(repeat) is not bool:
             raise TypeError("repeat must be a boolean")
+        if self.journal is None or self.done or self._unknown:
+            return self._issue(n, repeat)
+
+        before = len(self._trials)
+        try:
+            with self.journal.issuing():
+                return self._issue(n, repeat)
+        except BaseException:
+            # Cache hits can advance entire generations. Rebuild only on error,
+            # retaining pending tasks already handed to the live executor.
+            trials = self._trials
+            self._initialize()
+            for i in range(before):
+                self._seeds.integers(2**32)
+                self._apply(trials[i])
+            raise
+
+    def _issue(self, n, repeat):
         issued = []
         while not self.done and not self._unknown and len(issued) < n:
             i = len(self._trials)

@@ -3,6 +3,7 @@
 import json
 import secrets
 import sqlite3
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import numpy as np
@@ -204,12 +205,22 @@ class Journal:
             self._account(fields)
             yield trial_id, generation, params, seed, bool(repeat), fields
 
+    @contextmanager
+    def issuing(self):
+        """Commit all reservations, cache hits and the stop marker of one ask."""
+        reserved = self._reserved
+        try:
+            with self.db:
+                yield
+        except BaseException:
+            self._reserved = reserved
+            raise
+
     def record_stop(self, generation, batch_size):
-        with self.db:
-            self.db.execute(
-                "INSERT INTO cost_stops VALUES (?, ?, ?)",
-                (self.run_id, generation, batch_size),
-            )
+        self.db.execute(
+            "INSERT INTO cost_stops VALUES (?, ?, ?)",
+            (self.run_id, generation, batch_size),
+        )
 
     def cost_stop(self):
         return self.db.execute(
@@ -260,22 +271,21 @@ class Journal:
 
     def reserve(self, trial, generation, key):
         fields = self._fields(trial)
-        with self.db:
-            self.db.execute(
-                "INSERT INTO trials VALUES (?,?,?,?,?,?,?,?,?)",
-                (
-                    self.run_id,
-                    trial.id,
-                    generation,
-                    encode(trial.params),
-                    trial.seed,
-                    trial.repeat,
-                    key,
-                    trial.status,
-                    json.dumps(fields, allow_nan=False),
-                ),
-            )
-        self._account(fields)
+        self.db.execute(
+            "INSERT INTO trials VALUES (?,?,?,?,?,?,?,?,?)",
+            (
+                self.run_id,
+                trial.id,
+                generation,
+                encode(trial.params),
+                trial.seed,
+                trial.repeat,
+                key,
+                trial.status,
+                json.dumps(fields, allow_nan=False),
+            ),
+        )
+        self._reserved += trial.reserved
 
     @property
     def reservation(self):
