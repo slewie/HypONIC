@@ -1,0 +1,52 @@
+{
+  "models": [
+    "gpt-3.5-turbo-1106",
+    "gpt-4-1106-preview"
+  ],
+  "selected": {
+    "duplicate_ids": 0,
+    "incomplete": 0,
+    "kept": 25554,
+    "repeated_prompts": 5,
+    "rows": 25554
+  },
+  "sha256": "ba4f77f19517610a707c374e99322d7750c30fc4ae7ff5527888595a1e65d36d",
+  "source": "https://huggingface.co/datasets/withmartian/routerbench/resolve/784021482c3f320c6619ed4b3bb3b41a21424fcb/routerbench_0shot.pkl",
+  "source_rows": 36497,
+  "splits": {
+    "test": {
+      "families": {
+        "arc-challenge": 314,
+        "hellaswag": 1955,
+        "mmlu": 2618
+      },
+      "groups": 4735,
+      "inputs": "c6dd73aa9675602cf973b820fd00df3cf03ab50ca073e75f35eea164bc76b7c3",
+      "labels": "4a6aac064cda78582ced22c8ebe68ebe869cf1e67bdc8931144a1ef848c30897",
+      "rows": 4887
+    },
+    "train": {
+      "families": {
+        "arc-challenge": 850,
+        "hellaswag": 6057,
+        "mmlu": 8845
+      },
+      "groups": 14321,
+      "inputs": "6566aaa1aac71684c19f7f54d7825dffc496d1d3d21c923eae51323002b3b110",
+      "labels": "d40e457e0b090fc85b06dce197f6c289da75108fb57797557a928140ea8353dc",
+      "rows": 15752
+    },
+    "validation": {
+      "families": {
+        "arc-challenge": 306,
+        "hellaswag": 2030,
+        "mmlu": 2579
+      },
+      "groups": 4724,
+      "inputs": "5175ec4625c85fc93e1eeff7f1d2e5686c0be8c26704a778dc6bd469688f645e",
+      "labels": "5fdfe5d11fee43087d3be670e936b3636fb1eae96759055011d886bb929b5af2",
+      "rows": 4915
+    }
+  },
+  "units_per_dollar": 1000000000
+}

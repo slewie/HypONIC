@@ -375,6 +375,18 @@ compares Random, IWPSO and Optuna TPE under fixed call budgets. See the
 [protocol](https://github.com/slewie/HypONIC/tree/main/benchmarks) for the splits,
 versions and reproduction command.
 
+### Offline model routing
+
+From the repository root, run `python -m pip install ".[sklearn]"` and then
+`python -m examples.routerbench`. The example tunes a two-model router
+on synthetic data and scores it on held-out questions. It uses no API keys.
+
+In the separate [RouterBench replay](https://github.com/slewie/HypONIC/tree/main/benchmarks/routerbench),
+a simple length rule cut estimated historical cost by 11.08% while accuracy
+fell by 0.90 percentage points. The uncertainty interval crossed the allowed
+one-point drop. See the [full results](https://github.com/slewie/HypONIC/blob/main/benchmarks/routerbench/results.md)
+for the comparison with IWPSO, Random, Optuna TPE and exhaustive search.
+
 ### Running tests
 
 Install the test dependencies in a fresh virtual environment. From the
