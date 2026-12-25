@@ -1,5 +1,4 @@
 import numpy as np
-import matplotlib.pyplot as plt
 
 
 class History:
@@ -109,6 +108,10 @@ class History:
         """
 
         def wrapper(*args, **kwargs):
+            try:
+                import matplotlib.pyplot as plt
+            except ImportError as exc:
+                raise ImportError("History plots require hyponic[plot]") from exc
             plt.figure(figsize=(12, 8))
             func(*args, **kwargs)
             plt.legend()
@@ -121,6 +124,8 @@ class History:
         """
         This method visualizes the history of the optimizer
         """
+        import matplotlib.pyplot as plt
+
         plt.plot(self.global_best_fitness_list, label='Global Best')
         plt.plot(self.current_best_fitness_list, label='Current Best')
         plt.xlabel('Epochs')
@@ -132,6 +137,8 @@ class History:
         """
         This method visualizes the history of the optimizer
         """
+        import matplotlib.pyplot as plt
+
         plt.plot(self.epoch_time_list, label='Epoch Time')
         plt.xlabel('Epochs')
         plt.ylabel('Time')

@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hyponic"
+dynamic = ["version"]
+description = "Hyperparameter Optimization with Nature-Inspired Computing"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    {name = "Vladislav Kulikov", email = "v.kulikov@innopolis.university"},
+    {name = "Daniel Satarov", email = "d.satarov@innopolis.university"},
+    {name = "Ivan Chernakov", email = "i.chernakov@innopolis.university"},
+]
+classifiers = [
+    "Programming Language :: Python :: 3 :: Only",
+    "Operating System :: OS Independent",
+]
+dependencies = ["numpy>=1.23.5", "numexpr>=2.8.4"]
+
+[project.optional-dependencies]
+sklearn = ["scikit-learn>=1.4"]
+plot = ["matplotlib>=3.6.3"]
+benchmark = ["scikit-learn>=1.4", "optuna>=4", "threadpoolctl>=3"]
+test = ["pytest>=7", "pandas>=1.5"]
+
+[project.urls]
+Repository = "https://github.com/slewie/HypONIC"
+Documentation = "https://hyponic.readthedocs.io/en/latest/"
+Changelog = "https://github.com/slewie/HypONIC/blob/main/CHANGELOG.md"
+
+[tool.setuptools]
+include-package-data = false
+
+[tool.setuptools.dynamic]
+version = {attr = "hyponic.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["hyponic", "hyponic.*"]
+namespaces = false
