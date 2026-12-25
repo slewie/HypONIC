@@ -38,3 +38,26 @@ times a 256-token prompt (PP) and 64-token generation (TG) independently at dept
 These synthetic tests exclude tokenization and serving overhead. TG starts with an empty
 context. A server test must measure real prompt lengths, time to first token, inter-token
 latency, queueing and concurrency separately.
+
+
+## Selection protocol
+
+Freeze the weights above, f16 K and V, zero initial depth and three samples per test.
+Maximize median TG at **PP ≥ 10,000 tokens/s, RAM ≤ 2,048 MiB, VRAM ≤ 3,072 MiB**.
+These are experimental guardrails set after the initial default and boundary checks.
+Use PP256 and TG64 for selection. Reserve PP1024 and TG128 for transfer.
+The build rounds each context to a multiple of 256 (256/256 and 1024/256).
+It clips the requested batches separately for PP and TG. The runner checks the actual
+context, batches, layer offload and attention mode in verbose output.
+
+The 96 CUDA settings cross 2/4/6/8 threads, 24/25 GPU layers, Flash Attention off/on
+and six (batch, microbatch) pairs: (64,64), (128,64), (128,128), (256,64), (256,128),
+(256,256). Larger batches collapse on the selection workload. Default uses automatic
+offload and attention, 8 threads here and requested 2048/512. It is a separate control
+even if its short-workload behavior matches a grid point. A CPU-only grid fixes zero
+offload and omits the attention knob. It is outside this CUDA comparison.
+
+Use the child's resident memory (psutil) and total device memory in use (NVML).
+Background GPU allocations count against the cap. Sampling may miss brief spikes.
+Missing peaks disqualify an attempt. These observed limits do not guarantee that a
+server can handle the same workload.
