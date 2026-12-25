@@ -75,6 +75,26 @@ Unknown IDs raise `KeyError`. Repeated replies return `False` and leave the
 first result intact. Inspect `study.trials` for snapshots. A fully invalid
 initial generation ends the study and reading its result raises `ValueError`.
 
+## Parallel objectives
+
+Install `.[parallel]` from a checkout for CPU workers. Pass a picklable
+module-level function to `hp.minimize(objective, space, backend="process",
+n_workers=4, timeout=30)`. Put the call inside an
+`if __name__ == "__main__":` guard. The pool uses spawn, reuses workers and
+replaces a worker if its call times out. Startup has a separate 60-second
+allowance. Import numerical libraries at module scope so threadpoolctl can
+limit loaded BLAS and OpenMP pools. NumExpr uses one thread per process.
+Set estimator and inner CV `n_jobs=1` to avoid nested parallelism.
+
+For cooperative I/O use `await hp.minimize_async(objective, space,
+n_workers=8, timeout=5)` with an async objective that allows cancellation.
+The same backends are available via `study.run` and `await study.run_async`.
+Both limit in-flight calls, record failures and timeouts per trial, and wait
+for the generation before updating the optimizer. Serial calls propagate
+exceptions. Set `pass_trial=True` to receive the trial including its ID and
+seed instead of just the parameter dictionary. Timeouts are in seconds.
+An expired local timeout cannot establish whether a remote service billed a call.
+
 ## Reproducible runs
 
 PSO, IWPSO, GA and Random accept a local random seed and a limit on objective calls.
@@ -98,7 +118,7 @@ separately. The initial population counts toward `max_evals`. A small budget
 truncates the initial or final batch. The epoch limit and early stopping can
 end the search sooner. An initialization-only run has no epoch entries.
 
-These optimizers call the objective sequentially. They accept `mode="single"`, `mode="multithread"`
+Low-level `solve` and model search evaluate sequentially. They accept `mode="single"`, `mode="multithread"`
 and positive `n_workers` for compatibility. Neither setting starts worker threads.
 
 ### Objective and results

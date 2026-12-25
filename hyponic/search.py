@@ -49,6 +49,8 @@ class Trial:
     status: str = "pending"
     value: int | float | None = None
     error: str | None = None
+    started_at: float | None = None
+    duration: float | None = None
 
 
 _METHODS = {"iwpso": IWPSO, "pso": PSO, "ga": GA, "random": Random}
@@ -110,7 +112,16 @@ class Study:
             issued.append(deepcopy(trial))
         return issued
 
-    def tell(self, trial_id, value=None, *, status="completed", error=None):
+    def tell(
+        self,
+        trial_id,
+        value=None,
+        *,
+        status="completed",
+        error=None,
+        started_at=None,
+        duration=None,
+    ):
         """Resolve an issued ID once. Duplicate deliveries return False."""
         if type(trial_id) is not int or trial_id not in self._trials:
             raise KeyError(trial_id)
@@ -128,7 +139,14 @@ class Study:
                     status, value, error = "failed", None, "non-finite objective"
         elif value is not None:
             raise ValueError("Only completed trials can have a value")
-        self._trials[trial_id] = replace(trial, value=value, status=status, error=error)
+        self._trials[trial_id] = replace(
+            trial,
+            value=value,
+            status=status,
+            error=error,
+            started_at=started_at,
+            duration=duration,
+        )
         self._received += 1
         if self._received == len(self._points):
             self._advance()
@@ -179,19 +197,52 @@ class Study:
             params, solver.get_best_score(), solver.n_evals, solver.n_failures
         )
 
-    def run(self, objective):
-        """Evaluate locally in ID order. Objective exceptions propagate."""
-        if not callable(objective):
-            raise TypeError("objective must be callable")
+    async def run_async(
+        self, objective, *, n_workers=4, timeout=None, pass_trial=False
+    ):
+        """Evaluate an async objective with bounded concurrency."""
+        from .execution import run_async
+
+        return await run_async(self, objective, n_workers, timeout, pass_trial)
+
+    def run(
+        self,
+        objective,
+        *,
+        backend="serial",
+        n_workers=1,
+        timeout=None,
+        pass_trial=False,
+    ):
+        """Evaluate locally. The serial backend propagates objective exceptions."""
+        from .execution import run_processes, validate
+
+        validate(objective, n_workers, timeout)
+        if backend == "process":
+            return run_processes(self, objective, n_workers, timeout, pass_trial)
+        if backend != "serial" or timeout is not None:
+            raise ValueError(
+                "Choose serial or process. Timeouts require process or run_async."
+            )
         while not self.done:
             batch = self.ask(1)
             if not batch:
                 raise RuntimeError("Waiting for pending trials")
             trial = batch[0]
+            start = perf_counter()
             try:
-                self.tell(trial.id, objective(trial.params))
+                value = objective(trial if pass_trial else trial.params)
+                self.tell(
+                    trial.id, value, started_at=start, duration=perf_counter() - start
+                )
             except Exception as exc:
-                self.tell(trial.id, status="failed", error=type(exc).__name__)
+                self.tell(
+                    trial.id,
+                    status="failed",
+                    error=type(exc).__name__,
+                    started_at=start,
+                    duration=perf_counter() - start,
+                )
                 raise
         return self.result
 
@@ -203,9 +254,26 @@ def minimize(
     method="iwpso",
     max_evals=100,
     seed=None,
+    backend="serial",
+    n_workers=1,
+    timeout=None,
+    pass_trial=False,
     **options,
 ) -> SearchResult:
     """Minimize a scalar function of a parameter dictionary under a call budget."""
     return Study(space, method=method, max_evals=max_evals, seed=seed, **options).run(
-        objective
+        objective,
+        backend=backend,
+        n_workers=n_workers,
+        timeout=timeout,
+        pass_trial=pass_trial,
+    )
+
+
+async def minimize_async(
+    objective, space, *, n_workers=4, timeout=None, pass_trial=False, **options
+):
+    """Minimize an awaitable objective using a bounded queue of replies."""
+    return await Study(space, **options).run_async(
+        objective, n_workers=n_workers, timeout=timeout, pass_trial=pass_trial
     )
