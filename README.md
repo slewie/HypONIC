@@ -404,11 +404,17 @@ Use `--durations=10` to identify the slowest steps.
 The Ubuntu job reports statement and branch coverage of `hyponic` alongside
 the Python and coverage.py versions. Branch counts can change across versions.
 To reproduce the CI report, use the test environment above with Python 3.11
-and run these commands from the repository root in a fresh checkout.
-The combine step includes results from multiprocessing workers.
+and run these commands from the repository root.
+
+Start each independent measurement with `coverage erase`. This removes the
+previous report data and any uncombined worker files left by an interrupted
+run. To keep earlier results, first set `COVERAGE_FILE` to a file in a new,
+empty directory and keep it set for all coverage commands. The combine step
+includes results from multiprocessing workers.
 
 ```bash
 python -m pip install "coverage==7.18.0"
+python -m coverage erase
 python -m coverage run -m pytest -q
 python -m coverage combine
 python -m coverage report
