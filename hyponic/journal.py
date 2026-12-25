@@ -103,6 +103,10 @@ class Journal:
                 CREATE TABLE IF NOT EXISTS runs (
                     run_id TEXT PRIMARY KEY, config TEXT NOT NULL, seed TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS cost_stops (
+                    run_id TEXT PRIMARY KEY, generation INTEGER NOT NULL,
+                    batch_size INTEGER NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS trials (
                     run_id TEXT, id INTEGER, generation INTEGER, params TEXT, seed INTEGER,
                     repeat INTEGER, cache_key TEXT, status TEXT, reply TEXT,
@@ -199,6 +203,19 @@ class Journal:
                 fields["status"] = "unknown"
             self._account(fields)
             yield trial_id, generation, params, seed, bool(repeat), fields
+
+    def record_stop(self, generation, batch_size):
+        with self.db:
+            self.db.execute(
+                "INSERT INTO cost_stops VALUES (?, ?, ?)",
+                (self.run_id, generation, batch_size),
+            )
+
+    def cost_stop(self):
+        return self.db.execute(
+            "SELECT generation, batch_size FROM cost_stops WHERE run_id=?",
+            (self.run_id,),
+        ).fetchone()
 
     def _account(self, fields):
         self._reserved += fields["reserved"]

@@ -118,12 +118,15 @@ class Study:
                 raise ValueError("Replayed trial differs from journal")
             self._apply(replace(trial, **fields))
         self._started = perf_counter()
-        if not self.done and not self._unknown and self._trials:
-            params = self.space.map_to_original_space(
-                self._points[len(self._trials) - self._offset]
-            )
-            if self.journal.plan(params, False)[0] == "stop":
-                self._stop_for_cost()
+        stop = self.journal.cost_stop()
+        if stop is not None:
+            if (
+                self.done
+                or stop != (self._generation, self._received)
+                or self._received != len(self._trials) - self._offset
+            ):
+                raise ValueError("Incompatible journal stop boundary")
+            self._stop_for_cost(replay=True)
 
     @property
     def unresolved(self):
@@ -151,10 +154,12 @@ class Study:
             params = self.space.map_to_original_space(self._points[i - self._offset])
         return Trial(i, params, int(self._seeds.integers(2**32)), repeat=repeat)
 
-    def _stop_for_cost(self):
+    def _stop_for_cost(self, *, replay=False):
         count = len(self._trials) - self._offset
         if self._received != count:
             return
+        if not replay:
+            self.journal.record_stop(self._generation, count)
         if count:
             # Commit a partial final generation only after every reply arrives.
             self._points = self._points[:count]

@@ -251,3 +251,50 @@ def test_invalid_config_does_not_claim_run_id(tmp_path):
         hp.Study(SPACE, population_size=0, journal=log)
     with journal(path) as log:
         assert hp.minimize(lambda _: 1, SPACE, max_evals=1, journal=log).best_value == 1
+
+
+def test_later_cache_fill_cannot_change_finished_run(tmp_path):
+    opts = dict(deterministic=True, max_cost=1, cost_bound=1)
+    results = []
+    calls = []
+
+    def score(p):
+        calls.append(p["x"])
+        return hp.Measurement(1 - p["x"], 1)
+
+    for name in ("A", "B", "A"):
+        with journal(tmp_path / "db", run_id=name, **opts) as log:
+            study = hp.Study(
+                {"x": [0, 1]}, method="random", seed=0, max_evals=2, journal=log
+            )
+            was_done = study.done
+            results.append(study.run(score))
+    assert len(calls) == 2
+    assert (was_done, results[-1]) == (True, results[0])
+
+
+def test_stop_after_explicit_repeat_is_durable(tmp_path):
+    opts = dict(deterministic=True, max_cost=1, cost_bound=1)
+    with journal(tmp_path / "db", **opts) as log:
+        study = hp.Study({"x": [0]}, seed=8, max_evals=3, journal=log)
+        study.tell(study.ask()[0].id, hp.Measurement(5, 1))
+        assert not study.ask(repeat=True) and study.done
+        result = study.result
+    with journal(tmp_path / "db", **opts) as log:
+        restored = hp.Study({"x": [0]}, seed=8, max_evals=3, journal=log)
+        assert restored.done and restored.result == result
+        assert len(restored.trials) == 1
+
+
+def test_interrupted_before_cost_stop(tmp_path):
+    path = tmp_path / "before-stop"
+    with journal(path, max_cost=1, cost_bound=1) as log:
+        study = hp.Study(SPACE, seed=2, journal=log)
+        study.tell(study.ask()[0].id, 6, cost=1)
+        assert not study.done
+    for _ in range(2):
+        with journal(path, max_cost=1, cost_bound=1) as log:
+            study = hp.Study(SPACE, seed=2, journal=log)
+            assert not study.ask() and study.done
+            assert study.result.best_value == 6 and len(study.trials) == 1
+            assert log.budget.confirmed == 1
