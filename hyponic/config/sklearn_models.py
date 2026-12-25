@@ -55,7 +55,7 @@ models_dict = {
     },
     "<class 'sklearn.linear_model._logistic.LogisticRegression'>": {
         'C': (0.1, 20),
-        'solver': ['liblinear', 'sag', 'saga'],
+        'solver': ['lbfgs', 'saga'],
     },
     "<class 'sklearn.linear_model._coordinate_descent.Lasso'>": {
         'alpha': (0.01, 20),
@@ -76,21 +76,18 @@ models_dict = {
         'loss': ['absolute_error', 'squared_error', 'huber', 'quantile'],
         'learning_rate': (0.01, 1),
         'n_estimators': range(10, 100, 10),
-        'criterion': ['friedman_mse', 'squared_error'],
         'max_depth': range(1, 10),
         'min_samples_split': range(2, 10),
     },
     "<class 'sklearn.ensemble._gb.GradientBoostingClassifier'>": {
         'learning_rate': (0.01, 1),
         'n_estimators': range(10, 100, 10),
-        'criterion': ['friedman_mse', 'squared_error'],
         'max_depth': range(1, 10),
         'min_samples_split': range(2, 10),
     },
     "<class 'sklearn.ensemble._weight_boosting.AdaBoostClassifier'>": {
         'n_estimators': range(10, 100, 10),
         'learning_rate': (0.01, 1),
-        'algorithm': ['SAMME', 'SAMME.R'],
     },
     "<class 'sklearn.ensemble._weight_boosting.AdaBoostRegressor'>": {
         'n_estimators': range(10, 100, 10),
@@ -113,3 +110,14 @@ models_dict = {
     },
 
 }
+
+
+
+def default_space(model):
+    """Use the regularization name supported by the installed estimator."""
+    key = str(type(model))
+    params = models_dict.get(key, {}).copy()
+    if key == "<class 'sklearn.linear_model._logistic.LogisticRegression'>" and "alpha" in model.get_params():
+        low, high = params.pop("C")
+        params["alpha"] = (1 / high, 1 / low)
+    return params

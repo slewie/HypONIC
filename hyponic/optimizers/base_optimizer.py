@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from warnings import warn
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from hyponic.utils.history import History
@@ -13,11 +14,18 @@ class BaseOptimizer(ABC):
     # Legacy optimizers may call the objective from their current-best getters.
     tracks_current_best = False
 
-    def __init__(self, **kwargs):
+    def __init__(self, *, population_size=None, **kwargs):
         if kwargs.get("seed") is not None or kwargs.get("max_evals") is not None:
             raise ValueError(f"{type(self).__name__} does not support seed or max_evals")
+        if "pop_size" in kwargs:
+            if population_size is not None:
+                raise TypeError("Pass only one of pop_size and population_size")
+            warn("pop_size is deprecated. Use population_size.", DeprecationWarning, stacklevel=3)
+            population_size = kwargs.pop("pop_size")
+        if kwargs:
+            raise TypeError(f"Unknown optimizer options: {sorted(kwargs)}")
         self.epoch = None
-        self.population_size = None
+        self.population_size = 10 if population_size is None else population_size
 
         self.function = None
         self.lb = None
@@ -41,7 +49,7 @@ class BaseOptimizer(ABC):
         if not isinstance(self.epoch, int) or self.epoch < 1:
             raise ValueError("epoch should be a positive integer")
 
-        if not isinstance(self.population_size, int) or self.population_size < 1:
+        if type(self.population_size) is not int or self.population_size < 1:
             raise ValueError("population_size should be a positive integer")
 
         if self.mode not in ['single', 'multithread']:
@@ -63,6 +71,8 @@ class BaseOptimizer(ABC):
         if not isinstance(self.lb, np.ndarray) or not isinstance(self.ub, np.ndarray):
             raise ValueError("lb and ub should be numpy arrays")
 
+        if self.lb.ndim != 1 or not self.lb.size:
+            raise ValueError("Bounds must be nonempty one-dimensional arrays")
         if self.lb.shape != self.ub.shape:
             raise ValueError("lb and ub should have the same shape")
 
@@ -216,6 +226,7 @@ class BaseOptimizer(ABC):
             if self.history.is_early_stopping(current_epoch, self.early_stopping):
                 if self.verbose:
                     print(f'Early stopping at epoch {current_epoch}')
+                self.history.trim()
                 break
         return self.get_best_solution(), self.get_best_score()
 

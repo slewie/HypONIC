@@ -29,7 +29,7 @@ class SA(BaseOptimizer):
     >>> print(sa.get_best_solution())
     """
 
-    def __init__(self, epoch: int = 10, population_size: int = 10, minmax: str = None,
+    def __init__(self, epoch: int = 10, population_size: int | None = None, minmax: str = None,
                  verbose: bool = False, mode: str = 'single', n_workers: int = 4, early_stopping: int | None = None,
                  **kwargs):
         """
@@ -42,9 +42,8 @@ class SA(BaseOptimizer):
         :param early_stopping: number of epochs to wait before stopping the optimization process. If None, then early
         stopping is not used
         """
-        super().__init__(**kwargs)
+        super().__init__(population_size=population_size, **kwargs)
         self.epoch = epoch
-        self.population_size = population_size
         self.minmax = minmax
         self.verbose = verbose
         self.mode = mode

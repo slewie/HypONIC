@@ -63,8 +63,9 @@ keep that run's results when you reuse the solver, even with no completed epochs
 If a later batch has no finite score, the global record survives. Both current
 best getters return `None`, `history.get_current_best()` returns `(None, None)`,
 and the current point and score arrays contain `NaN` for that epoch.
-After early stopping, raw arrays can contain unused trailing zeros. Use
-`history.get_global_best()` for the final result.
+History contains only completed epochs. `early_stopping` counts consecutive
+epochs without improvement. Use `population_size` for the batch size. The
+legacy `pop_size` alias emits a deprecation warning. Unknown options raise an error.
 
 PSO and IWPSO keep a separate record for each particle. The current best
 describes the last evaluated batch, including a partial final batch. The global

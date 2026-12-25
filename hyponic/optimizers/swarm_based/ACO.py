@@ -39,7 +39,7 @@ class ACO(BaseOptimizer):
     >>> print(aco.get_best_solution())
     """
 
-    def __init__(self, epoch: int = 10, population_size: int = 10, minmax: str = None, alpha: float = 1,
+    def __init__(self, epoch: int = 10, population_size: int | None = None, minmax: str = None, alpha: float = 1,
                  beta: float = 1, rho: float = 0.5, q: float = 1,
                  verbose: bool = False, mode: str = 'single', n_workers: int = 4, early_stopping: int | None = None,
                  **kwargs):
@@ -57,9 +57,8 @@ class ACO(BaseOptimizer):
         :param rho: the pheromone evaporation rate
         :param q: the pheromone intensity
         """
-        super().__init__(**kwargs)
+        super().__init__(population_size=population_size, **kwargs)
         self.epoch = epoch
-        self.population_size = population_size
         self.minmax = minmax
         self.verbose = verbose
         self.mode = mode

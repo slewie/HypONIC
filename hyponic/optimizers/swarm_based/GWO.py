@@ -1,7 +1,6 @@
 from hyponic.optimizers.base_optimizer import BaseOptimizer
 
 import numpy as np
-import numexpr as ne
 
 
 class GWO(BaseOptimizer):
@@ -29,7 +28,7 @@ class GWO(BaseOptimizer):
     >>> print(gwo.get_best_solution())
     """
 
-    def __init__(self, epoch: int = 10, population_size: int = 10, minmax: str = None, verbose: bool = False,
+    def __init__(self, epoch: int = 10, population_size: int | None = None, minmax: str = None, verbose: bool = False,
                  mode: str = 'single', n_workers: int = 4, early_stopping: int | None = None, **kwargs):
         """
         :param epoch: number of iterations
@@ -41,9 +40,8 @@ class GWO(BaseOptimizer):
         :param early_stopping: number of epochs to wait before stopping the optimization process. If None, then early
         stopping is not used
         """
-        super().__init__(**kwargs)
+        super().__init__(population_size=population_size, **kwargs)
         self.epoch = epoch
-        self.population_size = population_size
         self.minmax = minmax
         self.verbose = verbose
         self.mode = mode
@@ -92,4 +90,3 @@ class GWO(BaseOptimizer):
 
     def get_current_best_solution(self):
         return self.coords[self._argminmax()(self.fitness)]
-

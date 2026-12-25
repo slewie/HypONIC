@@ -79,6 +79,8 @@ class HypONIC:
         self._reset_search()
 
     def _reset_search(self):
+        self.space_ = None
+        self.splits_ = []
         self.n_fits_ = 0
         self.cv_results_ = {"params": [], "mean_test_score": [], "std_test_score": []}
         self.best_estimator_ = None
@@ -184,14 +186,21 @@ class HypONIC:
         """
         self._reset_search()
         if hyperparams is None:
-            hyperparams = models_config.get(str(self.model.__class__), {})
+            if models_config is config.sklearn_models.models_dict:
+                hyperparams = config.sklearn_models.default_space(self.model)
+            else:
+                hyperparams = models_config.get(str(type(self.model)), {})
         space = Space(hyperparams)
+        if hasattr(self.model, "get_params"):
+            unknown = space.dimensions.keys() - self.model.get_params(deep=True).keys()
+            if unknown:
+                raise ValueError(f"Unknown estimator parameters: {sorted(unknown)}")
+        self.space_ = space
         self.splits_ = self._splits()
         for i in range(len(self.splits_)):
             self.cv_results_[f"split{i}_test_score"] = []
 
-        bounds = [bounds for _, bounds in space.get_continuous_mappings().values()]
-        low, high = zip(*bounds)
+        low, high = space.bounds
 
         def evaluate(point):
             return self._evaluate_candidate(space.map_to_original_space(point))

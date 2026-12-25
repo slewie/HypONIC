@@ -258,11 +258,6 @@ def test_no_finite_evaluations(algorithm, value, direction):
     assert solver.n_failures == solver.n_evals == len(objective.scores) == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="M2-03 history includes unused epochs after early stopping",
-)
 def test_history_ends_at_last_completed_epoch():
     objective = RecordedObjective(lambda x: 7.0)
     solver = PSO(epoch=8, population_size=2, early_stopping=2)

@@ -25,11 +25,6 @@ def test_rmsle_compares_log_transformed_values():
     assert rmsle(y, prediction) == pytest.approx(np.log(2.0))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="M2-03 mixed categories are coerced to strings",
-)
 def test_mixed_categories_keep_their_types():
     dimension = Discrete([1, "auto"])
     assert dimension.get_value(0) == 1
