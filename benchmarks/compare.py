@@ -36,7 +36,7 @@ def numerical(task, config):
 class Diabetes:
     def __init__(self):
         self.x, self.xt, self.y, self.yt = train_test_split(
-            *load_diabetes(return_X_y=True), test_size=0.2, random_state=42
+            *load_diabetes(return_X_y=True, scaled=False), test_size=0.2, random_state=42
         )
         self.folds = list(KFold(3, shuffle=True, random_state=42).split(self.x))
         self.fits = 0

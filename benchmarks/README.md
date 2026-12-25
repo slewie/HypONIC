@@ -18,7 +18,8 @@ use `python -m benchmarks.report`. No downloads of datasets or credentials are n
 * Sphere and Rastrigin use five coordinates mapped linearly to [-5.12, 5.12].
   Both minima are zero. Seeds 0–19 each produce one 200-call trajectory.
   Values at 20 and 60 are prefixes of that same trajectory.
-* The bundled scikit-learn diabetes dataset uses an 80/20 split (seed 42).
+* Load the bundled scikit-learn diabetes dataset with `scaled=False` and split
+  the raw rows 80/20 (seed 42). The tree uses raw features throughout.
   Minimize unweighted mean validation RMSE over three shared shuffled folds
   (KFold seed 42). DecisionTreeRegressor has random_state=42. Map x0 to depth
   min(12, 1 + floor(12 x0)) and x1 to leaf fraction 0.01 + 0.24 x1.
