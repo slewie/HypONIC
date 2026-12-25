@@ -26,6 +26,27 @@ class Profile:
 SHORT = Profile(256, 64)
 
 
+def samples(row, pair, repetitions):
+    if (
+        not isinstance(row, dict)
+        or (row.get("n_prompt"), row.get("n_gen")) != pair
+        or row.get("n_depth") != 0
+    ):
+        raise ValueError("Unexpected token counts or depth")
+    ns, rates = row.get("samples_ns"), row.get("samples_ts")
+    if not all(isinstance(s, list) and len(s) == repetitions for s in (ns, rates)):
+        raise ValueError("Incomplete samples")
+    values = []
+    for elapsed, rate in zip(ns, rates):
+        if type(elapsed) is not int or elapsed <= 0 or type(rate) not in (int, float):
+            raise ValueError("Invalid sample")
+        value = sum(pair) * 1e9 / elapsed
+        if not math.isclose(value, rate, rel_tol=1e-5):
+            raise ValueError("Inconsistent nanoseconds or tokens/s")
+        values.append(value)
+    return values
+
+
 def parse(text, profile=SHORT):
     """Derive tokens/s from integer durations, checking the rounded rate column."""
     rows = [json.loads(line) for line in text.splitlines() if line.strip()]
@@ -35,29 +56,7 @@ def parse(text, profile=SHORT):
     for row, name, pair in zip(
         rows, ("pp", "tg"), ((profile.prompt, 0), (0, profile.generation))
     ):
-        if (
-            not isinstance(row, dict)
-            or (row.get("n_prompt"), row.get("n_gen")) != pair
-            or row.get("n_depth") != 0
-        ):
-            raise ValueError(f"Unexpected {name} workload")
-        ns, rates = row.get("samples_ns"), row.get("samples_ts")
-        if not all(
-            isinstance(s, list) and len(s) == profile.repetitions for s in (ns, rates)
-        ):
-            raise ValueError("Incomplete samples")
-        values = []
-        for elapsed, rate in zip(ns, rates):
-            if (
-                type(elapsed) is not int
-                or elapsed <= 0
-                or type(rate) not in (int, float)
-            ):
-                raise ValueError("Invalid sample")
-            value = sum(pair) * 1e9 / elapsed
-            if not math.isclose(value, rate, rel_tol=1e-5):
-                raise ValueError("Inconsistent nanoseconds or tokens/s")
-            values.append(value)
+        values = samples(row, pair, profile.repetitions)
         result[name] = median(values)
         result[name + "_range"] = [min(values), max(values)]
     result["steady_s"] = sum(sum(row["samples_ns"]) for row in rows) / 1e9
@@ -71,7 +70,9 @@ def probe(bench):
     help_text = (proc.stdout + proc.stderr).decode(errors="replace")
     if "jsonl" not in help_text:
         raise ValueError("This llama-bench build lacks JSONL output")
-    return set(re.findall(r"--[\w-]+", help_text))
+    return set(re.findall(r"--[\w-]+", help_text)) | (
+        {"-pg"} if "-pg <pp,tg>" in help_text else set()
+    )
 
 
 def command(bench, model, flags, profile=SHORT, device="CUDA0", extra=()):

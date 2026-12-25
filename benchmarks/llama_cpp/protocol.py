@@ -97,6 +97,10 @@ def verify(text, log, profile, setting, machine=None):
     if profile not in (SHORT, TRANSFER):
         raise ValueError("Unsupported profile")
     rows = [json.loads(line) for line in text.splitlines() if line.strip()]
+    verify_config(rows, log, (profile.prompt, profile.generation), setting, machine)
+
+
+def verify_config(rows, log, limits, setting, machine):
     default = setting is None
     device = "CUDA0" if default or setting.layers else "none"
     batch, ubatch = (2048, 512) if default else (setting.batch, setting.ubatch)
@@ -116,7 +120,7 @@ def verify(text, log, profile, setting, machine=None):
         verify_host(rows, machine, setting)
     if not default:
         expected["n_threads"] = setting.threads
-    if len(rows) != 2 or any(
+    if len(rows) != len(limits) or any(
         row.get(k) != v for row in rows for k, v in expected.items()
     ):
         raise ValueError("Unexpected build, device or requested configuration")
@@ -125,9 +129,8 @@ def verify(text, log, profile, setting, machine=None):
         and f"offloaded {25 if default else layers}/25 layers to GPU" not in log
     ):
         raise ValueError("Unexpected offload")
-    limits = (profile.prompt, profile.generation)
     for field, values in {
-        "n_ctx": [profile.prompt, 256],
+        "n_ctx": [256 * math.ceil(n / 256) for n in limits],
         "n_batch": [min(n, batch) for n in limits],
         "n_ubatch": [min(n, ubatch) for n in limits],
     }.items():
@@ -138,11 +141,11 @@ def verify(text, log, profile, setting, machine=None):
     if flash is None:
         states = re.findall(r"^resolve_fused_ops: Flash Attention (\w+)", log, re.M)
     mode = "disabled" if flash == "off" else "enabled"
-    if states != [mode, mode]:
+    if states != [mode] * len(limits):
         raise ValueError("Unexpected effective attention")
 
 
-def feasibility(pp, ram, vram, *, gpu=True):
+def memory_status(ram, vram, *, gpu=True):
     peaks = (ram, vram) if gpu else (ram,)
     if any(v is None or not math.isfinite(v) or v <= 0 for v in peaks):
         return "unknown_memory"
@@ -150,6 +153,13 @@ def feasibility(pp, ram, vram, *, gpu=True):
         return "ram_limit"
     if gpu and vram > VRAM_MIB:
         return "vram_limit"
+    return "ok"
+
+
+def feasibility(pp, ram, vram, *, gpu=True):
+    status = memory_status(ram, vram, gpu=gpu)
+    if status != "ok":
+        return status
     if not math.isfinite(pp) or pp < PP_FLOOR:
         return "pp_floor"
     return "ok"

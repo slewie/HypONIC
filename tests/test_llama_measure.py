@@ -60,7 +60,7 @@ def test_resume_preserves_cost_and_refuses_unresolved(tmp_path, monkeypatch):
     monkeypatch.setattr(runner, "command", lambda *a, **k: [])
     calls = []
 
-    def execute(cmd, raw, observer):
+    def execute(cmd, raw, observer, timeout):
         calls.append(raw)
         raw.mkdir()
         (raw / "raw.jsonl").touch()

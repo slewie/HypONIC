@@ -14,10 +14,15 @@ starting once each has found a feasible setting. Time stops at the common horizo
 Each row on the right shows seeds 11, 29 and 47 from top to bottom. Dots use three
 fresh measurements per selection. Ranges show observed extrema.
 
+The original search targets TG under a PP floor. [Joint measurements](joint.md)
+time the prompt and decode together with the prompt still in context. These
+are separate objectives. Use the direct PG column for compute time and payback.
+The earlier sum of two independent timings is retained as a diagnostic.
+
 On the longer workload seven of the nine final selections missed the PP floor.
 The other two improved TG by 2.60% and 1.95%, yet their lower prompt rates added
-an estimated 12.39 and 16.51 ms per equivalent request. None of the nine searches
-paid back under the stated assumptions on either workload. These results apply to
+an estimated 12.39 and 16.51 ms per equivalent request. In this approximation all nine searches lacked
+positive savings on either workload. These results apply to
 the model, device and profiles below.
 
 [Search results](results.md) · [Transfer and break-even](transfer.md) · [Reproduction](#reproduce-the-experiment)
@@ -219,6 +224,24 @@ the runner and a fresh output directory. Rebuild the [short report](results.md)
 with `python -m benchmarks.llama_cpp.report --directory build/reference`, substituting
 your output directory. Omitting the directory uses the checked-in measurements.
 
+
+## Combined prompt and generation
+
+After the search and transfer, run
+`python -m benchmarks.llama_cpp.joint live --bench BENCH --model MODEL --source build/reference --out build/joint`.
+The source contains both throughput CSVs and its local manifest. The new directory
+holds independent shuffled rounds (seed 7142). Three fresh processes per unique
+finalist and default each run three repetitions of PG256+64 and PG1024+128.
+Separate prompt and decode tests are disabled in these processes. Rate columns
+come from the earlier PP/TG panels. Eligibility requires the original short and
+target checks plus valid memory readings in the joint run. Cost includes the
+20-call search and its three short checks. Additional evaluation is experimental
+overhead. Payback is the ceiling of this cost divided by the positive difference
+in median combined durations. The initial benchmark ranks points by TG.
+
+Run `python -m benchmarks.llama_cpp.joint replay` without a GPU to rebuild
+[joint.md](joint.md) from [joint.json](joint.json) and the frozen CSVs.
+Use `--source` and `--out` for another run.
 
 ## Transfer and break-even
 

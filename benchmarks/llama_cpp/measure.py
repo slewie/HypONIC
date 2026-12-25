@@ -87,6 +87,13 @@ class Peaks:
 
 
 def classify(meta, text, log, profile, setting, ram, vram, machine=None):
+    failure = process_failure(meta, log)
+    if failure:
+        return failure
+    return throughput(meta, text, log, profile, setting, ram, vram, machine)
+
+
+def process_failure(meta, log):
     if meta["timed_out"]:
         return dict(status="timeout")
     if meta["exit_code"]:
@@ -96,6 +103,10 @@ def classify(meta, text, log, profile, setting, ram, vram, machine=None):
             re.I,
         )
         return dict(status="oom" if oom else "crash")
+    return None
+
+
+def throughput(meta, text, log, profile, setting, ram, vram, machine):
     try:
         values = runner.parse(text, profile)
         protocol.verify(text, log, profile, setting, machine)
@@ -159,10 +170,19 @@ class Session:
             raise ValueError("Expected a supported CUDA profile and configuration")
         options = setting.options() if setting else ()
         cmd = runner.command(args.bench, args.model, self.flags, profile, extra=options)
-        path = self.root / key
         request = dict(
             profile=asdict(profile), setting=asdict(setting) if setting else None
         )
+
+        def parse(meta, text, log, ram, vram):
+            return throughput(
+                meta, text, log, profile, setting, ram, vram, self.manifest["machine"]
+            )
+
+        return self.attempt(key, request, cmd, parse)
+
+    def attempt(self, key, request, cmd, parse, timeout=30):
+        path = self.root / key
         result = path / "result.json"
         if result.exists():
             record = json.loads(result.read_text(encoding="utf-8"))
@@ -175,18 +195,16 @@ class Session:
             baseline = self.used()
             peaks = Peaks(self.used)
             raw = path / "process"
-            meta = runner.execute(cmd, raw, observer=peaks)
+            meta = runner.execute(cmd, raw, observer=peaks, timeout=timeout)
             released = wait_release(self.used, baseline)
-            values = classify(
-                meta,
-                (raw / "raw.jsonl").read_text(encoding="utf-8", errors="replace"),
-                (raw / "stderr.log").read_text(encoding="utf-8", errors="replace"),
-                profile,
-                setting,
-                peaks.ram,
-                peaks.vram,
-                self.manifest["machine"],
-            )
+            log = (raw / "stderr.log").read_text(encoding="utf-8", errors="replace")
+            text = (raw / "raw.jsonl").read_text(encoding="utf-8", errors="replace")
+            values = process_failure(meta, log)
+            if not values:
+                try:
+                    values = parse(meta, text, log, peaks.ram, peaks.vram)
+                except (ValueError, KeyError, OverflowError) as exc:
+                    values = dict(status="parse_error", error=str(exc))
             record = dict(
                 request=request,
                 wall_s=meta["wall_s"],
