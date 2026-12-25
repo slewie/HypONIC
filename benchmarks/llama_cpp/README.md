@@ -1,4 +1,15 @@
-# Local llama.cpp throughput benchmark
+# Local llama.cpp benchmarks
+
+- [Joint latency](joint.md) checks the original throughput selections.
+- [Workload grids](grid.md) compare independent short and prompt-heavy searches.
+  The long profile's first pick took 136.10 ms on the second pass, compared with
+  141.44 ms for default. The short profile showed little difference.
+- [Search strategies](comparison.md) compare six methods across 50 seeds on
+  two measured tables. [Budget results](budget.md) cover duplicates and batching.
+- [Warm serving](serving.md) tests five settings on the same 24 extraction requests
+  with two clients and constraints on response time, memory and exact answers.
+
+## Original generation benchmark
 
 **The default held up well on this host.** Across three seeds after 20 calls,
 median confirmed TG was 378.70 tokens/s for IWPSO, 375.95 for Random and
@@ -349,3 +360,42 @@ python -m benchmarks.llama_cpp.budget replay
 
 The replay uses checked-in inputs by default. Supply `--source build/panels`
 and `--out build/budget` to use your own measurements.
+
+
+## Warm server workload
+
+The [serving report](serving.md) measures completed requests per second on
+[24 dispatch notes](dispatch.jsonl). These original English examples and their
+six-digit answers are available under the project's MIT license. This is a
+short, deterministic extraction task. It does not measure general chat quality.
+
+Use `llama-server` from the same directory and build as `llama-bench`. The live
+command uses the model, preflight checks and private journal described above.
+
+```sh
+python -m benchmarks.llama_cpp.serving live --server SERVER --bench BENCH --model MODEL --out build/serving
+python -m benchmarks.llama_cpp.serving replay
+```
+
+The replay uses [per-request measurements](serving.json) and the standard
+library. Add `--out build/serving` to replay a local run. A local server binds
+to loopback with an ephemeral API key. It uses two slots of 2048 tokens each,
+prompt caching disabled, greedy decoding and at most 12 generated tokens.
+The client sends the note in Qwen's chat format. It compares trimmed output
+with the stored answer and verifies token counts against the final stream event.
+
+The five fixed settings are server default, the first-pass grid picks for
+short, long and limited workloads (31, 29, 27) and a partial-offload control
+(11, identical to 27 except for the output layer). The IDs refer to the
+[latency grid](grid.md). This tests whether settings transfer to serving.
+The server workload has no adaptive search.
+
+Each of three rounds shuffles the settings and uses one common permutation of
+the notes. Each process receives two warm-ups. Two client workers then take the
+next note as soon as a request finishes. Each request opens a new connection.
+Throughput includes the final drain. TTFT runs from request dispatch through
+the first nonempty fragment, including connection setup. Use the nearest-rank
+95th percentile in each round. Rank by median throughput across rounds, requiring
+100% exact answers, p95 at most 80 ms, process memory at most 2048 MiB and
+device memory at most 1536 MiB in every round. Memory includes startup and
+warm-up. A timeout, incomplete stream or missing measurement invalidates the run.
