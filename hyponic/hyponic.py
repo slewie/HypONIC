@@ -148,12 +148,29 @@ class HypONIC:
             raise ValueError("Invalid training or validation indices")
         return rows.copy()
 
-    def _rows(self, indices):
+    @staticmethod
+    def _pairwise(estimator):
+        # sklearn 1.4 and 1.5 expose the same tag via a dictionary.
+        if hasattr(estimator, "__sklearn_tags__"):
+            from sklearn.utils import get_tags
+
+            return get_tags(estimator).input_tags.pairwise
+        return getattr(estimator, "_get_tags", dict)().get("pairwise", False)
+
+    def _rows(self, indices, columns=None):
+        if columns is not None:
+            if self.X.shape != (len(self.y), len(self.y)):
+                raise ValueError(
+                    "A precomputed kernel or distance matrix must be square"
+                )
+            if hasattr(self.X, "iloc"):
+                return self.X.iloc[indices, columns]
+            return self.X[np.ix_(indices, columns)]
         if hasattr(self.X, "iloc"):
             return self.X.iloc[indices]
         return self.X[indices]
 
-    def _fit(self, params, X, y):
+    def _new_estimator(self, params):
         from sklearn.base import clone
 
         # A deepcopy of a non-estimator can carry pre-fitted state into a fold.
@@ -161,6 +178,9 @@ class HypONIC:
         if estimator is self.model:
             raise TypeError("The estimator must clone to an independent instance")
         estimator.set_params(**clone(params, safe=False))
+        return estimator
+
+    def _fit(self, estimator, X, y):
         self.n_fits_ += 1
         estimator.fit(X, y)
         return estimator
@@ -168,9 +188,12 @@ class HypONIC:
     def _evaluate_candidate(self, params):
         scores = []
         for train, valid in self.splits_:
-            estimator = self._fit(params, self._rows(train), self.y[train])
+            estimator = self._new_estimator(params)
+            # Pairwise input depends on the candidate's kernel or metric.
+            columns = train if self._pairwise(estimator) else None
+            self._fit(estimator, self._rows(train, columns), self.y[train])
             scores.append(
-                float(self._score(estimator, self._rows(valid), self.y[valid]))
+                float(self._score(estimator, self._rows(valid, columns), self.y[valid]))
             )
         mean = float(np.mean(scores))
         self.cv_results_["params"].append(params)
@@ -207,7 +230,11 @@ class HypONIC:
             self.optimizer.reset_run()
         if hyperparams is None:
             if models_config is config.sklearn_models.models_dict:
-                hyperparams = config.sklearn_models.default_space(self.model)
+                self.splits_ = self._splits()
+                hyperparams = config.sklearn_models.default_space(
+                    self.model,
+                    min_train_size=min(len(train) for train, _ in self.splits_),
+                )
             else:
                 hyperparams = models_config.get(str(type(self.model)), {})
         space = Space(hyperparams)
@@ -216,7 +243,8 @@ class HypONIC:
             if unknown:
                 raise ValueError(f"Unknown estimator parameters: {sorted(unknown)}")
         self.space_ = space
-        self.splits_ = self._splits()
+        if not self.splits_:
+            self.splits_ = self._splits()
         for i in range(len(self.splits_)):
             self.cv_results_[f"split{i}_test_score"] = []
 
@@ -234,7 +262,9 @@ class HypONIC:
     def get_optimized_model(self):
         """Fit one independent model on all supplied rows and cache it."""
         if self.best_estimator_ is None:
-            self.best_estimator_ = self._fit(self._best_params, self.X, self.y)
+            self.best_estimator_ = self._fit(
+                self._new_estimator(self._best_params), self.X.copy(), self.y.copy()
+            )
         return self.best_estimator_
 
     @warn_not_optimized
