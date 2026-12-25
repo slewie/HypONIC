@@ -1,9 +1,9 @@
 import hashlib
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -81,26 +81,18 @@ def built_releases(tmp_path_factory):
     return root
 
 
-@pytest.mark.slow
-@pytest.mark.parametrize(
-    "wheel,source,problem",
-    [
-        ("current", "current", None),
-        ("old_docs", "old_docs", "README.md"),
-        ("old_docs", "current", "wheel description"),
-        ("current", "old_docs", "sdist/README.md"),
-        ("old_module", "current", "wheel/hyponic/core.py"),
-        ("current", "old_module", "sdist/hyponic/core.py"),
-    ],
-)
-def test_release_cli_checks_committed_sources(
-    tmp_path, built_releases, wheel, source, problem
-):
+def git_env():
     # Keep Git operations local to the fixture even when invoked by a Git hook.
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
+@pytest.fixture(scope="module")
+def committed_sources(tmp_path_factory, built_releases):
+    """Prepare HEAD and the divergent index once for all archive combinations."""
+    repo = tmp_path_factory.mktemp("checkout")
 
     def git(*args):
-        subprocess.run(["git", *args], cwd=tmp_path, env=env, check=True)
+        subprocess.run(["git", *args], cwd=repo, env=git_env(), check=True)
 
     current = built_releases / "current"
     for name in (
@@ -112,7 +104,7 @@ def test_release_cli_checks_committed_sources(
         "LICENSE",
         "pyproject.toml",
     ):
-        path = tmp_path / name
+        path = repo / name
         path.parent.mkdir(exist_ok=True)
         path.write_bytes((current / name).read_bytes().replace(b"\r\n", b"\n"))
 
@@ -129,10 +121,29 @@ def test_release_cli_checks_committed_sources(
         "Fixture",
         "--no-gpg-sign",
     )
-    (tmp_path / "README.md").write_bytes(b"Old")
+    (repo / "README.md").write_bytes(b"Old")
     git("add", "README.md")
 
-    dist = tmp_path / "dist"
+    return repo
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "wheel,source,problem",
+    [
+        ("current", "current", None),
+        ("old_docs", "old_docs", "README.md"),
+        ("old_docs", "current", "wheel description"),
+        ("current", "old_docs", "sdist/README.md"),
+        ("old_module", "current", "wheel/hyponic/core.py"),
+        ("current", "old_module", "sdist/hyponic/core.py"),
+    ],
+)
+def test_release_cli_checks_committed_sources(
+    tmp_path, built_releases, committed_sources, wheel, source, problem
+):
+    repo = shutil.copytree(committed_sources, tmp_path / "repo")
+    dist = repo / "dist"
     dist.mkdir()
     hashes = []
     for variant, pattern in [(wheel, "*.whl"), (source, "*.tar.gz")]:
@@ -148,8 +159,9 @@ def test_release_cli_checks_committed_sources(
             "0.2.0",
             *hashes,
         ],
-        cwd=tmp_path,
-        env=env,
+        cwd=repo,
+        env=git_env(),
+        check=False,  # Negative cases assert the CLI error below.
         capture_output=True,
         text=True,
     )

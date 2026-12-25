@@ -375,12 +375,31 @@ compares Random, IWPSO and Optuna TPE under fixed call budgets. See the
 [protocol](https://github.com/slewie/HypONIC/tree/main/benchmarks) for the splits,
 versions and reproduction command.
 
-Run the full test suite from a checkout in a fresh virtual environment.
+### Running tests
+
+Install the test dependencies in a fresh virtual environment. From the
+repository root, use the short selection during development.
 
 ```bash
 python -m pip install ".[test]"
-python -m pytest -q
+python -m pytest -q -m "not slow and not release and not gpu"
 ```
+
+Run `python -m pytest -q` for the full suite. CI runs the full suite on
+pull requests and pushes to `main`.
+
+| Selection | Scope |
+| --- | --- |
+| `-m unit` | Algorithms, metrics and data structures |
+| `-m integration` | Model selection, execution, persistence, examples and benchmarks |
+| `-m release` | README examples, plotting and distribution checks |
+| `-m slow` | Timing, process startup, repeated I/O, package builds and expensive fits |
+
+Give each new test one scope marker (`unit`, `integration` or `release`).
+Add `slow` for expensive cases and `gpu` for tests that require GPU hardware.
+Use `--durations=10` to identify the slowest steps.
+
+### Coverage
 
 The Ubuntu job on Python 3.11 measures statement and branch coverage of
 `hyponic`. To reproduce the report in a fresh checkout, use the test
