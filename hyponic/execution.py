@@ -64,6 +64,26 @@ def _stop(pipe, process, *, force=False):
     process.close()
 
 
+def _interrupted(study, trial_id, reply=None):
+    """Preserve available replies while unwinding another task's error."""
+    if reply is not None:
+        value, status, error, start, duration = reply
+        try:
+            study.tell(
+                trial_id,
+                value,
+                status=status,
+                error=error,
+                started_at=start,
+                duration=duration,
+            )
+            return
+        except (ValueError, TypeError, OverflowError):
+            # Invalid values or missing charges still need reconciliation.
+            pass
+    study.tell(trial_id, status="unknown" if study.journal is not None else "cancelled")
+
+
 def run_processes(study, objective, n_workers, timeout, pass_trial):
     # A separate pipe per worker lets us retire a timed-out process without
     # corrupting the other workers' queues or waiting for the stuck call.
@@ -86,14 +106,20 @@ def run_processes(study, objective, n_workers, timeout, pass_trial):
                 trial = batch[0]
                 pipe = next((p for p in workers if p not in active), None)
                 if pipe is None:
-                    pipe, workers_process = _spawn(objective)
+                    try:
+                        pipe, workers_process = _spawn(objective)
+                    except BaseException:
+                        study.tell(
+                            trial.id, status="cancelled", error="startup", cost=0
+                        )
+                        raise
                     workers[pipe] = workers_process
+                active[pipe] = trial
                 try:
                     pipe.send(trial if pass_trial else trial.params)
                 except (TypeError, AttributeError, pickle.PicklingError) as exc:
                     study.tell(trial.id, status="failed", error="serialization", cost=0)
                     raise TypeError("spawn requires picklable parameters") from exc
-                active[pipe] = trial
                 deadlines[pipe] = perf_counter() + 60  # separate startup allowance
             if not active:
                 if study.done:
@@ -135,7 +161,7 @@ def run_processes(study, objective, n_workers, timeout, pass_trial):
                 if status == "timeout" or error == "WorkerExit":
                     _stop(pipe, workers.pop(pipe), force=True)
                 deadlines.pop(pipe, None)
-                trial = active.pop(pipe)
+                trial = active[pipe]
                 study.tell(
                     trial.id,
                     value,
@@ -144,9 +170,12 @@ def run_processes(study, objective, n_workers, timeout, pass_trial):
                     started_at=starts.pop(pipe, None),
                     duration=duration,
                 )
+                del active[pipe]
     finally:
         for pipe, process in workers.items():
             _stop(pipe, process, force=pipe in active)
+        for trial in active.values():
+            _interrupted(study, trial.id)
     return study.result
 
 
@@ -167,12 +196,22 @@ async def run_async(study, objective, n_workers, timeout, pass_trial):
             status, value, error = "cancelled", None, "CancelledError"
         except Exception as exc:  # noqa: BLE001 - isolate user objective failures
             status, value, error = "failed", None, type(exc).__name__
-        return trial.id, value, status, error, start, perf_counter() - start
+        return value, status, error, start, perf_counter() - start
 
     try:
         while not study.done:
-            for trial in study.ask(n_workers - len(active)):
-                task = asyncio.create_task(evaluate(trial))
+            while len(active) < n_workers:
+                batch = study.ask()
+                if not batch:
+                    break
+                trial = batch[0]
+                coroutine = evaluate(trial)
+                try:
+                    task = asyncio.create_task(coroutine)
+                except BaseException:
+                    coroutine.close()
+                    study.tell(trial.id, status="cancelled", error="startup", cost=0)
+                    raise
                 active[task] = trial.id
                 task.add_done_callback(replies.put_nowait)
             if not active:
@@ -182,22 +221,26 @@ async def run_async(study, objective, n_workers, timeout, pass_trial):
                     "Waiting for pending trials. Reconcile unresolved IDs"
                 )
             task = await replies.get()
-            del active[task]
-            trial_id, value, status, error, start, elapsed = task.result()
+            value, status, error, start, elapsed = task.result()
             study.tell(
-                trial_id,
+                active[task],
                 value,
                 status=status,
                 error=error,
                 started_at=start,
                 duration=elapsed,
             )
+            del active[task]
     finally:
         for task in active:
             task.cancel()
-        await asyncio.gather(*active, return_exceptions=True)
-        for trial_id in active.values():
-            study.tell(
-                trial_id, status="unknown" if study.journal is not None else "cancelled"
-            )
+        remaining = await asyncio.gather(*active, return_exceptions=True)
+        for trial_id, reply in zip(active.values(), remaining):
+            if isinstance(reply, asyncio.CancelledError):
+                # Cancelled before evaluate() started.
+                study.tell(trial_id, status="cancelled", cost=0)
+            else:
+                _interrupted(
+                    study, trial_id, reply if isinstance(reply, tuple) else None
+                )
     return study.result

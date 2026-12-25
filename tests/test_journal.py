@@ -366,3 +366,57 @@ def test_failed_ask_preserves_existing_pending(tmp_path):
         log.db.execute("DROP TRIGGER fail_last")
         assert study.run(lambda _: hp.Measurement(5, 1)).best_value == 5
         assert log.budget.confirmed == 3 and not log.budget.reserved
+
+
+def missing_cost(trial):
+    return 3
+
+
+async def missing_cost_async(trial):
+    return missing_cost(trial)
+
+
+@pytest.mark.parametrize("backend", ["serial", "async", "process"])
+def test_failed_reply_validation_leaves_no_orphan(backend, tmp_path):
+    with journal(tmp_path / "db", cost_bound=3, max_cost=6) as log:
+        study = hp.Study(SPACE, seed=7, max_evals=2, journal=log)
+        with pytest.raises(ValueError, match="cost"):
+            if backend == "async":
+                asyncio.run(study.run_async(missing_cost_async, n_workers=2))
+            else:
+                study.run(missing_cost, backend=backend, n_workers=2)
+        assert not any(t.status == "pending" for t in study.trials), [
+            (t.id, t.status, t.reserved) for t in study.trials
+        ]
+        study.reconcile(lambda t: hp.Measurement(3, 1))
+        assert not log.budget.reserved
+        result = study.run(lambda _: hp.Measurement(4, 1))
+        assert result.best_value == 3 and log.budget.confirmed == 2
+
+
+def test_spawn_failure_cannot_reserve_an_unsent_request(tmp_path, monkeypatch):
+    import hyponic.execution as execution
+
+    def fail(_):
+        raise OSError("no capacity")
+
+    monkeypatch.setattr(execution, "_spawn", fail)
+    with journal(tmp_path / "db", cost_bound=1, max_cost=1) as log:
+        study = hp.Study(SPACE, seed=7, max_evals=1, journal=log)
+        with pytest.raises(OSError, match="no capacity"):
+            study.run(missing_cost, backend="process")
+        assert not log.budget.reserved and not study.unresolved
+
+
+def test_async_error_preserves_other_completed_measurements(tmp_path):
+    async def objective(trial):
+        return 2 if trial.id == 0 else hp.Measurement(4, 2)
+
+    with journal(tmp_path / "async", cost_bound=3) as log:
+        study = hp.Study(SPACE, max_evals=2, journal=log)
+        with pytest.raises(ValueError, match="cost"):
+            asyncio.run(study.run_async(objective, n_workers=2, pass_trial=True))
+        assert [t.status for t in study.trials] == ["unknown", "completed"]
+        assert log.budget.confirmed == 2 and log.budget.reserved == 3
+        study.reconcile(lambda _: hp.Measurement(2, 1))
+        assert log.budget.confirmed == 3 and study.result.best_value == 2
