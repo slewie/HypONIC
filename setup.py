@@ -19,9 +19,9 @@ setuptools.setup(
     install_requires=[
         'numpy>=1.23.5',
         'numexpr>=2.8.4',
-        'numba>=0.57.0',
         'matplotlib>=3.6.3',
     ],
+    extras_require={'sklearn': ['scikit-learn>=1.4']},
     classifiers=[
         'Programming Language :: Python :: 3.11',
         'License :: OSI Approved :: MIT License',

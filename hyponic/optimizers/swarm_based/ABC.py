@@ -1,10 +1,10 @@
-from hyponic.optimizers.base_optimizer import BaseOptimizer
+from hyponic.optimizers.population import PopulationOptimizer
 
 import numpy as np
 import numexpr as ne
 
 
-class ABC(BaseOptimizer):
+class ABC(PopulationOptimizer):
     """
     Artificial Bee Colony (ABC) algorithm
 
@@ -32,9 +32,18 @@ class ABC(BaseOptimizer):
     >>> print(abc.get_best_solution())
     """
 
-    def __init__(self, epoch: int = 10, population_size: int = 10, minmax: str = None, limits=25,
-                 verbose: bool = False, mode: str = 'single', n_workers: int = 4, early_stopping: int | None = None,
-                 **kwargs):
+    def __init__(
+        self,
+        epoch: int = 10,
+        population_size: int | None = None,
+        minmax: str = None,
+        limits=25,
+        verbose: bool = False,
+        mode: str = "single",
+        n_workers: int = 4,
+        early_stopping: int | None = None,
+        **kwargs,
+    ):
         """
         :param epoch: number of iterations
         :param population_size: number of individuals in the population
@@ -46,19 +55,14 @@ class ABC(BaseOptimizer):
         stopping is not used
         :param limits: the number of trials before abandoning food source
         """
-        super().__init__(**kwargs)
+        super().__init__(population_size=population_size, minmax=minmax, **kwargs)
         self.epoch = epoch
-        self.population_size = population_size
-        self.minmax = minmax
         self.verbose = verbose
         self.mode = mode
         self.n_workers = n_workers
         self.early_stopping = early_stopping
 
         self.limits = limits
-        self.fitness = None
-        self.g_best = None
-        self.g_best_coords = None
         self.trials = None
 
     def _before_initialization(self):
@@ -68,65 +72,53 @@ class ABC(BaseOptimizer):
 
     def initialize(self, problem_dict):
         super().initialize(problem_dict)
-        self.g_best = np.inf if self._minmax() == min else -np.inf
-
-        self.fitness = np.array([self.function(self.coords[i]) for i in range(self.population_size)])
-
         self.trials = np.zeros(self.population_size)
 
     def _coordinate_update_phase(self, i, k):
         phi = np.random.uniform(-1, 1, self.dimensions)
-        new_coords = ne.evaluate("coords + phi * (coords - new_coords)", local_dict={'coords': self.coords[i],
-                                                                                     'phi': phi,
-                                                                                     'new_coords': self.coords[k]})
+        new_coords = ne.evaluate(
+            "coords + phi * (coords - new_coords)",
+            local_dict={
+                "coords": self.coords[i],
+                "phi": phi,
+                "new_coords": self.coords[k],
+            },
+        )
         new_coords = np.clip(new_coords, self.lb, self.ub)
-        new_fitness = self.function(new_coords)
-        if self._minmax()(np.array([self.fitness[i], new_fitness])) != self.fitness[i]:
+        new_fitness = self._evaluate(new_coords)
+        if self._better(new_fitness, self.fitness[i]):
             self.coords[i] = new_coords
             self.fitness[i] = new_fitness
             self.trials[i] = 0
         else:
             self.trials[i] += 1
 
+    def _neighbor(self, i):
+        if self.population_size == 1:
+            return i
+        k = np.random.randint(self.population_size - 1)
+        return k if k < i else k + 1
+
     def _employed_bees_phase(self):
         for i in range(self.population_size):
-            k = np.random.choice([j for j in range(self.population_size) if j != i])
-            self._coordinate_update_phase(i, k)
+            self._coordinate_update_phase(i, self._neighbor(i))
 
     def _onlooker_bees_phase(self):
-        if np.all(self.fitness == 0):
-            probabilities = np.ones(self.population_size) / self.population_size
-        else:
-            probabilities = self.fitness / np.sum(self.fitness)
-        for i in range(self.population_size):
-            k = np.random.choice([j for j in range(self.population_size)], p=probabilities)
-            self._coordinate_update_phase(i, k)
+        weights = self._preference_weights()
+        selected = np.random.choice(
+            self.population_size, self.population_size, p=weights / weights.sum()
+        )
+        for i in selected:
+            self._coordinate_update_phase(i, self._neighbor(i))
 
     def _scout_bees_phase(self):
         for i in range(self.population_size):
             if self.trials[i] > self.limits:
                 self.coords[i] = np.random.uniform(self.lb, self.ub, self.dimensions)
-                self.fitness[i] = self.function(self.coords[i])
+                self.fitness[i] = self._evaluate(self.coords[i])
                 self.trials[i] = 0
 
     def evolve(self, epoch):
         self._employed_bees_phase()
         self._onlooker_bees_phase()
         self._scout_bees_phase()
-
-        best_index = self._argminmax()(self.fitness)
-        self.g_best = self.fitness[best_index]
-        self.g_best_coords = self.coords[best_index]
-
-    def get_best_score(self):
-        return self.g_best
-
-    def get_best_solution(self):
-        return self.g_best_coords
-
-    def get_current_best_score(self):
-        return self._minmax()(self.fitness)
-
-    def get_current_best_solution(self):
-        best_index = self._argminmax()(self.fitness)
-        return self.coords[best_index]

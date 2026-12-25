@@ -1,10 +1,9 @@
-from hyponic.optimizers.base_optimizer import BaseOptimizer
+from hyponic.optimizers.population import PopulationOptimizer
 
 import numpy as np
-import numexpr as ne
 
 
-class CS(BaseOptimizer):
+class CS(PopulationOptimizer):
     """
     Cuckoo Search (CS) algorithm
 
@@ -34,9 +33,20 @@ class CS(BaseOptimizer):
     >>> print(cs.get_best_solution())
     """
 
-    def __init__(self, epoch: int = 10, population_size: int = 10, minmax: str = None, verbose: bool = False,
-                 pa: float = 0.25, alpha: float = 0.5, k: float = 1,
-                 mode: str = 'single', n_workers: int = 4, early_stopping: int | None = None, **kwargs):
+    def __init__(
+        self,
+        epoch: int = 10,
+        population_size: int | None = None,
+        minmax: str = None,
+        verbose: bool = False,
+        pa: float = 0.25,
+        alpha: float = 0.5,
+        k: float = 1,
+        mode: str = "single",
+        n_workers: int = 4,
+        early_stopping: int | None = None,
+        **kwargs,
+    ):
         """
         :param epoch: number of iterations
         :param population_size: number of individuals in the population
@@ -50,10 +60,8 @@ class CS(BaseOptimizer):
         :param alpha: step size
         :param k: Levy multiplication coefficient
         """
-        super().__init__(**kwargs)
+        super().__init__(population_size=population_size, minmax=minmax, **kwargs)
         self.epoch = epoch
-        self.population_size = population_size
-        self.minmax = minmax
         self.verbose = verbose
         self.mode = mode
         self.n_workers = n_workers
@@ -63,56 +71,46 @@ class CS(BaseOptimizer):
         self.alpha = alpha
         self.k = k
 
-        self.nests = None
-        self.nests_fitness = None
         self.cuckoo_coords = None
 
     def _before_initialization(self):
         super()._before_initialization()
         if isinstance(self.pa, float) is False and isinstance(self.pa, int) is False:
-            raise TypeError('pa should be a float or an integer')
-        if isinstance(self.alpha, float) is False and isinstance(self.alpha, int) is False:
-            raise TypeError('alpha should be a float or an integer')
+            raise TypeError("pa should be a float or an integer")
+        if not 0 <= self.pa <= 1:
+            raise ValueError("pa must be in [0, 1]")
+        if (
+            isinstance(self.alpha, float) is False
+            and isinstance(self.alpha, int) is False
+        ):
+            raise TypeError("alpha should be a float or an integer")
         if isinstance(self.k, float) is False and isinstance(self.k, int) is False:
-            raise TypeError('k should be a float or an integer')
+            raise TypeError("k should be a float or an integer")
 
     def initialize(self, problem_dict):
         super().initialize(problem_dict)
 
-        self.nests = self.coords
-        self.nests_fitness = np.array([self.function(self.nests[i]) for i in range(self.population_size)])
         self.cuckoo_coords = np.random.uniform(self.lb, self.ub, self.dimensions)
 
     def _levy_flight(self, x):
-        u = np.random.normal(0, 1, size=self.dimensions)
-        v = np.random.normal(0, 1, size=self.dimensions)
-        best_coords = self.nests[self._argminmax()(self.nests_fitness)]
-        return ne.evaluate('x + k * u / (abs(v) ** (1 / 1.5)) * (best_coords - x)', local_dict={
-            'x': x, 'k': self.k, 'u': u, 'v': v, 'best_coords': best_coords
-        })
+        u = np.random.normal(size=self.dimensions)
+        v = np.maximum(np.abs(np.random.normal(size=self.dimensions)), 1e-12)
+        return x + self.alpha * self.k * u / v ** (1 / 1.5) * (self.best_solution - x)
 
     def evolve(self, current_epoch):
-        x_new = self._levy_flight(self.cuckoo_coords)
-        self.cuckoo_coords = np.clip(x_new, self.lb, self.ub)
+        self.cuckoo_coords = np.clip(
+            self._levy_flight(self.cuckoo_coords), self.lb, self.ub
+        )
+        nest = np.random.randint(self.population_size)
+        score = self._evaluate(self.cuckoo_coords)
+        if self._better(score, self.fitness[nest]):
+            self.coords[nest] = self.cuckoo_coords
+            self.fitness[nest] = score
 
-        next_nest = np.random.randint(0, self.population_size)
-        new_fitness = self.function(self.cuckoo_coords)
-        if new_fitness < self.nests_fitness[next_nest]:
-            self.nests[next_nest] = self.cuckoo_coords
-            self.nests_fitness[next_nest] = new_fitness
-        number_of_discovered_eggs = int(self.pa * self.population_size)
-        worst_nests = np.argsort(self.nests_fitness)[-number_of_discovered_eggs:]
-        self.nests[worst_nests] = np.random.uniform(self.lb, self.ub, (number_of_discovered_eggs, self.dimensions))
-        self.nests_fitness[worst_nests] = np.array([self.function(self.nests[i]) for i in worst_nests])
-
-    def get_best_score(self):
-        return self._minmax()(self.nests_fitness)
-
-    def get_best_solution(self):
-        return self.nests[self._argminmax()(self.nests_fitness)]
-
-    def get_current_best_score(self):
-        return self.get_best_score()
-
-    def get_current_best_solution(self):
-        return self.get_best_solution()
+        count = int(self.pa * self.population_size)
+        if count:
+            order = np.argsort(self.fitness)
+            worst = order[-count:] if self.minmax == "min" else order[:count]
+            for i in worst:
+                self.coords[i] = np.random.uniform(self.lb, self.ub)
+                self.fitness[i] = self._evaluate(self.coords[i])

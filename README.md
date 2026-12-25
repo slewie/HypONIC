@@ -6,20 +6,51 @@ the hyperparameters of machine learning models. The library provides a simple in
 
 *Documentation*: https://hyponic.readthedocs.io/en/latest/
 
-## Known limitations in 0.1.1
+## Minimize a function
 
-- HypONIC ranks models on their training data. Evaluate the selected model on
-  held-out data before drawing conclusions about generalization.
-- The built-in classification losses receive predicted labels. Binary cross-entropy
-  can return NaN, and multiclass log loss can favor incorrect predictions.
-- PSO and IWPSO can lose personal bests. GA can miss the best observed score
-  during maximization and fails on single-parameter searches.
-- Check that objective values are finite. The optimizers can propagate NaN or
-  infinity into their results.
+From a source checkout, install the library with `python -m pip install .`.
+The examples below use the development API.
+
+```python
+import hyponic as hp
+
+result = hp.minimize(
+    lambda cfg: (cfg["x"] - 0.3) ** 2,
+    space={"x": hp.Float(-1, 1)},
+    method="iwpso",
+    max_evals=60,
+    seed=42,
+)
+print(result.best_params, result.best_value, result.n_evals)
+```
+
+The objective receives a dictionary. Use a tuple or `hp.Float(low, high)`
+for a continuous interval. Use a list, a range or `hp.Choice(values)` for a
+discrete dimension. Mixed choices keep their original types, including `None`.
+Supported methods are `"iwpso"` (default), `"pso"`, `"ga"` and `"random"`.
+
+```python
+import hyponic as hp
+
+result = hp.minimize(
+    lambda cfg: (cfg["x"] - 1) ** 2 + (cfg["y"] - 2) ** 2,
+    space={"x": range(3), "y": range(3)},
+    method="random",
+    max_evals=20,
+    seed=42,
+)
+assert result.n_evals == 9
+assert result.best_params == {"x": 1, "y": 2}
+```
+
+Random search samples finite spaces without replacement and stops when the
+last combination is evaluated. Use `replace=True` to allow repeats. A space
+with any nonconstant continuous interval uses independent uniform draws.
+For model search, pass `optimizer=hp.Random` to `HypONIC`.
 
 ## Reproducible runs on the development branch
 
-PSO, IWPSO and GA accept a local random seed and a limit on objective calls.
+PSO, IWPSO, GA and Random accept a local random seed and a limit on objective calls.
 Other optimizers reject these options. For example, from a source checkout
 
 ```python
@@ -40,8 +71,7 @@ separately. The initial population counts toward `max_evals`. A small budget
 truncates the initial or final batch. The epoch limit and early stopping can
 end the search sooner. An initialization-only run has no epoch entries.
 
-These three optimizers draw the population in one vectorized operation and
-call the objective sequentially. They accept `mode="single"`, `mode="multithread"`
+These optimizers call the objective sequentially. They accept `mode="single"`, `mode="multithread"`
 and positive `n_workers` for compatibility. Neither setting starts worker threads.
 
 ### Objective and results
@@ -63,8 +93,12 @@ keep that run's results when you reuse the solver, even with no completed epochs
 If a later batch has no finite score, the global record survives. Both current
 best getters return `None`, `history.get_current_best()` returns `(None, None)`,
 and the current point and score arrays contain `NaN` for that epoch.
-After early stopping, raw arrays can contain unused trailing zeros. Use
-`history.get_global_best()` for the final result.
+History contains only completed epochs, including after an objective raises.
+A failed parameter check on a new search clears the optimizer's previous
+results. Save the previous history before starting a new search.
+`early_stopping` counts consecutive
+epochs without improvement. Use `population_size` for the batch size. The
+legacy `pop_size` alias emits a deprecation warning. Unknown options raise an error.
 
 PSO and IWPSO keep a separate record for each particle. The current best
 describes the last evaluated batch, including a partial final batch. The global
@@ -81,19 +115,18 @@ in that step.
 From the repository root in a fresh virtual environment, run
 
 ```bash
-python -m pip install . pytest
+python -m pip install ".[sklearn]" pytest pandas
 python -m pytest -q
 ```
 
-The CPU suite runs on Linux and Windows. Use `python -m pytest -q -rx` to see
-known failures and their task IDs. Each expected failure is strict, so a fix
-will fail CI until its marker is removed. Use `--runxfail` to reproduce the
-underlying failures. The timing scripts in `experiments/` run separately.
+The CPU suite runs on Linux and Windows. The timing scripts in
+`experiments/` run separately.
 
 ## Library Structure
 ```
 |-- hyponic/
 |   |-- hyponic.py
+|   |-- search.py
 |   |-- space.py
 |   |
 |   |-- metrics/
@@ -103,6 +136,7 @@ underlying failures. The timing scripts in `experiments/` run separately.
 |   |
 |   |-- optimizers/
 |   |   |-- base_optimizer.py
+|   |   |-- random_search.py
 |   |   |
 |   |   |-- swarm_based/
 |   |   |   |-- ABC.py
@@ -123,72 +157,104 @@ underlying failures. The timing scripts in `experiments/` run separately.
 |       |-- history.py
 |       |-- problem_identifier.py
 |
-|   |--confi/
+|   |--config/
 |   |   |-- sklearn_models.py
 |-- examples/
     |-- datasets/
 ```
-## Installation
-### Install from PyPI
-```bash
-pip install hyponic
-```
-## Minimal Example
-This is a minimal example for tuning hyperparameters of the `SVC` from `sklearn`.
-The default optimization is *Inertia Weight Particle Swarm Optimization* (IWPSO),
-as it has high applicability and has shown fast convergence.
+
+## Model selection
+
+Install the model search dependencies from a source checkout with
+`python -m pip install ".[sklearn]"`. This example uses a calibrated SVC
+because log loss requires class probabilities. The outer test set is used
+only after the search.
 
 ```python
-# 1. Import of the model, dataset, metric and optimizer
-#    with the algorithm of choice
-from sklearn.svm import SVC
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.datasets import load_wine
+from sklearn.metrics import log_loss
+from sklearn.model_selection import train_test_split
+from sklearn.svm import SVC
 
-from hyponic.hyponic import HypONIC
+from hyponic import HypONIC
 
-#    ...in this case, log_loss and Inertia Weight PSO
-from hyponic.metrics.classification import log_loss
-from hyponic.optimizers.swarm_based.PSO import IWPSO
-
-# 2. Creating the model and loading the dataset
-model = SVC()
 X, y = load_wine(return_X_y=True)
-
-# 3. Defining our problem
-hyperparams = {
-    "C": (0.01, 1),
-    "kernel": ["linear", "poly", "rbf", "sigmoid"],
-    "degree": [2, 3, 4, 5],
-}
-
-# 4. Parameterizing the optimizer
-optimizer_kwargs = {
-    "epoch": 10,
-    "population_size": 10,
-}
-
-# 5. Passing all to the optimizer
-hyponic = HypONIC(
-    model,
-    X, y,
-    log_loss,
-    optimizer=IWPSO,
-    **optimizer_kwargs
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, stratify=y, test_size=0.2, random_state=42
 )
-
-# 6. Solving for the given problem
-hyponic.optimize(hyperparams, verbose=True)
-print(hyponic.get_optimized_parameters())
-print(hyponic.get_optimized_metric())
-print(hyponic.get_optimized_model())
+model = CalibratedClassifierCV(SVC(), cv=3)
+search = HypONIC(
+    model, X_train, y_train, metric="log_loss", cv=3, refit=True, seed=42, max_evals=6
+)
+params, loss = search.optimize({"estimator__C": (0.01, 10.0)})
+print(params, loss, search.n_fits_)
+print(log_loss(y_test, search.get_optimized_model().predict_proba(X_test)))
 ```
+
+### Changes from 0.1.1
+
+`HypONIC(model, X, y, metric, optimizer, ...).optimize(space)` still returns
+`(params, score)`. The score is now the mean on validation folds instead of the
+training score. The default `cv=5` uses stratified folds for classification.
+You can also pass a splitter or an iterable of disjoint train/validation index
+pairs. All candidates use the same splits. A one-shot iterator is stored for
+reuse. A splitter's `split` method runs once per search. Include preprocessing
+in a Pipeline and use estimators that support `sklearn.base.clone`.
+
+Precomputed kernel and distance matrices must be square. Each validation
+fold uses only the training columns. Automatic KNN ranges cap the number of
+neighbors at the size of the smallest training fold. Explicit ranges are
+used as supplied.
+
+- Choose `metric=` for a HypONIC name or a function of targets and predictions.
+  Losses are minimized. RMSLE compares log1p-transformed values. Built-in cross-entropy metrics use `predict_proba`
+  and the fitted class order. Use `metric="accuracy"` for label-only classifiers.
+  Set `problem_type="regression"` or `"classification"` for ambiguous targets.
+- Use `scoring=` for an sklearn scorer name or a callable taking the estimator,
+  validation features and targets. Scores are maximized, including negative
+  losses such as `neg_log_loss`. Pass only one of `metric` and `scoring`.
+- `cv_results_` contains parameters, individual fold scores, means and standard
+  deviations in evaluation order. `n_fits_` counts top-level estimator fits.
+  The example performs 18 fold fits and one final fit. Internal calibration
+  fits are excluded.
+- Each fit uses a fresh clone. By default the first call to
+  `get_optimized_model()` fits the winner on all supplied training rows.
+  Set `refit=True` to do that during `optimize`. Both paths cache the result
+  in `best_estimator_` and leave the original estimator unchanged.
+  Returned parameter dictionaries are independent snapshots. Editing one
+  does not alter a future refit. Mutable choices are copied for each evaluation.
+
+### Binary labels
+
+Precision, recall, F1 and F-beta use `pos_label=1` by default. Any other
+class in a binary problem is negative. Use an explicit positive label for
+strings. Undefined ratios return zero. For multiclass scoring choose an
+averaging rule such as `scoring="f1_macro"`.
+
+```python
+import hyponic as hp
+from sklearn.metrics import make_scorer
+
+score = hp.f1_score(["cat", "dog"], ["dog", "dog"], pos_label="dog")
+dog_f1 = make_scorer(hp.f1_score, pos_label="dog")
+# Pass scoring=dog_f1 when constructing HypONIC.
+```
+
+`hp.confusion_matrix` is a diagnostic function. It keeps the HypONIC layout
+`[[TP, FP], [FN, TN]]` and returns a matrix. Search objectives require a scalar.
+
 
 ## Features
 *HypONIC* supports different nature inspired computing algorithms.
 Please note that the library is currently under development and may contain a significant number of bugs and errors.
 All algorithms are subject to further improvement.
 
-The following algorithms are currently implemented or are planned to be implemented:
+SA, ABC, ACO, CS and GWO are experimental. They track the best evaluation
+across the whole run, including initialization, and support both objective
+directions. The current record refers to the surviving population. These
+optimizers use NumPy's global RNG and accept an epoch limit. For a local
+seed or an evaluation budget choose PSO, IWPSO, GA or Random.
 
 **Swarm-based:**
 - - [x] Particle Swarm Optimization (PSO)
@@ -209,7 +275,7 @@ The following algorithms are currently implemented or are planned to be implemen
 The following features are currently implemented or are planned to be implemented:
 - - [x] Early stopping based on the number of epoch without improvement
 - - [x] History of optimization
-- - [x] Parallelization
+- - [x] Cross-validation and optional refit
 - - [x] Visualization of the history
 - - [ ] Visualization of the optimization process
 - - [ ] Customizable stopping criteria
@@ -264,7 +330,7 @@ def custom_metric(y_true, y_pred):
 hyponic = HypONIC(model, X, y, custom_metric, optimizer=IWPSO, **optimizer_kwargs)
 ```
 
-Under the hood, the decorator adds a `minimize` attribute to the function, which is later used by the optimizer to
+Under the hood, the decorator adds a `minmax` attribute to the function, which is later used by the optimizer to
 determine the optimization goal.
 
 Not only that, but the decorator also adds the function to the list of available metrics, so that it can be used
@@ -331,5 +397,3 @@ For the discrete space an automatic uniform mapping* to the continuous space is 
 non-numerical values is encoded first and then uniformly mapped to the continuous space.
 
 *is subject to change
-
-

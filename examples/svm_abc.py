@@ -15,10 +15,10 @@ hyperparams = {
 
 optimizer_kwargs = {
     "epoch": 10,
-    "pop_size": 10,
+    "population_size": 10,
 }
 
-hyponic = HypONIC(model, X, y, optimizer=ABC, **optimizer_kwargs)
+hyponic = HypONIC(model, X, y, metric="accuracy", optimizer=ABC, **optimizer_kwargs)
 hyponic.optimize(hyperparams, verbose=True)
 print(hyponic.get_optimized_parameters())
 print(hyponic.get_optimized_metric())

@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from warnings import warn
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from hyponic.utils.history import History
@@ -13,11 +14,18 @@ class BaseOptimizer(ABC):
     # Legacy optimizers may call the objective from their current-best getters.
     tracks_current_best = False
 
-    def __init__(self, **kwargs):
+    def __init__(self, *, population_size=None, **kwargs):
         if kwargs.get("seed") is not None or kwargs.get("max_evals") is not None:
             raise ValueError(f"{type(self).__name__} does not support seed or max_evals")
+        if "pop_size" in kwargs:
+            if population_size is not None:
+                raise TypeError("Pass only one of pop_size and population_size")
+            warn("pop_size is deprecated. Use population_size.", DeprecationWarning, stacklevel=3)
+            population_size = kwargs.pop("pop_size")
+        if kwargs:
+            raise TypeError(f"Unknown optimizer options: {sorted(kwargs)}")
         self.epoch = None
-        self.population_size = None
+        self.population_size = 10 if population_size is None else population_size
 
         self.function = None
         self.lb = None
@@ -34,6 +42,12 @@ class BaseOptimizer(ABC):
         self.history = None
         self.early_stopping = None
 
+    def reset_run(self):
+        """Drop run state without changing the configured search options."""
+        self.history = None
+        self.coords = None
+        self.function = None
+
     def _before_initialization(self):
         """
         This method checks if the problem definition is correct
@@ -41,7 +55,7 @@ class BaseOptimizer(ABC):
         if not isinstance(self.epoch, int) or self.epoch < 1:
             raise ValueError("epoch should be a positive integer")
 
-        if not isinstance(self.population_size, int) or self.population_size < 1:
+        if type(self.population_size) is not int or self.population_size < 1:
             raise ValueError("population_size should be a positive integer")
 
         if self.mode not in ['single', 'multithread']:
@@ -63,6 +77,8 @@ class BaseOptimizer(ABC):
         if not isinstance(self.lb, np.ndarray) or not isinstance(self.ub, np.ndarray):
             raise ValueError("lb and ub should be numpy arrays")
 
+        if self.lb.ndim != 1 or not self.lb.size:
+            raise ValueError("Bounds must be nonempty one-dimensional arrays")
         if self.lb.shape != self.ub.shape:
             raise ValueError("lb and ub should have the same shape")
 
@@ -206,17 +222,20 @@ class BaseOptimizer(ABC):
         if verbose:
             self.verbose = True
         self.initialize(problem_dict)
-        for current_epoch in range(self._run_epochs):
-            start = time.time()
-            self.evolve(current_epoch)
-            end = time.time()
-            if self.verbose:
-                print(f'Epoch: {current_epoch}, Best Score: {self.get_best_score()}')
-            self.history.update_history(current_epoch, end - start)
-            if self.history.is_early_stopping(current_epoch, self.early_stopping):
+        try:
+            for current_epoch in range(self._run_epochs):
+                start = time.time()
+                self.evolve(current_epoch)
+                end = time.time()
                 if self.verbose:
-                    print(f'Early stopping at epoch {current_epoch}')
-                break
+                    print(f'Epoch: {current_epoch}, Best Score: {self.get_best_score()}')
+                self.history.update_history(current_epoch, end - start)
+                if self.history.is_early_stopping(current_epoch, self.early_stopping):
+                    if self.verbose:
+                        print(f'Early stopping at epoch {current_epoch}')
+                    break
+        finally:
+            self.history.trim()
         return self.get_best_solution(), self.get_best_score()
 
     def get_history(self):
@@ -254,12 +273,19 @@ class GenerationalOptimizer(BaseOptimizer):
         self.n_attempts = self.n_evals = self.n_failures = 0
         self._current_point = self._current_score = None
 
-    def initialize(self, problem_dict):
-        self.history = None
-        self.coords = None
+    def reset_run(self):
+        super().reset_run()
+        self._reset_results()
         self._current_point = self._current_score = None
         self.n_attempts = self.n_evals = self.n_failures = 0
         self._score_dtype = float
+
+    @abstractmethod
+    def _reset_results(self):
+        """Clear algorithm-specific best scores and coordinates."""
+
+    def initialize(self, problem_dict):
+        self.reset_run()
         if self.seed is not None and (
             isinstance(self.seed, bool)
             or not isinstance(self.seed, (int, np.integer))
@@ -273,19 +299,23 @@ class GenerationalOptimizer(BaseOptimizer):
         ):
             raise ValueError("max_evals must be a positive integer or None")
         self.rng = np.random.default_rng(self.seed)
+        self._run_limit = self._evaluation_limit(problem_dict)
         self.minmax = self._direction
         super().initialize(problem_dict)
 
+    def _evaluation_limit(self, problem_dict):
+        return None if self.max_evals is None else int(self.max_evals)
+
     def _epoch_limit(self):
-        if self.max_evals is None:
+        if self._run_limit is None:
             return self.epoch
         # The initial batch consumes the first population_size calls.
-        return min(self.epoch, (int(self.max_evals) - 1) // self.population_size)
+        return min(self.epoch, (self._run_limit - 1) // self.population_size)
 
     def _batch_size(self):
-        if self.max_evals is None:
+        if self._run_limit is None:
             return self.population_size
-        return min(self.population_size, int(self.max_evals) - self.n_evals)
+        return min(self.population_size, self._run_limit - self.n_evals)
 
     def _create_population(self):
         # Draw once in row order, independent of thread scheduling.
@@ -294,7 +324,7 @@ class GenerationalOptimizer(BaseOptimizer):
     def _evaluate(self, point):
         """Charge a call before invoking the objective, even if it raises."""
         self.n_attempts += 1
-        if self.max_evals is not None and self.n_evals >= self.max_evals:
+        if self._run_limit is not None and self.n_evals >= self._run_limit:
             raise RuntimeError("Evaluation budget exhausted")
         self.n_evals += 1
         try:

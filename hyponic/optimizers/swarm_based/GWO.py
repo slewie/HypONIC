@@ -1,10 +1,9 @@
-from hyponic.optimizers.base_optimizer import BaseOptimizer
+from hyponic.optimizers.population import PopulationOptimizer
 
 import numpy as np
-import numexpr as ne
 
 
-class GWO(BaseOptimizer):
+class GWO(PopulationOptimizer):
     """
     Grey Wolf Optimization (GWO) algorithm
 
@@ -29,8 +28,17 @@ class GWO(BaseOptimizer):
     >>> print(gwo.get_best_solution())
     """
 
-    def __init__(self, epoch: int = 10, population_size: int = 10, minmax: str = None, verbose: bool = False,
-                 mode: str = 'single', n_workers: int = 4, early_stopping: int | None = None, **kwargs):
+    def __init__(
+        self,
+        epoch: int = 10,
+        population_size: int | None = None,
+        minmax: str = None,
+        verbose: bool = False,
+        mode: str = "single",
+        n_workers: int = 4,
+        early_stopping: int | None = None,
+        **kwargs,
+    ):
         """
         :param epoch: number of iterations
         :param population_size: number of individuals in the population
@@ -41,25 +49,12 @@ class GWO(BaseOptimizer):
         :param early_stopping: number of epochs to wait before stopping the optimization process. If None, then early
         stopping is not used
         """
-        super().__init__(**kwargs)
+        super().__init__(population_size=population_size, minmax=minmax, **kwargs)
         self.epoch = epoch
-        self.population_size = population_size
-        self.minmax = minmax
         self.verbose = verbose
         self.mode = mode
         self.n_workers = n_workers
         self.early_stopping = early_stopping
-
-        self.fitness = None
-        self.g_best = None
-        self.g_best_coords = None
-
-    def initialize(self, problem_dict):
-        super().initialize(problem_dict)
-
-        self.g_best = np.inf if self.minmax == 'min' else -np.inf
-        self.g_best_coords = np.zeros(self.dimensions)
-        self.fitness = np.array([self.function(x) for x in self.coords], dtype=np.float64)
 
     def evolve(self, current_epoch):
         a = 2 - current_epoch * (2 / self.epoch)
@@ -70,26 +65,12 @@ class GWO(BaseOptimizer):
             A = 2 * a * r1 - a
             C = 2 * r2
 
-            D = np.abs(C * self.coords[np.random.randint(0, self.population_size)] - self.coords[np.random.randint(0, self.population_size)])
-            coords_new = self.coords[i] + A * D
-            fitness_new = self.function(coords_new)
-            if self._minmax()([fitness_new, self.fitness[i]]) == fitness_new:
+            D = np.abs(
+                C * self.coords[np.random.randint(0, self.population_size)]
+                - self.coords[np.random.randint(0, self.population_size)]
+            )
+            coords_new = np.clip(self.coords[i] + A * D, self.lb, self.ub)
+            fitness_new = self._evaluate(coords_new)
+            if self._better(fitness_new, self.fitness[i]):
                 self.coords[i] = coords_new
                 self.fitness[i] = fitness_new
-
-            if self._minmax()([fitness_new, self.g_best]) == fitness_new:
-                self.g_best = fitness_new
-                self.g_best_coords = coords_new
-
-    def get_best_score(self):
-        return self.g_best
-
-    def get_best_solution(self):
-        return self.g_best_coords
-
-    def get_current_best_score(self):
-        return self._minmax()(self.fitness)
-
-    def get_current_best_solution(self):
-        return self.coords[self._argminmax()(self.fitness)]
-

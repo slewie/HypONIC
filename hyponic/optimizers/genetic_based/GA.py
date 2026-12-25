@@ -30,7 +30,7 @@ class GA(GenerationalOptimizer):
         >>> print(ga.get_best_solution())
     """
 
-    def __init__(self, epoch: int = 10, population_size: int = 10, minmax: str = None,
+    def __init__(self, epoch: int = 10, population_size: int | None = None, minmax: str = None,
                  verbose: bool = False, mode: str = 'single', n_workers: int = 4, early_stopping: int | None = None,
                  *, seed: int | None = None, max_evals: int | None = None, **kwargs):
         """
@@ -45,9 +45,8 @@ class GA(GenerationalOptimizer):
         :param early_stopping: number of epochs to wait before stopping the optimization process. If None, then early
         stopping is not used
         """
-        super().__init__(minmax=minmax, seed=seed, max_evals=max_evals, **kwargs)
+        super().__init__(population_size=population_size, minmax=minmax, seed=seed, max_evals=max_evals, **kwargs)
         self.epoch = epoch
-        self.population_size = population_size
         self.verbose = verbose
         self.mode = mode
         self.n_workers = n_workers
@@ -61,7 +60,6 @@ class GA(GenerationalOptimizer):
         self.best_solution = None
 
     def initialize(self, problem_dict):
-        self._reset_results()
         super().initialize(problem_dict)
 
         self.population = self.coords

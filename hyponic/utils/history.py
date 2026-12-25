@@ -16,6 +16,7 @@ class History:
         self.population_size = kwargs['population_size']
         self._initial_best = None
         self._completed = 0
+        self._stale_epochs = 0
 
         self.global_best_list = np.zeros((self.epoch, self.optimizer.dimensions))  # coordinates of the global best
         self.global_best_fitness_list = np.zeros(self.epoch)  # fitness of the global best
@@ -36,6 +37,10 @@ class History:
         if isinstance(best, int) or isinstance(current, int):
             self.global_best_fitness_list = self.global_best_fitness_list.astype(object, copy=False)
             self.current_best_fitness_list = self.current_best_fitness_list.astype(object, copy=False)
+        previous = self.global_best_fitness_list[epoch - 1] if epoch else (
+            self._initial_best[1] if self._initial_best is not None else None
+        )
+        self._stale_epochs = self._stale_epochs + 1 if best == previous else 0
         self.global_best_list[epoch] = self.optimizer.get_best_solution()
         self.global_best_fitness_list[epoch] = best
         if current is None:
@@ -50,6 +55,14 @@ class History:
         self.epoch_time_list[epoch] = epoch_time
         self._completed = epoch + 1
 
+    def trim(self):
+        """Discard unused preallocated rows after early stopping."""
+        if self._completed == self.epoch:
+            return
+        for key, values in self.get_history().items():
+            setattr(self, key, values.copy())
+        self.epoch = self._completed
+
     def get_history(self) -> dict:
         """
         This method returns the history of the optimizer
@@ -61,10 +74,7 @@ class History:
             'current_best_fitness_list': self.current_best_fitness_list,
             'epoch_time_list': self.epoch_time_list
         }
-        # A failed initialization must not expose preallocated zeros as results.
-        if not self._completed:
-            return {key: values[:0] for key, values in history.items()}
-        return history
+        return {key: values[:self._completed] for key, values in history.items()}
 
     def get_global_best(self) -> tuple:
         """
@@ -136,8 +146,4 @@ class History:
 
         :return: boolean
         """
-        if early_stopping is not None and current_epoch >= early_stopping:
-            last_scores = self.global_best_fitness_list[current_epoch - early_stopping + 1:current_epoch + 1]
-            if len(last_scores) == early_stopping and np.all(last_scores == last_scores[0]):
-                return True
-        return False
+        return early_stopping is not None and self._stale_epochs >= early_stopping

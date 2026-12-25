@@ -33,7 +33,7 @@ class PSO(GenerationalOptimizer):
     >>> print(pso.get_best_score())
     >>> print(pso.get_best_solution())
     """
-    def __init__(self, epoch: int = 10, population_size: int = 10, minmax: str = None, a1: float = 0.5, a2: float = 0.5,
+    def __init__(self, epoch: int = 10, population_size: int | None = None, minmax: str = None, a1: float = 0.5, a2: float = 0.5,
                  verbose: bool = False, mode: str = 'single', n_workers: int = 4, early_stopping: int | None = None,
                  *, seed: int | None = None, max_evals: int | None = None, **kwargs):
         """
@@ -49,9 +49,8 @@ class PSO(GenerationalOptimizer):
         stopping is not used
         :param a1, a2: acceleration parameter
         """
-        super().__init__(minmax=minmax, seed=seed, max_evals=max_evals, **kwargs)
+        super().__init__(population_size=population_size, minmax=minmax, seed=seed, max_evals=max_evals, **kwargs)
         self.epoch = epoch
-        self.population_size = population_size
         self.verbose = verbose
         self.mode = mode
         self.n_workers = n_workers
@@ -77,7 +76,6 @@ class PSO(GenerationalOptimizer):
             raise ValueError("a2 should be a float or an integer")
 
     def initialize(self, problem_dict):
-        self._reset_results()
         super().initialize(problem_dict)
         self.velocities = self.rng.uniform(-self.intervals, self.intervals, size=self.coords.shape)
         self.fitness = self._evaluate_population(self.coords)
@@ -152,7 +150,7 @@ class IWPSO(PSO):
     >>> print(iwpso.get_best_solution())
     """
 
-    def __init__(self, epoch: int = 10, population_size: int = 10, minmax: str = None, a1: float = 0.5, a2: float = 0.5,
+    def __init__(self, epoch: int = 10, population_size: int | None = None, minmax: str = None, a1: float = 0.5, a2: float = 0.5,
                  w: float = 0.8,
                  verbose: bool = False,
                  mode: str = 'single', n_workers: int = 4, early_stopping: int | None = None,

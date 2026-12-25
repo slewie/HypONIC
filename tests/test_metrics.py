@@ -1,0 +1,133 @@
+import numpy as np
+import pytest
+from sklearn import metrics
+from sklearn.linear_model import Ridge
+from sklearn.svm import SVC
+
+import hyponic as hp
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_log_loss_matches_sklearn_with_reordered_string_classes(dtype):
+    y = np.array(["cat", "dog", "bird"])
+    p = np.array([[0, 1, 0], [0.1, 0.1, 0.8], [1, 0, 0]], dtype=dtype)
+    expected = metrics.log_loss(y, p)
+    assert hp.log_loss(y, p) == pytest.approx(expected, abs=1e-7)
+    assert hp.log_loss(y, p[:, ::-1], labels=["dog", "cat", "bird"]) == pytest.approx(
+        expected, abs=1e-7
+    )
+    assert hp.categorical_crossentropy(np.eye(3)[[1, 2, 0]], p) == pytest.approx(
+        expected, abs=1e-7
+    )
+    assert expected < hp.log_loss(y, np.ones_like(p) / 3)
+
+
+def test_binary_endpoints_and_string_labels():
+    y = ["no", "yes", "yes"]
+    for p in ([0, 1, 1], [1, 0, 0], [0.1, 0.5, 0.6]):
+        assert hp.binary_crossentropy(y, p) == pytest.approx(
+            metrics.log_loss(y, np.asarray(p, dtype=float))
+        )
+    assert hp.binary_crossentropy(y, [0, 1, 1]) < hp.binary_crossentropy(y, [1, 0, 0])
+    assert hp.accuracy(y, y) == 1
+
+
+@pytest.mark.parametrize("p", [[-1, 2], [np.nan, 0], [0.1], [[0.3, 0.2]] * 2])
+def test_invalid_probabilities(p):
+    with pytest.raises(ValueError):
+        hp.log_loss([0, 1], p)
+
+
+def test_regression_inference_and_explicit_override():
+    X = np.arange(6)[:, None]
+    y = np.array([0, 1, 0, 1, 0, 1])
+    assert hp.HypONIC(Ridge(), X, y).metric is hp.mse
+    assert hp.HypONIC(object(), X, y, problem_type="regression").metric is hp.mse
+    assert hp.HypONIC(object(), X, y.astype(str)).metric is hp.binary_crossentropy
+    assert hp.HypONIC(object(), X, y, "mean_squared_error").metric is hp.mse
+    with pytest.raises(ValueError, match="problem_type"):
+        hp.HypONIC(object(), X, y, problem_type="unknown")
+
+
+def test_scorer_sign_and_metric_dispatch():
+    X = np.arange(6)[:, None]
+    y = np.array([0, 1, 0, 1, 0, 1])
+    model = Ridge().fit(X, y)
+    search = hp.HypONIC(model, X, y, scoring="neg_mean_squared_error")
+    assert search.minmax == "max"
+    assert search._score(model, X, y) == pytest.approx(-hp.mse(y, model.predict(X)))
+    with pytest.raises(ValueError, match="either"):
+        hp.HypONIC(model, X, y, "mse", scoring="r2")
+    with pytest.raises(ValueError, match="predict_proba"):
+        hp.HypONIC(SVC(), X, y, "log_loss")._score(SVC().fit(X, y), X, y)
+
+
+def test_rmsle_domain_and_reference():
+    y, p = [0, 3, 100], [2, 1, 101]
+    assert hp.rmsle(y, p) == pytest.approx(metrics.root_mean_squared_log_error(y, p))
+    for bad in (-1, -3, np.nan, np.inf):
+        with pytest.raises(ValueError, match="RMSLE"):
+            hp.rmsle([bad], [1])
+
+
+@pytest.mark.parametrize("y", [[1, 2, 4], [3, 3, 3]])
+def test_regression_scores_match_sklearn_on_integer_targets(y):
+    predictions = [1, 3, 5]
+    for metric, reference in [
+        (hp.mae, metrics.mean_absolute_error),
+        (hp.mse, metrics.mean_squared_error),
+        (hp.rmse, metrics.root_mean_squared_error),
+        (hp.r2, metrics.r2_score),
+    ]:
+        assert metric(y, predictions) == pytest.approx(reference(y, predictions))
+
+
+@pytest.mark.parametrize("negative,positive", [(0, 1), (-1, 1), (2, 1), ("cat", "dog")])
+def test_binary_metrics_follow_positive_label(negative, positive):
+    y = [negative, negative, positive, positive, positive]
+    pred = [positive, positive, positive, negative, positive]
+    for metric, reference in [
+        (hp.precision, metrics.precision_score),
+        (hp.recall, metrics.recall_score),
+        (hp.f1_score, metrics.f1_score),
+    ]:
+        expected = reference(y, pred, pos_label=positive)
+        assert metric(y, pred, pos_label=positive) == pytest.approx(expected)
+    for beta in (0, 0.5, 1, 2, np.inf):
+        expected = metrics.fbeta_score(y, pred, beta=beta, pos_label=positive)
+        assert hp.fbeta(y, pred, beta, pos_label=positive) == pytest.approx(expected)
+    np.testing.assert_array_equal(
+        hp.confusion_matrix(y, pred, pos_label=positive), [[2, 2], [1, 0]]
+    )
+
+
+def test_binary_label_validation():
+    with pytest.raises(ValueError, match="pos_label"):
+        hp.f1_score(["cat", "dog"], ["cat", "dog"])
+    with pytest.raises(ValueError, match="two classes"):
+        hp.precision([1, 2, 3], [1, 1, 1])
+    with pytest.raises(ValueError, match="beta"):
+        hp.fbeta([1], [1], beta=-1)
+    assert hp.recall([0, 0], [0, 0]) == 0
+    assert hp.f1_score([1, 1], [0, 0]) == 0
+
+
+def test_binary_string_scorer_on_validation_folds():
+    from sklearn.dummy import DummyClassifier
+
+    X = np.arange(12.0)[:, None]
+    labels = np.tile(["cat", "dog"], 6)
+    search = hp.HypONIC(
+        DummyClassifier(strategy="constant"),
+        X,
+        labels,
+        scoring=metrics.make_scorer(hp.f1_score, pos_label="dog"),
+        cv=3,
+        optimizer=hp.Random,
+        seed=7,
+        max_evals=5,
+    )
+    params, value = search.optimize({"constant": ["dog", "cat"]})
+    assert params == {"constant": "dog"}
+    assert value == pytest.approx(2 / 3)
+    assert search.n_fits_ == 6

@@ -1,3 +1,6 @@
+from collections.abc import Iterator
+from copy import deepcopy
+from functools import wraps
 from warnings import warn
 
 from hyponic.optimizers.swarm_based.PSO import IWPSO
@@ -8,7 +11,8 @@ from hyponic import config
 from typing import Callable
 
 from hyponic.space import Space
-from functools import partial
+from hyponic.search import solve_space
+from hyponic.optimizers.base_optimizer import BaseOptimizer
 import numpy as np
 
 
@@ -19,54 +23,80 @@ class HypONIC:
     Main class for hyperparameter optimization.
     """
 
-    def __init__(self, model, X, y, metric: Callable | str | None = None, optimizer=None, **kwargs):
+    def __init__(
+        self,
+        model,
+        X,
+        y,
+        metric: Callable | str | None = None,
+        optimizer=None,
+        *,
+        scoring=None,
+        problem_type=None,
+        cv=5,
+        refit=False,
+        **kwargs,
+    ):
         self.model = model
         try:
-            self.X = np.array(X)
-            self.y = np.ravel(np.array(y))
-        except Exception as e:
-            raise Exception(f"X and y must be convertible to numpy array. Error: {e}")
+            from sklearn.utils import indexable
+            from sklearn.utils.validation import column_or_1d
+        except ImportError as exc:
+            raise ImportError("Model search requires hyponic[sklearn]") from exc
+        self.X, self.y = indexable(X, column_or_1d(y))
+        if not hasattr(self.X, "shape"):
+            self.X = np.asarray(self.X)
+        self.cv = cv
+        self.refit = refit
 
-        if isinstance(metric, str):
-            # Try to get metric from the METRICS_DICT
-            self.metric = METRICS_DICT.get(metric, None)
+        if metric is not None and scoring is not None:
+            raise ValueError("Choose either metric or scoring")
+        self.problem_type = ProblemIdentifier(
+            self.y, problem_type, model
+        ).get_problem_type()
+        if scoring is not None:
+            from sklearn.metrics import get_scorer
 
-            if self.metric is None:
-                raise Exception(f"Metric {metric} is not found.")
-        elif isinstance(metric, Callable):
-            self.metric = metric
-        elif metric is None:
-            # If metric is None, then try to get metric from the problem type
-            problem_type = ProblemIdentifier(self.y).get_problem_type()
-
-            match problem_type:
-                case ProblemType.REGRESSION:
-                    self.metric = METRICS_DICT["mse"]
-                case ProblemType.BINARY_CLASSIFICATION:
-                    self.metric = METRICS_DICT["binary_crossentropy"]
-                case ProblemType.MULTICLASS_CLASSIFICATION:
-                    self.metric = METRICS_DICT["log_loss"]
+            self.metric = get_scorer(scoring) if isinstance(scoring, str) else scoring
+            if not callable(self.metric):
+                raise TypeError("scoring must be an sklearn scorer name or callable")
+            self.minmax = "max"
         else:
-            raise Exception(f"Metric {metric} is not found.")
+            if metric is None:
+                metric = {
+                    ProblemType.REGRESSION: "mse",
+                    ProblemType.BINARY_CLASSIFICATION: "binary_crossentropy",
+                    ProblemType.MULTICLASS_CLASSIFICATION: "log_loss",
+                }[self.problem_type]
+            self.metric = (
+                METRICS_DICT.get(metric) if isinstance(metric, str) else metric
+            )
+            if not callable(self.metric):
+                raise ValueError(f"Unknown metric {metric!r}")
+            if not hasattr(self.metric, "minmax"):
+                warn("Undecorated metric defaults to minimization.", stacklevel=2)
+            self.minmax = getattr(self.metric, "minmax", "min")
+        self.scoring = scoring
+        if kwargs.get("minmax") not in (None, self.minmax):
+            raise ValueError("minmax conflicts with the metric direction")
+        self.optimizer = (optimizer or IWPSO)(**kwargs)
+        self._reset_search()
 
-        try:
-            self.minmax = self.metric.__getattribute__("minmax")
-        except AttributeError:
-            # If a metric does not have minmax attribute,
-            # then it is assumed to be a custom metric and will be minimized by default
-            warn(f"Metric {metric.__name__} does not have minmax attribute. Minimize by default.")
-            self.minmax = "min"
+    def _reset_search(self):
+        self.space_ = None
+        self.splits_ = []
+        self.n_fits_ = 0
+        self.cv_results_ = {"params": [], "mean_test_score": [], "std_test_score": []}
+        self.best_estimator_ = None
+        self.best_index_ = None
 
-        if kwargs is None:  # Default values for optimizer
-            kwargs = {"epoch": 10, "pop_size": 10}
-
-        if optimizer is None:
-            self.optimizer = IWPSO(**kwargs)
-        else:
-            self.optimizer = optimizer(**kwargs)
-
-        self.hyperparams_optimized = None
+        self._best_params = None
         self.metric_optimized = None
+
+    @property
+    def hyperparams_optimized(self):
+        """Return a snapshot so callers cannot change the pending refit."""
+        return deepcopy(self._best_params)
 
     @staticmethod
     def warn_not_optimized(func):
@@ -74,79 +104,168 @@ class HypONIC:
         Decorator that warns if a method is called before optimization.
         """
 
+        @wraps(func)
         def wrapper(*args, **kwargs):
-            if args[0].hyperparams_optimized is None:
-                raise Exception("Model is not optimized yet. Please call optimize method first")
+            if args[0]._best_params is None:
+                raise RuntimeError("Call optimize before requesting results")
             return func(*args, **kwargs)
 
         return wrapper
 
-    def _fitness_wrapper(self, dimensions_names: list, mapping_funcs: dict, values: list) -> float:
-        # Map back to original space
-        hyperparams = {
-            dim: mapping_funcs[dim](val) for dim, val in zip(dimensions_names, values)
-        }
+    def _splits(self):
+        from sklearn.model_selection import check_cv
 
-        self.model.set_params(**hyperparams)
-        self.model.fit(self.X, self.y)
+        # Snapshot one-shot splits once, including generators that reuse buffers.
+        # Splitter objects still get a fresh split() call on every optimize().
+        if isinstance(self.cv, Iterator) and not hasattr(self.cv, "split"):
+            self.cv = tuple(
+                (self._indices(train), self._indices(valid)) for train, valid in self.cv
+            )
+        splitter = check_cv(
+            self.cv, self.y, classifier=self.problem_type != ProblemType.REGRESSION
+        )
+        splits = []
+        for train, valid in splitter.split(self.X, self.y):
+            train, valid = self._indices(train), self._indices(valid)
+            if np.intersect1d(train, valid).size:
+                raise ValueError("Training and validation indices overlap")
+            splits.append((train, valid))
+        if not splits:
+            raise ValueError("cv must provide at least one split")
+        return splits
 
-        y_pred = self.model.predict(self.X)
-        return self.metric(self.y, y_pred)  # TODO: maybe cross-validation could be used instead
+    def _indices(self, indices):
+        rows = np.asarray(indices)
+        if rows.dtype.kind == "b" and rows.shape == self.y.shape:
+            rows = np.flatnonzero(rows)
+        if (
+            rows.ndim != 1
+            or not rows.size
+            or rows.dtype.kind not in "iu"
+            or np.any(rows < 0)
+            or np.any(rows >= len(self.y))
+        ):
+            raise ValueError("Invalid training or validation indices")
+        return rows.copy()
 
-    def optimize(self, hyperparams: dict | None = None, verbose=False,
-                 models_config=config.sklearn_models.models_dict) -> (dict, float):
-        print(self.model.__class__)
+    @staticmethod
+    def _pairwise(estimator):
+        # sklearn 1.4 and 1.5 expose the same tag via a dictionary.
+        if hasattr(estimator, "__sklearn_tags__"):
+            from sklearn.utils import get_tags
+
+            return get_tags(estimator).input_tags.pairwise
+        return getattr(estimator, "_get_tags", dict)().get("pairwise", False)
+
+    def _rows(self, indices, columns=None):
+        if columns is not None:
+            if self.X.shape != (len(self.y), len(self.y)):
+                raise ValueError(
+                    "A precomputed kernel or distance matrix must be square"
+                )
+            if hasattr(self.X, "iloc"):
+                return self.X.iloc[indices, columns]
+            return self.X[np.ix_(indices, columns)]
+        if hasattr(self.X, "iloc"):
+            return self.X.iloc[indices]
+        return self.X[indices]
+
+    def _new_estimator(self, params):
+        from sklearn.base import clone
+
+        # A deepcopy of a non-estimator can carry pre-fitted state into a fold.
+        estimator = clone(self.model)
+        if estimator is self.model:
+            raise TypeError("The estimator must clone to an independent instance")
+        estimator.set_params(**clone(params, safe=False))
+        return estimator
+
+    def _fit(self, estimator, X, y):
+        self.n_fits_ += 1
+        estimator.fit(X, y)
+        return estimator
+
+    def _evaluate_candidate(self, params):
+        scores = []
+        for train, valid in self.splits_:
+            estimator = self._new_estimator(params)
+            # Pairwise input depends on the candidate's kernel or metric.
+            columns = train if self._pairwise(estimator) else None
+            self._fit(estimator, self._rows(train, columns), self.y[train])
+            scores.append(
+                float(self._score(estimator, self._rows(valid, columns), self.y[valid]))
+            )
+        mean = float(np.mean(scores))
+        self.cv_results_["params"].append(params)
+        self.cv_results_["mean_test_score"].append(mean)
+        self.cv_results_["std_test_score"].append(float(np.std(scores)))
+        for fold, score in enumerate(scores):
+            self.cv_results_[f"split{fold}_test_score"].append(score)
+        return mean
+
+    def _score(self, model, X, y):
+        if self.scoring is not None:
+            return self.metric(model, X, y)
+        if getattr(self.metric, "requires_proba", False):
+            if not callable(getattr(model, "predict_proba", None)):
+                raise ValueError(
+                    "This metric requires predict_proba. Use a probability model or metric='accuracy'."
+                )
+            return self.metric(y, model.predict_proba(X), labels=model.classes_)
+        return self.metric(y, model.predict(X))
+
+    def optimize(
+        self,
+        hyperparams: dict | None = None,
+        verbose=False,
+        models_config=config.sklearn_models.models_dict,
+    ) -> (dict, float):
+        """Select parameters by mean validation score on fixed splits.
+
+        Pass only the training partition to HypONIC. Use a separate test set
+        for the final estimate after selection.
+        """
+        self._reset_search()
+        if isinstance(self.optimizer, BaseOptimizer):
+            self.optimizer.reset_run()
         if hyperparams is None:
-            hyperparams = models_config.get(str(self.model.__class__), dict())
+            if models_config is config.sklearn_models.models_dict:
+                self.splits_ = self._splits()
+                hyperparams = config.sklearn_models.default_space(
+                    self.model,
+                    min_train_size=min(len(train) for train, _ in self.splits_),
+                )
+            else:
+                hyperparams = models_config.get(str(type(self.model)), {})
+        space = Space(hyperparams)
+        if hasattr(self.model, "get_params"):
+            unknown = space.dimensions.keys() - self.model.get_params(deep=True).keys()
+            if unknown:
+                raise ValueError(f"Unknown estimator parameters: {sorted(unknown)}")
+        self.space_ = space
+        if not self.splits_:
+            self.splits_ = self._splits()
+        for i in range(len(self.splits_)):
+            self.cv_results_[f"split{i}_test_score"] = []
 
-        # Create a space for hyperparameters
-        hyperspace = Space(hyperparams)
-        if verbose:
-            print("Successfully created a space for hyperparameters optimization")
-            print(f"Using {self.optimizer.__class__.__name__} optimizer")
-            print(f"Metric {self.metric.__name__} is subject to {self.minmax}imization")
-            print(hyperspace)
-
-        # Map hyperparameters to continuous space
-        mappings_with_bounds = hyperspace.get_continuous_mappings(origins=0)  # Make that all dimensions start from 0
-
-        # Split mappings and bounds
-        mapping_funcs = {}
-
-        low_bounds = []
-        highs_bounds = []
-
-        for name in hyperspace.dimensions_names:
-            mapping, (low, high) = mappings_with_bounds[name]
-
-            mapping_funcs[name] = mapping
-            low_bounds.append(low)
-            highs_bounds.append(high)
-
-        paramspace = {
-            "fit_func": partial(self._fitness_wrapper, hyperspace.dimensions_names, mapping_funcs),
-            "lb": low_bounds,
-            "ub": highs_bounds,
-            "minmax": self.minmax
-        }
-
-        hyperparams_optimized, metric_optimized = self.optimizer.solve(paramspace, verbose=verbose)
-
-        # Map back to the original space
-        hyperparams_optimized = {
-            dim: mapping_funcs[dim](val) for dim, val in zip(hyperspace.dimensions_names, hyperparams_optimized)
-        }
-
-        self.hyperparams_optimized = hyperparams_optimized
-        self.metric_optimized = metric_optimized
-
-        return hyperparams_optimized, metric_optimized
+        params, score = solve_space(
+            self.optimizer, space, self._evaluate_candidate, self.minmax, verbose
+        )
+        self._best_params = params
+        self.metric_optimized = score
+        self.best_index_ = self.cv_results_["mean_test_score"].index(score)
+        if self.refit:
+            self.get_optimized_model()
+        return self.hyperparams_optimized, score
 
     @warn_not_optimized
     def get_optimized_model(self):
-        self.model.set_params(**self.hyperparams_optimized)
-        self.model.fit(self.X, self.y)
-        return self.model
+        """Fit one independent model on all supplied rows and cache it."""
+        if self.best_estimator_ is None:
+            self.best_estimator_ = self._fit(
+                self._new_estimator(self._best_params), self.X.copy(), self.y.copy()
+            )
+        return self.best_estimator_
 
     @warn_not_optimized
     def get_optimized_parameters(self) -> dict:
