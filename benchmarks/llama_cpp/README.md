@@ -1,5 +1,35 @@
 # Local llama.cpp throughput benchmark
 
+**The default held up well on this host.** Across three seeds after 20 calls,
+median confirmed TG was 378.70 tokens/s for IWPSO, 375.95 for Random and
+374.63 for TPE. The separately remeasured default reached 380.66. The fastest
+of eight grid settings reached 381.26 (+0.16%). Small differences fall within
+the observed run-to-run variation. For example, setting 95 uses the same
+effective short-workload knobs as default and measured 2.18% lower on fresh runs.
+
+![Observed throughput over time and independently remeasured generation rates](time.svg)
+
+The left panel shows the median best feasible observation across three seeds,
+starting once each has found a feasible setting. Time stops at the common horizon.
+Each row on the right shows seeds 11, 29 and 47 from top to bottom. Dots use three
+fresh measurements per selection. Ranges show observed extrema.
+
+On the longer workload seven of the nine final selections missed the PP floor.
+The other two improved TG by 2.60% and 1.95%, yet their lower prompt rates added
+an estimated 12.39 and 16.51 ms per equivalent request. None of the nine searches
+paid back under the stated assumptions on either workload. These results apply to
+the model, device and profiles below.
+
+[Search results](results.md) · [Transfer and break-even](transfer.md) · [Reproduction](#reproduce-the-experiment)
+
+## Quick check without a GPU
+
+Run `python -S -m examples.llama_bench` from the repository root. This parses a
+synthetic JSONL fixture using only the standard library. The expected medians
+are 12,800 PP tokens/s and 320 TG tokens/s.
+
+## Measure a local model
+
 From the repository root, point the standard-library runner at a local executable and model.
 Use a fresh output directory for each run.
 
@@ -11,6 +41,47 @@ The runner checks the installed help, forces offline execution on CUDA0, records
 `raw.jsonl`, `stderr.log` and `process.json` (including local paths), and checks
 token counts, repetition counts and tokens/s against nanoseconds. Keep those files local.
 The two-line [synthetic sample](sample.jsonl) is for parser tests only.
+
+## Reproduce the experiment
+
+Run from the root of a source checkout. The wheel contains the library.
+The following commands use the scripts and data in this checkout.
+
+1. With CPython 3.13.13 in a fresh virtual environment, run
+   `python -m pip install . -r benchmarks/llama_cpp/requirements.txt`.
+   The reference run used HypONIC 0.2.0 from this tree, NumPy 2.5.5,
+   Optuna 5.1.0, psutil 7.2.2, nvidia-ml-py 13.620.70 and Matplotlib 3.11.2.
+   These dependencies are isolated from the core package.
+2. Download the pinned GGUF and compatible b13368 binaries linked below. Verify
+   the digests before running, extract the runtime libraries beside the executable,
+   and check `llama-bench --version` and `llama-bench --list-devices`. The reference
+   requires one device named CUDA0. A different host may produce different results.
+   Use the vendor terms for the runtime and the model card for the weights.
+3. Substitute your local paths for `BENCH` and `MODEL` in the commands below.
+   Reserve the GPU for the experiment and use a new directory for changed inputs.
+   The experiment and transfer commands share one output directory.
+
+```sh
+python -m benchmarks.llama_cpp.measure --bench BENCH --model MODEL --out build/pilot
+python -m benchmarks.llama_cpp.experiment --bench BENCH --model MODEL --out build/reference
+python -m benchmarks.llama_cpp.transfer live --bench BENCH --model MODEL --out build/reference
+python -m benchmarks.llama_cpp.report --directory build/reference
+python -m benchmarks.llama_cpp.plot --directory build/reference
+```
+
+To rebuild only the checked-in reports and figure from CSV, skip downloads and GPU
+access. Run these commands after installing the Python dependencies.
+
+```sh
+python -m benchmarks.llama_cpp.report
+python -m benchmarks.llama_cpp.transfer replay
+python -m benchmarks.llama_cpp.plot
+```
+
+Only the two CSV tables and derived reports and figure are shared. Point IDs
+index the deterministic [grid](protocol.py) from zero. Point −1 denotes default.
+For confirmation and transfer, the seed column is a repeat index from 0 to 2.
+In the search rows, elapsed seconds are cumulative for that method and seed.
 
 ## Reference environment
 
@@ -39,6 +110,11 @@ These synthetic tests exclude tokenization and serving overhead. TG starts with 
 context. A server test must measure real prompt lengths, time to first token, inter-token
 latency, queueing and concurrency separately.
 
+
+For a cross-check, a direct invocation and the runner used identical argument
+lists. Recomputing both medians from the direct nanosecond samples exactly matched
+the parser. Separate direct and wrapped executions yielded PP 19,787 vs 21,179 and
+TG 363.7 vs 367.6 tokens/s. These are independent timings subject to run-to-run noise.
 
 ## Selection protocol
 
