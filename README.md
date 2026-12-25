@@ -81,8 +81,12 @@ Install `.[parallel]` from a checkout for CPU workers. Pass a picklable
 module-level function to `hp.minimize(objective, space, backend="process",
 n_workers=4, timeout=30)`. Put the call inside an
 `if __name__ == "__main__":` guard. The pool uses spawn, reuses workers and
-replaces a worker if its call times out. Startup has a separate 60-second
-allowance. Import numerical libraries at module scope so threadpoolctl can
+replaces a worker if its call times out. Each worker has an independent
+supervisor thread and a separate 60-second startup allowance. The supervisor
+waits for the worker to initialize before sending data. The objective timeout
+starts when the worker receives its input. Python serialization and OS process
+creation can take time beyond these limits. Only the coordinator writes the
+journal. Import numerical libraries at module scope so threadpoolctl can
 limit loaded BLAS and OpenMP pools. NumExpr uses one thread per process.
 Set estimator and inner CV `n_jobs=1` to avoid nested parallelism.
 

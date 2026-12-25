@@ -4,7 +4,9 @@ import asyncio
 import math
 import multiprocessing as mp
 import pickle
-from multiprocessing.connection import wait
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from multiprocessing.reduction import ForkingPickler
+from threading import Event
 from time import perf_counter
 
 
@@ -25,6 +27,7 @@ def _worker(pipe, objective):
 
     numexpr.set_num_threads(1)
     with pipe, threadpool_limits(limits=1):
+        pipe.send(None)
         while True:
             try:
                 payload = pipe.recv()
@@ -84,6 +87,67 @@ def _interrupted(study, trial_id, reply=None):
     study.tell(trial_id, status="unknown" if study.journal is not None else "cancelled")
 
 
+_STARTUP_TIMEOUT = 60.0
+
+
+class _ProcessSlot:
+    """One reusable process. Its supervisor never touches the study or SQLite."""
+
+    def __init__(self, stopping):
+        self.stopping = stopping
+        self.pipe = None
+        self.dispatched = False
+
+    def close(self, *, force=False):
+        if self.pipe is not None:
+            _stop(self.pipe, self.process, force=force)
+            self.pipe = None
+
+    def _receive(self, deadline):
+        while True:
+            # Periodically observe pool shutdown even for calls without a deadline.
+            remaining = 0.1 if deadline is None else deadline - perf_counter()
+            if self.pipe.poll(min(0.1, max(0, remaining))):
+                return self.pipe.recv()
+            if self.stopping.is_set():
+                raise InterruptedError
+            if remaining <= 0:
+                raise TimeoutError
+
+    def evaluate(self, objective, payload, timeout):
+        start = None
+        deadline = perf_counter() + _STARTUP_TIMEOUT
+        new = self.pipe is None
+        if new:
+            self.pipe, self.process = _spawn(objective)
+        try:
+            if new:
+                self._receive(deadline)  # Worker initialized and ready to read.
+            try:
+                data = ForkingPickler.dumps(payload)
+            except (TypeError, AttributeError, pickle.PicklingError) as exc:
+                raise TypeError("spawn requires picklable parameters") from exc
+            if self.stopping.is_set():
+                raise InterruptedError
+            if perf_counter() >= deadline:
+                raise TimeoutError
+            self.dispatched = True
+            self.pipe.send_bytes(data)
+            start = self._receive(deadline)
+            end = None if timeout is None else start + timeout
+            status, value, error, elapsed = self._receive(end)
+            if timeout is None or elapsed <= timeout:
+                return value, status, error, start, elapsed
+        except TimeoutError:
+            pass
+        except (EOFError, OSError):
+            self.close(force=True)
+            return None, "failed", "WorkerExit", None, None
+        self.close(force=True)
+        elapsed = None if start is None else perf_counter() - start
+        return None, "timeout", "TimeoutError", start, elapsed
+
+
 def run_processes(study, objective, n_workers, timeout, pass_trial):
     # A separate pipe per worker lets us retire a timed-out process without
     # corrupting the other workers' queues or waiting for the stuck call.
@@ -96,86 +160,67 @@ def run_processes(study, objective, n_workers, timeout, pass_trial):
     except (TypeError, AttributeError, pickle.PicklingError) as exc:
         raise TypeError("spawn requires a picklable module-level objective") from exc
 
-    workers, active, deadlines, starts = {}, {}, {}, {}
+    # Each pipe has its own supervisor so starting a process or sending a
+    # large payload cannot delay another worker's deadline.
+    stopping = Event()
+    pool = ThreadPoolExecutor(max_workers=n_workers)
+    active, idle, slots = {}, [], []
     try:
         while not study.done:
             while len(active) < n_workers:
-                batch = study.ask(1)
+                batch = study.ask()
                 if not batch:
                     break
                 trial = batch[0]
-                pipe = next((p for p in workers if p not in active), None)
-                if pipe is None:
-                    try:
-                        pipe, workers_process = _spawn(objective)
-                    except BaseException:
-                        study.tell(
-                            trial.id, status="cancelled", error="startup", cost=0
-                        )
-                        raise
-                    workers[pipe] = workers_process
-                active[pipe] = trial
+                if idle:
+                    slot = idle.pop()
+                else:
+                    slot = _ProcessSlot(stopping)
+                    slots.append(slot)
+                slot.dispatched = False
                 try:
-                    pipe.send(trial if pass_trial else trial.params)
-                except (TypeError, AttributeError, pickle.PicklingError) as exc:
-                    study.tell(trial.id, status="failed", error="serialization", cost=0)
-                    raise TypeError("spawn requires picklable parameters") from exc
-                deadlines[pipe] = perf_counter() + 60  # separate startup allowance
+                    future = pool.submit(
+                        slot.evaluate,
+                        objective,
+                        trial if pass_trial else trial.params,
+                        timeout,
+                    )
+                except BaseException:
+                    study.tell(trial.id, status="cancelled", error="startup", cost=0)
+                    raise
+                active[future] = slot, trial.id
             if not active:
                 if study.done:
                     break
                 raise RuntimeError(
                     "Waiting for pending trials. Reconcile unresolved IDs"
                 )
-            delay = (
-                max(0, min(deadlines.values()) - perf_counter()) if deadlines else None
-            )
-            ready = wait(active, timeout=delay)
-            for pipe in list(active):
-                if pipe in ready:
-                    try:
-                        message = pipe.recv()
-                    except (EOFError, OSError):
-                        status, value, error, duration = (
-                            "failed",
-                            None,
-                            "WorkerExit",
-                            None,
-                        )
-                    else:
-                        if isinstance(message, float):
-                            starts[pipe] = message
-                            if timeout is None:
-                                deadlines.pop(pipe)
-                            else:
-                                deadlines[pipe] = message + timeout
-                            continue
-                        status, value, error, duration = message
-                        if timeout is not None and duration > timeout:
-                            status, value, error = "timeout", None, "TimeoutError"
-                elif pipe in deadlines and perf_counter() >= deadlines[pipe]:
-                    status, value, error = "timeout", None, "TimeoutError"
-                    duration = perf_counter() - starts[pipe] if pipe in starts else None
-                else:
-                    continue
-                if status == "timeout" or error == "WorkerExit":
-                    _stop(pipe, workers.pop(pipe), force=True)
-                deadlines.pop(pipe, None)
-                trial = active[pipe]
+            ready, _ = wait(active, return_when=FIRST_COMPLETED)
+            for future in ready:
+                slot, trial_id = active[future]
+                value, status, error, start, duration = future.result()
                 study.tell(
-                    trial.id,
+                    trial_id,
                     value,
                     status=status,
                     error=error,
-                    started_at=starts.pop(pipe, None),
+                    started_at=start,
                     duration=duration,
+                    cost=None if slot.dispatched else 0,
                 )
-                del active[pipe]
+                del active[future]
+                idle.append(slot)
     finally:
-        for pipe, process in workers.items():
-            _stop(pipe, process, force=pipe in active)
-        for trial in active.values():
-            _interrupted(study, trial.id)
+        stopping.set()
+        pool.shutdown(wait=True, cancel_futures=True)
+        for slot in slots:
+            slot.close(force=bool(active))
+        for future, (slot, trial_id) in active.items():
+            if not slot.dispatched:
+                study.tell(trial_id, status="cancelled", error="startup", cost=0)
+            else:
+                reply = None if future.exception() else future.result()
+                _interrupted(study, trial_id, reply)
     return study.result
 
 

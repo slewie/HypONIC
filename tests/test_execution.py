@@ -133,3 +133,74 @@ def test_async_errors_and_timeout_do_not_block_generation():
 def test_bad_backend_settings(kwargs):
     with pytest.raises(ValueError):
         hp.minimize(cpu_trial, SPACE, **kwargs)
+
+
+class SlowSetup:
+    """Simulate model initialization during child process startup."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def __setstate__(self, state):
+        import time
+
+        time.sleep(1.5)
+        self.__dict__.update(state)
+
+    def __call__(self, trial):
+        import time
+
+        if trial.id == 0:
+            time.sleep(0.9)
+            self.path.touch()
+        return trial.id
+
+
+def test_large_payload_does_not_disable_another_workers_timeout(tmp_path):
+    late = tmp_path / "past_deadline"
+    study = hp.Study({"blob": [b"x" * (2**21)]}, max_evals=2, seed=5)
+    result = study.run(
+        SlowSetup(late), backend="process", n_workers=2, timeout=0.15, pass_trial=True
+    )
+    first, second = study.trials
+    assert (first.status, second.status) == ("timeout", "completed")
+    assert result.best_value == 1
+    assert not late.exists(), (first.duration, second.started_at - first.started_at)
+
+
+def test_startup_timeout_is_not_billed(tmp_path, monkeypatch):
+    import hyponic.execution as execution
+
+    monkeypatch.setattr(execution, "_STARTUP_TIMEOUT", 0.1)
+    versions = {"model": "a", "data": "b", "evaluator": "c"}
+    with hp.Journal(tmp_path / "cost.db", versions=versions, cost_bound=1) as log:
+        study = hp.Study(SPACE, max_evals=1, journal=log)
+        with pytest.raises(ValueError, match="No finite"):
+            study.run(
+                SlowSetup(tmp_path / "marker"), backend="process", pass_trial=True
+            )
+        assert not log.budget.reserved and not study.unresolved
+        assert study.trials[0].status == "timeout"
+        assert not (tmp_path / "marker").exists()
+
+
+class ExitAtStartup:
+    def __init__(self):
+        self.data = 1
+
+    def __setstate__(self, state):
+        raise SystemExit(1)
+
+    def __call__(self, params):
+        return 1
+
+
+def test_exit_during_startup_releases_reservation(tmp_path):
+    versions = {"model": "a", "data": "b", "evaluator": "c"}
+    with hp.Journal(tmp_path / "exit", versions=versions, cost_bound=1) as log:
+        study = hp.Study(SPACE, max_evals=1, journal=log)
+        with pytest.raises(ValueError, match="No finite"):
+            study.run(ExitAtStartup(), backend="process")
+        assert not log.budget.reserved and not study.unresolved
+        assert study.trials[0].error == "WorkerExit"
+        assert study.trials[0].cost == 0
