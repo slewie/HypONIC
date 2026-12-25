@@ -21,7 +21,12 @@ def machine(directory=None):
         path = REFERENCE
     else:
         path = Path(directory) / "manifest.json"
-    return json.loads(path.read_text(encoding="utf-8"))["machine"]
+    identity = json.loads(path.read_text(encoding="utf-8"))
+    if "machine" not in identity:
+        raise ValueError(
+            f"{path}: missing machine metadata, rerun with the current protocol"
+        )
+    return identity["machine"]
 
 
 def caption(info):
@@ -99,7 +104,7 @@ def describe(args, flags, used, spec):
         limits=[protocol.PP_FLOOR, protocol.RAM_MIB, protocol.VRAM_MIB],
         profiles=[asdict(runner.SHORT), asdict(protocol.TRANSFER)],
         grid=[asdict(c) for c in protocol.grid()],
-        experiment=spec,
+        experiment=spec(machine_info) if callable(spec) else spec,
     )
 
 

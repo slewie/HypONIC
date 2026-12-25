@@ -115,3 +115,13 @@ def test_elapsed_time_covers_each_attempt():
             row["elapsed_s"] *= 0.001
     with pytest.raises(ValueError, match="tpe seed 29 call 1"):
         report.selection(rows)
+
+
+@pytest.mark.integration
+def test_verify_throughput_proposals():
+    rows = report.read_csv(report.ROOT / "short.csv")
+    report.verify_trajectories(rows)
+    row = next(r for r in rows if r["method"] == "tpe")
+    row["point"] = (row["point"] + 1) % 96
+    with pytest.raises(ValueError, match="Trajectory mismatch: tpe"):
+        report.verify_trajectories(rows)

@@ -82,3 +82,16 @@ def test_combined_report_matches_selected_candidates():
     data["spec"]["source"] = {}
     with pytest.raises(ValueError, match="changed"):
         joint.render(data, root)
+
+
+def test_replay_checks_machine_rounds_and_order():
+    root = report.ROOT
+    data = json.loads((root / "joint.json").read_text())
+    with pytest.raises(ValueError, match="gpu"):
+        joint.render(dict(data, machine=dict(data["machine"], gpu="different")), root)
+    for key in ("rounds", "seed", "protocol"):
+        with pytest.raises(ValueError, match="protocol changed"):
+            joint.render(dict(data, spec={**data["spec"], key: 0}), root)
+    data["rows"].reverse()
+    with pytest.raises(ValueError, match="order"):
+        joint.render(data, root)

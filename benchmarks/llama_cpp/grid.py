@@ -8,7 +8,9 @@ from itertools import product
 from pathlib import Path
 from statistics import median
 
-from . import environment, joint, measure, protocol, report, runner
+from . import environment, measure, protocol, runner
+
+ROOT = Path(__file__).parent
 
 PROFILES = (runner.SHORT, runner.Profile(2048, 16))
 PAIRS = (
@@ -83,6 +85,8 @@ def schedule():
 
 
 def collect(args):
+    from . import joint
+
     with measure.device() as used:
         session = measure.Session(args, used, design())
         host = session.manifest["machine"]
@@ -105,6 +109,8 @@ def collect(args):
 
 
 def validate(data):
+    from . import joint
+
     if data["spec"] != json.loads(json.dumps(design())):
         raise ValueError("Incompatible grid or protocol")
     expected = list(schedule())
@@ -116,7 +122,7 @@ def validate(data):
         )
 
 
-def load(folder=report.ROOT):
+def load(folder=ROOT):
     data = json.loads((folder / "grid.json").read_text(encoding="utf-8"))
     validate(data)
     return data
@@ -154,6 +160,8 @@ def changes(times, left, right):
 
 
 def render(data):
+    from . import report
+
     validate(data)
     host = data["machine"]
     lines = [
@@ -207,7 +215,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
     runner.inputs(modes.add_parser("live"))
-    modes.add_parser("replay").add_argument("--out", type=Path, default=report.ROOT)
+    modes.add_parser("replay").add_argument("--out", type=Path, default=ROOT)
     args = parser.parse_args()
     if args.mode == "live":
         collect(args)

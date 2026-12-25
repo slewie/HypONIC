@@ -17,7 +17,7 @@ from http.client import HTTPConnection
 from pathlib import Path
 from statistics import median
 
-from . import environment, measure, protocol, runner
+from . import environment, grid, measure, protocol, runner
 
 HOST = "127.0.0.1"
 ROOT = Path(__file__).parent
@@ -154,22 +154,8 @@ def wait_ready(child, port, timeout=30):
     raise TimeoutError("Server did not become ready")
 
 
-@contextmanager
-def server(args, log, setting, peaks):
-    with socket.socket() as sock:
-        sock.bind((HOST, 0))
-        port = sock.getsockname()[1]
-    key = secrets.token_urlsafe(24)
-    env = {k: v for k, v in os.environ.items() if not k.startswith("LLAMA_")}
-    env["LLAMA_API_KEY"] = key
-    cmd = [
-        args.server,
-        "--model",
-        args.model,
-        "--host",
-        HOST,
-        "--port",
-        str(port),
+def flags():
+    return [
         "--offline",
         "--no-ui",
         "--no-slots",
@@ -189,8 +175,27 @@ def server(args, log, setting, peaks):
         "--verbosity",
         "4",
     ]
-    if setting:
-        cmd.extend(setting.options())
+
+
+@contextmanager
+def server(args, log, setting, peaks):
+    with socket.socket() as sock:
+        sock.bind((HOST, 0))
+        port = sock.getsockname()[1]
+    key = secrets.token_urlsafe(24)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("LLAMA_")}
+    env["LLAMA_API_KEY"] = key
+    cmd = [
+        args.server,
+        "--model",
+        args.model,
+        "--host",
+        HOST,
+        "--port",
+        str(port),
+        *flags(),
+        *(setting.options() if setting else ()),
+    ]
     with log.open("wb") as fd:
         child = subprocess.Popen(
             cmd, stdin=subprocess.DEVNULL, stdout=fd, stderr=subprocess.STDOUT, env=env
@@ -213,8 +218,6 @@ def server(args, log, setting, peaks):
 
 
 def verify(log, point, machine):
-    from . import grid
-
     threads = machine["threads"]
     s = grid.settings(threads)[point if point >= 0 else 63]
     required = (
@@ -233,17 +236,35 @@ def verify(log, point, machine):
 
 
 def run(session, seed, point, order, items):
-    from . import grid
-
     path = session.root / f"server-{seed}-{point}"
     result = path / "result.json"
-    if result.exists():
-        return json.loads(result.read_text(encoding="utf-8"))
     machine = session.manifest["machine"]
     setting = grid.settings(machine["threads"])[point] if point >= 0 else None
-    path.mkdir()
-    measure.save(path / "started.json", dict(seed=seed, point=point, order=order))
+    started = path / "started.json"
+    frozen = dict(
+        seed=seed,
+        point=point,
+        order=order,
+        options=setting.options() if setting else [],
+    )
     log = path / "server.log"
+    if result.exists():
+        if (
+            not started.exists()
+            or json.loads(started.read_text(encoding="utf-8")) != frozen
+        ):
+            raise ValueError(f"{path}: server request changed on resume")
+        record = json.loads(result.read_text(encoding="utf-8"))
+        if (record["seed"], record["point"], [r["index"] for r in record["rows"]]) != (
+            seed,
+            point,
+            order,
+        ):
+            raise ValueError(f"{path}: unrelated server result")
+        verify(log.read_text(encoding="utf-8", errors="replace"), point, machine)
+        return record
+    path.mkdir()
+    measure.save(started, frozen)
     baseline = session.used()
     peaks = measure.Peaks(session.used)
     with server(session.args, log, setting, peaks) as (port, key):
@@ -256,9 +277,13 @@ def run(session, seed, point, order, items):
     return record
 
 
-def design():
+def design(machine):
+    settings = grid.settings(machine["threads"])
     return dict(
-        protocol="serving-v1",
+        protocol="serving-v2",
+        flags=flags(),
+        options={str(p): settings[p].options() if p >= 0 else [] for p in POINTS},
+        default=settings[63].options(),
         corpus=hashlib.sha256(DATA.read_text(encoding="utf-8").encode()).hexdigest(),
         clients=CLIENTS,
         limits=[P95_MS, RAM, VRAM],
@@ -274,12 +299,17 @@ def collect(args):
     environment.binary_version(args.server)
     items = corpus()
     with measure.device() as used:
-        spec = dict(design(), server=protocol.digest(args.server))
+
+        def spec(host):
+            return dict(design(host), server=protocol.digest(args.server))
+
         session = measure.Session(args, used, spec)
         runs = [
             run(session, seed, point, order, items) for seed, point, order in schedule()
         ]
-    data = dict(machine=session.manifest["machine"], design=design(), runs=runs)
+    machine = session.manifest["machine"]
+    data = dict(machine=machine, design=design(machine), runs=runs)
+    summarize(data)
     measure.save(args.out / "serving.json", data)
 
 
@@ -293,7 +323,11 @@ def positive(x):
 
 def summarize(data):
     items = corpus()
-    if data["design"] != design():
+    if data["design"].get("protocol") != "serving-v2":
+        raise ValueError(
+            "Legacy server protocol lacks resolved settings. Run in a new directory."
+        )
+    if data["design"] != design(data["machine"]):
         raise ValueError("Serving protocol or input texts changed")
     groups = {p: [] for p in POINTS}
     lengths = {}

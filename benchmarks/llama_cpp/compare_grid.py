@@ -100,6 +100,19 @@ def validate(plan, train):
             raise ValueError("Invalid trace or selection")
 
 
+def verify(data, plan):
+    """Regenerate actual proposals rather than just checking their argmins."""
+    train = training(data)
+    validate(plan, train)
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    for row in plan["rows"]:
+        task, method, seed = row["task"], row["method"], row["seed"]
+        if trace(task, train[task], method, seed) != row["order"]:
+            raise ValueError(
+                f"Trajectory mismatch: {task} {method} seed {seed}. Check the pinned versions."
+            )
+
+
 def save_plan(folder, plan):
     # One trajectory per line keeps the frozen choices inspectable.
     path = folder / "choices.jsonl"
@@ -239,6 +252,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
     modes.add_parser("search").add_argument("--source", type=Path, required=True)
+    modes.add_parser("verify").add_argument("--source", type=Path, default=report.ROOT)
     for name in ("live", "replay"):
         sub = modes.add_parser(name)
         sub.add_argument("--source", type=Path, default=report.ROOT)
@@ -251,6 +265,10 @@ def main():
         save_plan(args.source, freeze(training(grid.load(args.source))))
         return
     data, plan = load(args.source)
+    if args.mode == "verify":
+        verify(data, plan)
+        print(f"Verified {len(plan['rows'])} search trajectories")
+        return
     if args.mode == "live":
         recheck(args, data, plan)
     checks = json.loads((args.out / "checks.json").read_text(encoding="utf-8"))

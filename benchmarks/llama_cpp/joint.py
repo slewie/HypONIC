@@ -98,21 +98,31 @@ def inputs(folder):
     }
 
 
+def spec(source):
+    return dict(protocol="joint-v1", source=inputs(source), seed=7142, rounds=3)
+
+
+def verify_host(host, origin):
+    # The original published reference predates automatic NVML labels.
+    for key in ("driver", "cpu", "threads", "model", "build", "gpu", "backend"):
+        a, b = host.get(key), origin.get(key)
+        if key == "gpu":
+            a, b = (str(v).removeprefix("NVIDIA GeForce ") for v in (a, b))
+        if key == "backend" and b == "CUDA 12.4" and a == "CUDA":
+            continue
+        if not origin.get(key) or not host.get(key) or a != b:
+            raise ValueError(f"Throughput source and joint host differ: {key}")
+
+
 def collect(args):
     runs, points, _ = read_source(args.source)
-    spec = dict(protocol="joint-v1", source=inputs(args.source), seed=7142, rounds=3)
+    design = spec(args.source)
     with measure.device() as used:
-        session = measure.Session(args, used, spec)
+        session = measure.Session(args, used, design)
         host = session.manifest["machine"]
-        origin = environment.machine(args.source)
-        if any(
-            host[k] != origin[k] for k in ("driver", "cpu", "threads", "model", "build")
-        ) or host["gpu"].removeprefix("NVIDIA GeForce ") != origin["gpu"].removeprefix(
-            "NVIDIA GeForce "
-        ):
-            raise ValueError("Rerun the throughput search and transfer on this host")
+        verify_host(host, environment.machine(args.source))
         rows = []
-        for k, p in schedule(points, 3, 7142):
+        for k, p in schedule(points, design["rounds"], design["seed"]):
             record = run(
                 session,
                 f"direct-{k}-{p}",
@@ -121,7 +131,9 @@ def collect(args):
             )
             rows.append(observation(record, p, k))
             print(k, p, record["ms"], flush=True)
-        measure.save(args.out / "joint.json", dict(machine=host, spec=spec, rows=rows))
+        measure.save(
+            args.out / "joint.json", dict(machine=host, spec=design, rows=rows)
+        )
 
 
 def validate_observation(row, width, label):
@@ -158,10 +170,16 @@ def break_even(cost_s, base_ms, point_ms):
 
 
 def render(data, source):
-    if data["spec"]["source"] != inputs(source):
-        raise ValueError("Throughput observations changed")
+    design = spec(source)
+    if data["spec"] != design:
+        raise ValueError("Throughput observations or joint protocol changed")
+    verify_host(data["machine"], environment.machine(source))
     runs, points, panels = read_source(source)
-    checked = panel(data["rows"], points, 3, len(PROFILES), "joint.json")
+    if [(r["repeat"], r["point"]) for r in data["rows"]] != list(
+        schedule(points, design["rounds"], design["seed"])
+    ):
+        raise ValueError("Unexpected joint measurement order")
+    checked = panel(data["rows"], points, design["rounds"], len(PROFILES), "joint.json")
     lines = [
         "# Direct latency of frozen selections",
         "",

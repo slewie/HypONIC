@@ -166,6 +166,19 @@ loaded from other directories are outside this check. A changed or missing manif
 requires a new directory. Keep the device fingerprint and raw logs local.
 Custom reports and charts read the machine label from the run directory.
 The original published measurements use [reference metadata](reference.json).
+Joint replay checks the source CSVs, host, round count, order and protocol on
+every run. Use a fresh directory for older manifests without machine metadata.
+
+With the reference dependencies, run the following stricter offline checks.
+They regenerate proposals from the recorded feedback and compare them with
+the saved paths. Ordinary replay checks structure, budgets, selected minima
+and input digests without rerunning the optimizers.
+
+```sh
+python -m benchmarks.llama_cpp.report --verify
+python -m benchmarks.llama_cpp.compare_grid verify
+python -m benchmarks.llama_cpp.sensitivity verify
+```
 
 ## Failure handling and calibration
 
@@ -402,6 +415,11 @@ to loopback with an ephemeral API key. It uses two slots of 2048 tokens each,
 prompt caching disabled, greedy decoding and at most 12 generated tokens.
 The client sends the note in Qwen's chat format. It compares trimmed output
 with the stored answer and verifies token counts against the final stream event.
+
+Server protocol v2 binds the effective settings, command options, request and
+input corpus to the run. The reference v1 measurements were retained after
+checking all 15 original logs against those settings. Start a new directory
+for local v1 runs.
 
 The five fixed settings are server default, the first-pass grid picks for
 short, long and limited workloads (31, 29, 27) and a partial-offload control

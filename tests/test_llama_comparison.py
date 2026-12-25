@@ -20,7 +20,14 @@ def test_selections_are_frozen_before_validation(monkeypatch):
     empty = {p: None for p in grid.ids("short")}
     for row in compare.evaluate(plan["rows"], "short", empty):
         assert row["success"] == row["hits"] == 0 and row["gap"] is None
+    monkeypatch.setattr(compare, "training", lambda _: training)
+    compare.verify({}, plan)
+    a, b = plan["rows"][2:4]
+    for key in ("order", "picks"):
+        a[key], b[key] = b[key], a[key]
     compare.validate(plan, training)
+    with pytest.raises(ValueError, match="Trajectory mismatch"):
+        compare.verify({}, plan)
     plan["rows"][0]["picks"][0] = -1
     with pytest.raises(ValueError, match="Invalid trace"):
         compare.validate(plan, training)

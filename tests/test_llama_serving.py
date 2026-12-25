@@ -119,3 +119,26 @@ def test_server_timeout_reaps_its_child(tmp_path, monkeypatch):
     assert "127.0.0.1" in spawn.call_args.args[0]
     with pytest.raises(TimeoutError):
         ready(child, 1234, timeout=0)
+
+
+def test_resolved_settings_are_part_of_the_protocol(monkeypatch, tmp_path):
+    data = reference()
+    host = data["machine"]
+    session = Namespace(root=tmp_path, manifest={"machine": host})
+    record = data["runs"][0]
+    seed, p = record["seed"], record["point"]
+    order = [r["index"] for r in record["rows"]]
+    folder = tmp_path / f"server-{seed}-{p}"
+    folder.mkdir()
+    (folder / "result.json").write_text(json.dumps(record))
+    (folder / "started.json").write_text(
+        json.dumps(dict(seed=seed, point=p, order=order, options=["old"]))
+    )
+    with pytest.raises(ValueError, match="request changed"):
+        serving.run(session, seed, p, order, [])
+    monkeypatch.setattr(serving.grid, "PAIRS", tuple(reversed(serving.grid.PAIRS)))
+    with pytest.raises(ValueError, match="protocol"):
+        serving.render(data)
+    data["design"]["protocol"] = "serving-v1"
+    with pytest.raises(ValueError, match="Legacy"):
+        serving.render(data)

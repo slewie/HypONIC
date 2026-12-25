@@ -234,12 +234,31 @@ def report(rows, machine=None):
     return "\n".join(lines) + "\n"
 
 
+def verify_trajectories(rows):
+    """Check that the recorded feedback actually yields each logged proposal."""
+    campaigns(rows)
+    for (method, seed), run in exp.groups(rows).items():
+        study = exp.Search(method, seed)
+        for start in range(0, len(run), exp.BATCH):
+            batch = run[start : start + exp.BATCH]
+            if study.ask() != [r["point"] for r in batch]:
+                raise ValueError(
+                    f"Trajectory mismatch: {method} seed {seed} batch at {start}"
+                )
+            study.tell(batch)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, default=ROOT)
-    folder = parser.parse_args().directory
+    parser.add_argument("--verify", action="store_true")
+    args = parser.parse_args()
+    folder = args.directory
+    rows = read_csv(folder / "short.csv")
+    if args.verify:
+        verify_trajectories(rows)
     (folder / "results.md").write_text(
-        report(read_csv(folder / "short.csv"), environment.machine(folder)),
+        report(rows, environment.machine(folder)),
         encoding="utf-8",
         newline="\n",
     )

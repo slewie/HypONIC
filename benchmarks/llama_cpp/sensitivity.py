@@ -172,7 +172,7 @@ def render(data, plan, checks, extra):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("search", "replay"))
+    parser.add_argument("mode", choices=("search", "replay", "verify"))
     parser.add_argument("--source", type=Path, default=report.ROOT)
     parser.add_argument("--out", type=Path, default=report.ROOT)
     args = parser.parse_args()
@@ -183,6 +183,12 @@ def main():
         cmp.confirmed(data, plan, checks)
         measure.save(path, generate(data, plan))
     extra = json.loads(path.read_text(encoding="utf-8"))
+    if args.mode == "verify":
+        cmp.confirmed(data, plan, checks)
+        if generate(data, plan) != extra:
+            raise ValueError("Sensitivity picks differ from regenerated choices")
+        print("Verified reverse and shared-start selections")
+        return
     (args.out / "sensitivity.md").write_text(
         render(data, plan, checks, extra), encoding="utf-8", newline="\n"
     )
