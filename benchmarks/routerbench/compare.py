@@ -12,7 +12,7 @@ import hyponic as hp
 from benchmarks.compare import single_worker
 
 from .data import ROOT, digest, read_outcomes, read_table
-from .policy import SPACE, Policy, Router, Validation, decode, grid
+from .policy import SPACE, Policy, Router, Validation, decode, definition, grid
 from .protocol import BUDGETS, METHODS, SEEDS, TARGETS, Limits, Score
 
 
@@ -232,6 +232,7 @@ def freeze(directory=ROOT):
     journal = directory / "validation.json"
     write_json(journal, logs)
     frozen = dict(
+        policy=definition(),
         data=fingerprint(directory),
         journal=digest(journal.read_bytes()),
         limits=asdict(val.limits),
@@ -249,6 +250,8 @@ def freeze(directory=ROOT):
 
 def load_frozen(directory):
     frozen = json.loads((directory / "frozen.json").read_bytes())
+    if frozen.get("policy") != definition():
+        raise ValueError("Policy definition changed. Rerun comparison and replay.")
     raw = (directory / "validation.json").read_bytes()
     if frozen["data"] != fingerprint(directory) or frozen["journal"] != digest(raw):
         raise ValueError("Different inputs or validation journal")

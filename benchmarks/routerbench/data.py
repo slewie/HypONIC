@@ -15,6 +15,7 @@ import numpy as np
 from .protocol import MODELS, TASKS, UNITS, Outcomes
 
 ROOT = Path("build/routerbench")
+REFERENCE = Path(__file__).with_name("manifest.json")
 REVISION = "784021482c3f320c6619ed4b3bb3b41a21424fcb"
 SHA256 = "ba4f77f19517610a707c374e99322d7750c30fc4ae7ff5527888595a1e65d36d"
 SOURCE = f"https://huggingface.co/datasets/withmartian/routerbench/resolve/{REVISION}/routerbench_0shot.pkl"
@@ -184,6 +185,10 @@ def store(parts, directory):
 
 def read_table(directory, split, kind):
     manifest = json.loads((directory / "manifest.json").read_bytes())
+    if split == "test" and kind == "labels":
+        # Only the scoring step needs the trusted holdout label identity.
+        if manifest != json.loads(REFERENCE.read_bytes()):
+            raise ValueError("Holdout manifest differs from the reference")
     raw = (directory / f"{split}.{kind}.jsonl").read_bytes()
     if digest(raw) != manifest["splits"][split][kind]:
         raise ValueError(f"Changed {split} {kind}")

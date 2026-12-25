@@ -11,6 +11,8 @@ from sklearn.preprocessing import StandardScaler
 
 from .protocol import Limits, Outcomes
 
+# Bump when feature extraction, threshold semantics or random streams change.
+TRANSFORM_VERSION = 1
 VOCAB = (256, 1024, 4096, 16384)
 PENALTY = (0.1, 1.0, 10.0, 100.0)
 CUTS = (-np.inf, *(i / 80 for i in range(-20, 21)), np.inf)
@@ -19,6 +21,17 @@ SPACE = {
     "alpha": range(len(PENALTY)),
     "cut": range(len(CUTS)),
 }
+
+
+def definition():
+    """Bind policy indices to their meanings, including both infinite endpoints."""
+    return dict(
+        transform_version=TRANSFORM_VERSION,
+        vocabulary=list(VOCAB),
+        ridge_penalty=list(PENALTY),
+        thresholds=[str(t) for t in CUTS],
+        axes=list(SPACE),
+    )
 
 
 @dataclass(frozen=True)

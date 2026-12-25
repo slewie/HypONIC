@@ -466,7 +466,7 @@ def plot(path, curve, outcomes, summary):
 def report(directory=ROOT):
     frozen = load_frozen(directory)
     inputs = read_table(directory, "test", "inputs")
-    masks, curve, times = saved(directory, frozen, len(inputs))
+    masks, curve, times = saved(directory, frozen, inputs)
     outcomes = read_outcomes(directory, "test", inputs)
     with threadpool_limits(limits=1):
         summary, hits, prices, scores = aggregate(

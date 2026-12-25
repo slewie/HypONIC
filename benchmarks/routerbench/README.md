@@ -81,7 +81,8 @@ python -m benchmarks.routerbench.report
    together. An independent run without the test files reproduced all 9,902
    validation proposals and scores.
 3. Replay saves decisions to `choices.npz` before the report reads the test
-   labels. Compare [runs.csv](runs.csv) by column, excluding `search_s` and
+   labels. Keep the matching `replay.json` alongside the archive. Compare
+   [runs.csv](runs.csv) by column, excluding `search_s` and
    `route_us`. A clean replay reproduced every choice, hit count, cost and
    pass flag. Timings vary with hardware and load. Numerical libraries can
    affect threshold decisions, and plot rendering can vary by environment.
@@ -249,6 +250,14 @@ Run `python -m benchmarks.routerbench.compare` after preparation. This reads
 only training and validation rows. The local `validation.json` records every
 proposal, its outcome or failure and elapsed seconds through scoring.
 `frozen.json` binds selected policies to the journal and input hashes.
+It also records the policy grid, axis order and transform version.
+Replay binds the ordered selection, question IDs and the entire decisions
+archive to `replay.json`. Both reports check that binding, the constant
+endpoints, the threshold sweep and the held-out labels against the
+checked-in manifest. Selection never reads the test tables. After a
+policy change, or when upgrading an older run without this metadata,
+rerun comparison and replay together before scoring.
+
 [selections.csv](selections.csv) records the same decisions without timing
 for comparison across runs. Its split hashes are in [manifest.json](manifest.json).
 A seed of -1 marks a deterministic reference. Ridge cut indices 0 and 42

@@ -104,7 +104,7 @@ def diagnostics(tables, rows, masks, outcomes):
 def audit(directory=ROOT):
     frozen = load_frozen(directory)
     tables = {split: read_table(directory, split, "inputs") for split in SPLITS}
-    masks, _, _ = saved(directory, frozen, len(tables["test"]))
+    masks, _, _ = saved(directory, frozen, tables["test"])
     outcomes = read_outcomes(directory, "test", tables["test"])
     text = diagnostics(tables, frozen["rows"], masks, outcomes)
     (directory / "contexts.md").write_text(text, encoding="utf-8", newline="\n")
