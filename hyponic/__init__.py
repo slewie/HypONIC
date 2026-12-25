@@ -40,6 +40,7 @@ from .utils.history import History
 from .utils.problem_identifier import ProblemIdentifier, ProblemType
 
 from .optimizers.random_search import Random
+from .journal import Budget, Journal, Measurement
 from .search import SearchResult, Study, Trial, minimize, minimize_async
 from .space import Continuous as Float, Discrete as Choice
 
@@ -87,6 +88,9 @@ __all__ = [
     "Random",
     "SearchResult",
     "Study",
+    "Budget",
+    "Journal",
+    "Measurement",
     "Trial",
     "minimize",
     "minimize_async",

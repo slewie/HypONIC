@@ -91,12 +91,16 @@ def run_processes(study, objective, n_workers, timeout, pass_trial):
                 try:
                     pipe.send(trial if pass_trial else trial.params)
                 except (TypeError, AttributeError, pickle.PicklingError) as exc:
-                    study.tell(trial.id, status="failed", error="serialization")
+                    study.tell(trial.id, status="failed", error="serialization", cost=0)
                     raise TypeError("spawn requires picklable parameters") from exc
                 active[pipe] = trial
                 deadlines[pipe] = perf_counter() + 60  # separate startup allowance
             if not active:
-                raise RuntimeError("Waiting for pending trials")
+                if study.done:
+                    break
+                raise RuntimeError(
+                    "Waiting for pending trials. Reconcile unresolved IDs"
+                )
             delay = (
                 max(0, min(deadlines.values()) - perf_counter()) if deadlines else None
             )
@@ -149,7 +153,7 @@ def run_processes(study, objective, n_workers, timeout, pass_trial):
 async def run_async(study, objective, n_workers, timeout, pass_trial):
     validate(objective, n_workers, timeout)
     replies = asyncio.Queue(maxsize=n_workers)
-    active = set()
+    active = {}
 
     async def evaluate(trial):
         start = perf_counter()
@@ -157,7 +161,7 @@ async def run_async(study, objective, n_workers, timeout, pass_trial):
             request = objective(trial if pass_trial else trial.params)
             value = await asyncio.wait_for(request, timeout)
             status, error = "completed", None
-        except TimeoutError:
+        except asyncio.TimeoutError:  # noqa: UP041 - distinct on Python 3.10
             status, value, error = "timeout", None, "TimeoutError"
         except asyncio.CancelledError:
             status, value, error = "cancelled", None, "CancelledError"
@@ -169,12 +173,16 @@ async def run_async(study, objective, n_workers, timeout, pass_trial):
         while not study.done:
             for trial in study.ask(n_workers - len(active)):
                 task = asyncio.create_task(evaluate(trial))
-                active.add(task)
+                active[task] = trial.id
                 task.add_done_callback(replies.put_nowait)
             if not active:
-                raise RuntimeError("Waiting for pending trials")
+                if study.done:
+                    break
+                raise RuntimeError(
+                    "Waiting for pending trials. Reconcile unresolved IDs"
+                )
             task = await replies.get()
-            active.remove(task)
+            del active[task]
             trial_id, value, status, error, start, elapsed = task.result()
             study.tell(
                 trial_id,
@@ -188,4 +196,8 @@ async def run_async(study, objective, n_workers, timeout, pass_trial):
         for task in active:
             task.cancel()
         await asyncio.gather(*active, return_exceptions=True)
+        for trial_id in active.values():
+            study.tell(
+                trial_id, status="unknown" if study.journal is not None else "cancelled"
+            )
     return study.result

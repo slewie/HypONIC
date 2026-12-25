@@ -1,0 +1,253 @@
+import asyncio
+import sqlite3
+
+import pytest
+
+import hyponic as hp
+
+VERSIONS = {"data": "1", "model": "tree", "evaluator": "rmse"}
+SPACE = {"x": (-3, 3), "category": ["a", "b"]}
+
+
+def measure(trial):
+    return hp.Measurement(trial.params["x"] ** 2 + trial.seed % 7, trial.id % 3 + 1)
+
+
+def journal(path, **kwargs):
+    return hp.Journal(path, versions=VERSIONS, **kwargs)
+
+
+@pytest.mark.parametrize("method", ["ga", "iwpso", "pso", "random"])
+def test_crash_replay_100_ids(tmp_path, method):
+    path = tmp_path / "study.db"
+    opts = {"max_evals": 100, "population_size": 9, "seed": 11, "method": method}
+    expected = hp.Study(SPACE, **opts)
+    expected.run(measure, pass_trial=True)
+    remote = {}
+    crashes = 0
+
+    while True:
+        with journal(path, max_cost=300, cost_bound=3) as log:
+            study = hp.Study(SPACE, journal=log, **opts)
+            if study.unresolved:
+                assert not study.ask(1)
+                assert study.reconcile(lambda trial: None)
+                assert not study.reconcile(lambda trial: remote[trial.id])
+            assert log.budget.confirmed == sum(r.cost for r in remote.values())
+            assert log.budget.reserved == 0
+            if study.done:
+                break
+            batch = study.ask(9)
+            assert log.budget.reserved == 3 * len(batch)
+            for trial in reversed(batch):
+                assert trial.id not in remote
+                remote[trial.id] = measure(trial)
+                if trial.id % 4:
+                    assert study.tell(trial.id, remote[trial.id])
+                    assert not study.tell(trial.id, -100, cost=99)
+            crashes += 1
+            assert crashes <= 12
+
+    assert len(remote) == len(study.trials) == 100
+    assert all(t.status == "completed" for t in study.trials)
+    assert log.budget.confirmed == 199
+    assert study.result == expected.result
+    assert [(t.params, t.seed, t.value) for t in study.trials] == [
+        (t.params, t.seed, t.value) for t in expected.trials
+    ]
+
+
+def test_single_writer_and_no_implicit_retry(tmp_path):
+    path = tmp_path / "runs.db"
+    with journal(path, cost_bound=7, max_cost=10) as log:
+        study = hp.Study(SPACE, journal=log, max_evals=2)
+        (trial,) = study.ask(2)
+        assert log.budget.reserved == 7
+        with pytest.raises(sqlite3.OperationalError, match="locked"), journal(path):
+            pytest.fail("Second writer")
+    with journal(path, cost_bound=7, max_cost=10) as log:
+        resumed = hp.Study(SPACE, journal=log, max_evals=2)
+        assert resumed.unresolved[0].seed == trial.seed
+        assert resumed.unresolved[0].params == trial.params
+        with pytest.raises(RuntimeError, match="Reconcile"):
+            resumed.run(lambda _: pytest.fail("Double billing"))
+        assert resumed.tell(trial.id, 9, cost=3)
+        (other,) = resumed.ask()
+        assert log.budget == hp.Budget(3, 7, 10, False, False)
+        resumed.tell(other.id, 1, cost=5)
+        assert log.budget.confirmed == 8
+        assert log.budget.reserved == 0
+
+
+@pytest.mark.parametrize("method", ["random", "pso", "iwpso", "ga"])
+def test_hard_limit_partial_batch_and_restore(tmp_path, method):
+    path = tmp_path / "hard.db"
+    for _ in range(2):
+        with journal(path, cost_bound=3, max_cost=17) as log:
+            study = hp.Study(
+                SPACE, journal=log, method=method, seed=3, population_size=3
+            )
+            result = study.run(lambda p: hp.Measurement(p["x"], 3))
+            assert result.n_evals == 5
+            assert log.budget == hp.Budget(15, 0, 17, False, False)
+            assert result.best_value == min(t.value for t in study.trials)
+
+
+def test_soft_limit_and_unknown_cost(tmp_path):
+    with journal(tmp_path / "soft.db", max_cost=4) as log:
+        study = hp.Study(SPACE, journal=log)
+        trial = study.ask()[0]
+        study.tell(trial.id, status="timeout")
+        assert study.unresolved[0].status == "unknown"
+        assert not study.ask()
+        study.tell(trial.id, 1, cost=5)
+        assert not study.ask() and study.done
+        assert log.budget.confirmed == 5 and log.budget.soft and log.budget.overrun
+
+
+def test_versioned_cache_explicit_repeat_and_noisy_measurements(tmp_path):
+    path = tmp_path / "cache.db"
+    constant = {"v": [(1, "two")]}
+    with journal(path, deterministic=True) as log:
+        study = hp.Study(constant, journal=log, max_evals=5)
+        (first,) = study.ask(5)
+        study.tell(first.id, 12, cost=1)
+        (second,) = study.ask(repeat=True)
+        study.tell(second.id, 7, cost=1)
+        assert second.repeat
+        assert not study.ask()
+        assert [t.status for t in study.trials] == ["completed"] * 2 + ["cached"] * 3
+        assert log.budget.confirmed == study.result.n_evals == 2
+
+    with journal(path, deterministic=True, run_id="same") as log:
+        study = hp.Study(constant, journal=log, max_evals=2)
+        result = study.run(lambda _: pytest.fail("cache miss"))
+        assert result.n_evals == log.budget.confirmed == 0
+        assert result.best_value == 12
+
+    with journal(path, run_id="noisy") as log:
+        result = hp.minimize(lambda _: 4, constant, journal=log, max_evals=5)
+        assert result.n_evals == 5
+
+    for key in ("evaluator", "data", "model", "prompt"):
+        changed = VERSIONS | {key: "new"}
+        with (
+            hp.Journal(path, versions=changed, deterministic=True) as log,
+            pytest.raises(ValueError, match="Incompatible"),
+        ):
+            hp.Study(constant, journal=log, max_evals=5)
+        with hp.Journal(path, versions=changed, run_id=key, deterministic=True) as log:
+            study = hp.Study(constant, journal=log, max_evals=3)
+            assert study.run(lambda _: 25).n_evals == 1
+            assert study.result.best_value == 25
+
+
+def test_process_and_async_share_coordinator_accounting(tmp_path):
+    async def evaluate(trial):
+        await asyncio.sleep(0)
+        return measure(trial)
+
+    for backend in ("async", "process"):
+        with journal(tmp_path / backend, max_cost=50, cost_bound=3) as log:
+            study = hp.Study(SPACE, journal=log, max_evals=9, seed=7)
+            if backend == "async":
+                result = asyncio.run(
+                    study.run_async(evaluate, pass_trial=True, n_workers=3)
+                )
+            else:
+                result = study.run(
+                    measure, pass_trial=True, backend="process", n_workers=2
+                )
+            assert result.n_evals == 9
+            assert log.budget.confirmed == 18 and not log.budget.reserved
+
+
+def test_100_delayed_calls_resolve_uncertain_charges_once(tmp_path):
+    remote = {}
+    path = tmp_path / "async.db"
+
+    async def request(trial):
+        assert trial.id not in remote
+        remote[trial.id] = measure(trial)
+        await asyncio.sleep((trial.id % 5) * 0.001)
+        if trial.id % 13 == 0:
+            raise ConnectionError
+        return remote[trial.id]
+
+    async def search():
+        with journal(path, cost_bound=3, max_cost=300) as log:
+            study = hp.Study(SPACE, journal=log, seed=7, max_evals=100)
+            while not study.done:
+                try:
+                    await study.run_async(request, n_workers=4, pass_trial=True)
+                except RuntimeError as exc:
+                    assert "Reconcile" in str(exc)
+                    assert study.unresolved
+                    assert not study.reconcile(lambda t: remote[t.id])
+            assert len(study.trials) == len(remote) == 100
+            assert all(t.status == "completed" for t in study.trials)
+            assert log.budget.confirmed == 199
+            assert log.budget.reserved == 0
+
+    asyncio.run(search())
+
+
+def test_overrun_blocks_new_work_and_preserves_charge(tmp_path):
+    with journal(tmp_path / "limit", cost_bound=1, max_cost=10) as log:
+        study = hp.Study(SPACE, journal=log)
+        trial = study.ask()[0]
+        with pytest.raises(ValueError):
+            study.tell(trial.id, 9, cost=-2)
+        assert log.budget.reserved == 1
+        study.tell(trial.id, 1, cost=2)
+        assert not study.ask() and log.budget.overrun
+        assert log.budget.confirmed == 2
+
+
+def test_cancelled_async_run_preserves_reservations(tmp_path):
+    async def interrupt():
+        entered = asyncio.Event()
+
+        async def wait(_):
+            entered.set()
+            await asyncio.sleep(10)
+
+        with journal(tmp_path / "cancel", cost_bound=4, max_cost=8) as log:
+            study = hp.Study(SPACE, journal=log, max_evals=3)
+            task = asyncio.create_task(study.run_async(wait, n_workers=2))
+            await entered.wait()
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert len(study.unresolved) == 2
+            assert log.budget.reserved == 8
+            for trial in study.unresolved:
+                study.tell(trial.id, status="cancelled", cost=0)
+            assert log.budget.reserved == 0
+            assert study.run(lambda _: hp.Measurement(5, 1)).best_value == 5
+
+    asyncio.run(interrupt())
+
+
+def exit_worker(trial):
+    raise SystemExit(1)
+
+
+def test_lost_process_needs_reconciliation(tmp_path):
+    with journal(tmp_path / "exit", cost_bound=3, max_cost=3) as log:
+        study = hp.Study(SPACE, journal=log, max_evals=1)
+        with pytest.raises(RuntimeError, match="Reconcile"):
+            study.run(exit_worker, backend="process", pass_trial=True)
+        assert log.budget.reserved == 3
+        assert study.unresolved[0].error == "WorkerExit"
+        study.reconcile(lambda _: hp.Measurement(7, 2))
+        assert study.result.best_value == 7
+        assert log.budget.confirmed == 2 and not log.budget.reserved
+
+
+def test_invalid_config_does_not_claim_run_id(tmp_path):
+    path = tmp_path / "settings"
+    with journal(path) as log, pytest.raises(ValueError, match="population_size"):
+        hp.Study(SPACE, population_size=0, journal=log)
+    with journal(path) as log:
+        assert hp.minimize(lambda _: 1, SPACE, max_evals=1, journal=log).best_value == 1

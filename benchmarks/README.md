@@ -1,5 +1,8 @@
 # Search benchmark
 
+The checked-in measurements use commit `98a720a` with serial objective calls.
+Rerunning on a different revision also measures changes in coordinator overhead.
+
 From the repository root with CPython 3.13.13 in a fresh environment, install
 the [reference versions](requirements.txt) with
 `python -m pip install . -r benchmarks/requirements.txt`.

@@ -95,6 +95,55 @@ exceptions. Set `pass_trial=True` to receive the trial including its ID and
 seed instead of just the parameter dictionary. Timeouts are in seconds.
 An expired local timeout cannot establish whether a remote service billed a call.
 
+## Durable studies
+
+```python
+import tempfile
+from pathlib import Path
+import hyponic as hp
+
+versions = {"data": "sample-1", "model": "tree-2", "evaluator": "loss-1"}
+with tempfile.TemporaryDirectory() as directory:
+    path = Path(directory) / "study.db"
+    with hp.Journal(path, versions=versions, max_cost=20, cost_bound=2) as log:
+        study = hp.Study({"x": (-1, 1)}, seed=42, max_evals=10, journal=log)
+        result = study.run(lambda p: hp.Measurement(p["x"] ** 2, cost=1))
+        assert log.budget.confirmed == 10
+    with hp.Journal(path, versions=versions, max_cost=20, cost_bound=2) as log:
+        restored = hp.Study({"x": (-1, 1)}, seed=42, max_evals=10, journal=log)
+        assert restored.result == result
+```
+
+Use a persistent local path for recovery. One coordinator holds the SQLite
+file exclusively. A trial and its reservation are committed before dispatch.
+Reopen a new journal with the same run ID, options, dimension order and versions.
+The study reconstructs optimizer state from its seed and ordered scores, checks
+generated points against the journal and never replays objective calls.
+Keep the same optimizer code and NumPy version. Parameters are recorded in
+plain text and must be finite scalar values or nested lists, tuples and dicts.
+Keep secrets out of parameters and errors.
+
+An interrupted request has an unknown outcome. Use the pair `(run_id, trial.id)`
+as the executor's idempotency key. Inspect `study.unresolved` and call
+`study.reconcile(lookup)` with a function that returns the recorded measurement
+for a trial or `None` if still unknown. No new work is issued until reconciliation.
+If the executor confirms cancellation, call
+`study.tell(trial.id, status="cancelled", cost=0)`. The journal cannot guarantee
+exactly-once execution at a remote provider.
+
+Use integer units for charges. With pricing enabled, return `Measurement` or
+supply `cost=` to `tell`. A hard limit requires a reliable per-call upper bound.
+Unknown charges retain their reservations. If an actual charge exceeds the
+bound it is recorded and new paid work stops. With only `max_cost`,
+`log.budget.soft` is true and in-flight requests can overshoot the limit.
+
+Set `deterministic=True` only for objectives fully determined by parameters
+and the version context, independent of trial seed. Include any prompt and
+other inputs in `versions`. Use a new `run_id` for changed settings. Cache
+hits consume a proposal slot but no evaluation or charge. To measure a new
+proposal explicitly even on a cache hit, use `ask(n, repeat=True)`. For repeated
+draws on a finite Random space also set `replace=True`.
+
 ## Reproducible runs
 
 PSO, IWPSO, GA and Random accept a local random seed and a limit on objective calls.

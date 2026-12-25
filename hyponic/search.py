@@ -7,6 +7,7 @@ from time import perf_counter
 
 import numpy as np
 
+from hyponic.journal import Measurement, encode, units
 from hyponic.optimizers.genetic_based.GA import GA
 from hyponic.optimizers.random_search import Random
 from hyponic.optimizers.swarm_based.PSO import IWPSO, PSO
@@ -51,6 +52,9 @@ class Trial:
     error: str | None = None
     started_at: float | None = None
     duration: float | None = None
+    cost: int | None = None
+    reserved: int = 0
+    repeat: bool = False
 
 
 _METHODS = {"iwpso": IWPSO, "pso": PSO, "ga": GA, "random": Random}
@@ -59,7 +63,16 @@ _METHODS = {"iwpso": IWPSO, "pso": PSO, "ga": GA, "random": Random}
 class Study:
     """Coordinate a single minimization. Only the coordinator calls ask and tell."""
 
-    def __init__(self, space, *, method="iwpso", max_evals=100, seed=None, **options):
+    def __init__(
+        self,
+        space,
+        *,
+        method="iwpso",
+        max_evals=100,
+        seed=None,
+        journal=None,
+        **options,
+    ):
         if isinstance(method, str):
             method = _METHODS.get(method.lower())
         if method not in _METHODS.values():
@@ -70,6 +83,9 @@ class Study:
             raise ValueError("minimize requires minmax='min'")
         self.space = space if isinstance(space, Space) else Space(space)
         options.setdefault("epoch", int(max_evals))
+        self.journal = journal
+        if journal is not None:
+            seed = journal.bind(self.space, method, max_evals, seed, options)
         self._solver = method(seed=seed, max_evals=max_evals, **options)
         low, high = self.space.bounds
         # The optimizer only proposes and accepts batches here. It never calls a worker.
@@ -87,6 +103,39 @@ class Study:
         self._offset = self._received = self._generation = 0
         self._started = perf_counter()
         self.done = False
+        self._unknown = set()
+        if journal is not None:
+            self._restore()
+
+    def _restore(self):
+        # Reconstruct the RNG, population and history from ordered replies.
+        # Replaying never calls the objective or consults the current cache.
+        for i, generation, params, seed, repeat, fields in self.journal.restore():
+            if self.done or generation != self._generation or i != len(self._trials):
+                raise ValueError("Incompatible journal generation")
+            trial = self._candidate(i, repeat)
+            if trial.seed != seed or encode(trial.params) != params:
+                raise ValueError("Replayed trial differs from journal")
+            self._apply(replace(trial, **fields))
+        self._started = perf_counter()
+        if not self.done and not self._unknown and self._trials:
+            params = self.space.map_to_original_space(
+                self._points[len(self._trials) - self._offset]
+            )
+            if self.journal.plan(params, False)[0] == "stop":
+                self._stop_for_cost()
+
+    @property
+    def unresolved(self):
+        return tuple(deepcopy(self._trials[i]) for i in sorted(self._unknown))
+
+    def reconcile(self, lookup):
+        """Query the executor by trial ID. None leaves the reservation open."""
+        for trial in self.unresolved:
+            reply = lookup(trial)
+            if reply is not None:
+                self.tell(trial.id, reply)
+        return self.unresolved
 
     @staticmethod
     def _external(point):
@@ -97,19 +146,55 @@ class Study:
         """Independent snapshots in trial ID order."""
         return tuple(deepcopy(t) for t in self._trials.values())
 
-    def ask(self, n=1):
-        """Issue up to n unassigned points, never crossing a generation boundary."""
+    def _candidate(self, i, repeat, params=None):
+        if params is None:
+            params = self.space.map_to_original_space(self._points[i - self._offset])
+        return Trial(i, params, int(self._seeds.integers(2**32)), repeat=repeat)
+
+    def _stop_for_cost(self):
+        count = len(self._trials) - self._offset
+        if self._received != count:
+            return
+        if count:
+            # Commit a partial final generation only after every reply arrives.
+            self._points = self._points[:count]
+            self._solver._run_epochs = self._generation
+            self._advance()
+        else:
+            self.done = True
+            self._solver.history.trim()
+
+    def ask(self, n=1, *, repeat=False):
+        """Issue up to n points. repeat=True requests fresh, uncached measurements."""
         if type(n) is not int or n < 1:
             raise ValueError("n must be a positive integer")
-        if self.done:
-            return []
-        start = len(self._trials)
+        if type(repeat) is not bool:
+            raise TypeError("repeat must be a boolean")
         issued = []
-        for i in range(start, min(start + n, self._offset + len(self._points))):
+        while not self.done and not self._unknown and len(issued) < n:
+            i = len(self._trials)
+            if i == self._offset + len(self._points):
+                break
             params = self.space.map_to_original_space(self._points[i - self._offset])
-            trial = Trial(i, params, int(self._seeds.integers(2**32)))
-            self._trials[i] = trial
-            issued.append(deepcopy(trial))
+            if self.journal is not None:
+                action, key, value = self.journal.plan(params, repeat)
+                if action == "wait":
+                    break
+                if action == "stop":
+                    self._stop_for_cost()
+                    break
+            trial = self._candidate(i, repeat, params)
+            if self.journal is not None:
+                if action == "cached":
+                    trial = replace(
+                        trial, status="cached", value=value, cost=0, duration=0.0
+                    )
+                else:
+                    trial = replace(trial, reserved=self.journal.reservation)
+                self.journal.reserve(trial, self._generation, key)
+            self._apply(trial)
+            if trial.status == "pending":
+                issued.append(deepcopy(trial))
         return issued
 
     def tell(
@@ -121,15 +206,36 @@ class Study:
         error=None,
         started_at=None,
         duration=None,
+        cost=None,
     ):
         """Resolve an issued ID once. Duplicate deliveries return False."""
         if type(trial_id) is not int or trial_id not in self._trials:
             raise KeyError(trial_id)
         trial = self._trials[trial_id]
-        if trial.status != "pending":
+        if trial.status not in ("pending", "unknown"):
             return False
-        if status not in ("completed", "failed", "cancelled", "timeout"):
+        if status not in ("completed", "failed", "cancelled", "timeout", "unknown"):
             raise ValueError("Invalid trial status")
+        if isinstance(value, Measurement):
+            if cost is not None:
+                raise ValueError("Cost supplied twice")
+            value, cost = value.value, value.cost
+        if cost is not None:
+            cost = units(cost)
+        if self.journal is not None and cost is None:
+            if (
+                status == "timeout"
+                or error == "WorkerExit"
+                or (self.journal.priced and status != "completed")
+            ):
+                status = "unknown"
+            elif self.journal.priced:
+                raise ValueError("Supply the confirmed cost or return Measurement")
+        if status == "unknown":
+            if trial.status == "unknown":
+                return False
+            if cost is not None:
+                raise ValueError("An unknown outcome cannot confirm a cost")
         if status == "completed":
             if isinstance(value, (int, np.integer)):
                 value = int(value)
@@ -139,18 +245,32 @@ class Study:
                     status, value, error = "failed", None, "non-finite objective"
         elif value is not None:
             raise ValueError("Only completed trials can have a value")
-        self._trials[trial_id] = replace(
+        settled = replace(
             trial,
             value=value,
             status=status,
             error=error,
-            started_at=started_at,
-            duration=duration,
+            started_at=started_at if started_at is not None else trial.started_at,
+            duration=duration if duration is not None else trial.duration,
+            cost=cost if status == "unknown" else (cost or 0),
+            reserved=trial.reserved if status == "unknown" else 0,
         )
+        if self.journal is not None:
+            self.journal.settle(trial, settled)
+        self._apply(settled)
+        return True
+
+    def _apply(self, trial):
+        self._trials[trial.id] = trial
+        if trial.status == "unknown":
+            self._unknown.add(trial.id)
+            return
+        if trial.status == "pending":
+            return
+        self._unknown.discard(trial.id)
         self._received += 1
         if self._received == len(self._points):
             self._advance()
-        return True
 
     def _advance(self):
         solver = self._solver
@@ -194,7 +314,10 @@ class Study:
             raise ValueError("No finite objective value in the initial population")
         params = self.space.map_to_original_space(solver.get_best_solution())
         return SearchResult(
-            params, solver.get_best_score(), solver.n_evals, solver.n_failures
+            params,
+            solver.get_best_score(),
+            solver.n_evals - sum(t.status == "cached" for t in self._trials.values()),
+            solver.n_failures,
         )
 
     async def run_async(
@@ -227,7 +350,11 @@ class Study:
         while not self.done:
             batch = self.ask(1)
             if not batch:
-                raise RuntimeError("Waiting for pending trials")
+                if self.done:
+                    break
+                raise RuntimeError(
+                    "Waiting for pending trials. Reconcile unresolved IDs"
+                )
             trial = batch[0]
             start = perf_counter()
             try:
@@ -235,10 +362,10 @@ class Study:
                 self.tell(
                     trial.id, value, started_at=start, duration=perf_counter() - start
                 )
-            except Exception as exc:
+            except (Exception, KeyboardInterrupt) as exc:
                 self.tell(
                     trial.id,
-                    status="failed",
+                    status="unknown" if self.journal is not None else "failed",
                     error=type(exc).__name__,
                     started_at=start,
                     duration=perf_counter() - start,
