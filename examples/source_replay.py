@@ -23,9 +23,19 @@ def sample_log():
     return rows[:80], rows[80:]
 
 
-def check(rows):
-    if not rows or any(len(row) != 7 or any(x not in (0, 1) for x in row) for row in rows):
-        raise ValueError("Expected complete rows of seven binary hits")
+def read_log(rows):
+    """Snapshot each row once so validation cannot exhaust a one-shot iterator."""
+    message = "Expected complete rows of seven binary hits"
+    try:
+        log = tuple(tuple(row) for row in rows)
+    except TypeError as exc:
+        raise ValueError(message) from exc
+    if not log or any(
+        len(row) != len(SOURCES) or any(x not in (0, 1) for x in row)
+        for row in log
+    ):
+        raise ValueError(message)
+    return log
 
 
 def covered(rows, subset):
@@ -42,8 +52,8 @@ class Result:
 
 
 def replay(train, test, method):
-    check(train)
-    check(test)
+    train = read_log(train)
+    test = read_log(test)
     cache = {}
     proposals = 0
 
