@@ -1,5 +1,39 @@
 # Offline routing on RouterBench
 
+[Results and intervals](results.md) · [Per-seed results](runs.csv)
+
+## Findings on 4,887 held-out questions
+
+**A length rule cleared the observed accuracy floor by four answers.** It
+sent prompts of at least 1,379 characters (the training 95th percentile)
+to GPT-3.5 and the rest to GPT-4. Switching 266 requests saved an estimated
+11.08% of the historical bill. It got 4,035 answers right against 4,079
+for GPT-4. Accuracy fell from 83.47% to 82.57%. The paired 95% interval
+for the loss was 0.56–1.25 percentage points, crossing the allowed one
+point. This sample supports a saving, with insufficient precision to
+guarantee the quality target on new traffic.
+
+MMLU accounted for 239 of those switches and 91.7% of the savings. The
+rule switched no ARC questions. A random mixture at the same expected
+test spend interpolates to 81.09% accuracy. This is a diagnostic comparison.
+The separately tuned coin policy passed in seven of ten runs.
+
+**The search objective improved on validation while test feasibility
+fell.** After 20 proposals IWPSO cleared the floor in eight of ten runs
+and batched TPE in seven. IWPSO averaged 0.22 points more accuracy and
+cost about $0.020 more per 1,000 questions. At 200 proposals the counts
+fell to three and one respectively. IWPSO visited 93.3 distinct settings
+on average, batched TPE 156.8 and Random 200. The exact validation winner
+among all 688 ridge policies also missed the test floor at 82.12%.
+Search budget alone did not resolve the transfer error.
+
+With a separate 75% price cap, the length rule spent 75.64% and missed.
+At 200 calls, batched TPE reached 78.19% accuracy at 72.68% of GPT-4 cost
+and IWPSO reached 77.75% at 71.35%. Both met the cap in all ten runs.
+These historical estimates omit the cost of serving the router itself.
+Results are specific to two model versions, three task families and one
+grouped split.
+
 ## Protocol fixed before scoring the holdout
 
 Can a router cut the historical bill per question while staying within one
