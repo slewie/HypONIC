@@ -61,3 +61,34 @@ Use the child's resident memory (psutil) and total device memory in use (NVML).
 Background GPU allocations count against the cap. Sampling may miss brief spikes.
 Missing peaks disqualify an attempt. These observed limits do not guarantee that a
 server can handle the same workload.
+
+
+## Failure handling and calibration
+
+After installing `benchmarks/llama_cpp/requirements.txt`, run
+`python -m benchmarks.llama_cpp.measure` with the same three arguments and a
+different output directory for a shuffled three-point pilot alternating with defaults.
+The live protocol requires a single visible physical NVIDIA GPU and the pinned model.
+
+The process holding a SQLite write lock in the user temporary directory serializes
+cooperating sessions. Keep other GPU workloads idle. Each attempt starts a fresh
+process. On timeout (30 s) or interruption the wrapper kills and waits for the
+direct child. Before continuing it waits up to 5 s for device usage to return
+within 128 MiB of the preceding baseline, stopping if release cannot be verified.
+Inspect the GPU and any orphaned processes manually after an abrupt host failure.
+
+A local start record precedes launch. An atomic result stores the request, process
+and attempt time, status, median and range, and memory samples. Reusing the same
+directory reconstructs completed IDs. An unresolved ID stops the session, and a
+new ID always costs a new measurement, including for duplicate settings. Failures
+include OOM diagnostics, other nonzero exits, timeouts, parse errors and missing
+memory. A failed trial consumes its attempt and elapsed time.
+
+A background thread polls every 10 ms plus scheduling and API overhead. It uses
+peak working set where available, otherwise sampled RSS, and NVML device-wide
+used memory. Phase times use stderr receipt timestamps from benchmark start to
+warmup (model/context setup) and from warmup to the first timed iteration.
+They are approximate. The build warms up one full prompt and one generated token.
+Steady time sums the six reported durations. Process wall time includes startup,
+logging and teardown. Flag instability if a control fails or the range of control
+TG medians exceeds 10% of their median.
