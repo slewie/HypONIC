@@ -105,7 +105,8 @@ class GA(GenerationalOptimizer):
 
     def evolve(self, epoch):
         # Keep the elite in the parent pool without charging another evaluation.
-        if self._is_better(self.best_score, self.get_current_best_score()):
+        current = self.get_current_best_score()
+        if current is None or self._is_better(self.best_score, current):
             worst = np.argmax(self.scores) if self.minmax == "min" else np.argmin(self.scores)
             self.population[worst] = self.best_solution
             self.scores[worst] = self.best_score
@@ -125,7 +126,7 @@ class GA(GenerationalOptimizer):
         self.scores = self._evaluate_population(offspring)
         self.population = offspring
         current = self.get_current_best_score()
-        if self._is_better(current, self.best_score):
+        if current is not None and self._is_better(current, self.best_score):
             self.best_score = current
             self.best_solution = self.get_current_best_solution()
 
@@ -137,13 +138,3 @@ class GA(GenerationalOptimizer):
 
     def get_best_solution(self):
         return None if self.best_solution is None else self.best_solution.copy()
-
-    def get_current_best_score(self):
-        if self.scores is None:
-            return None
-        return self.scores.item(self._argminmax()(self.scores))
-
-    def get_current_best_solution(self):
-        if self.scores is None:
-            return None
-        return self.population[self._argminmax()(self.scores)].copy()

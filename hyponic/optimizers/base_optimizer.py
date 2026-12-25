@@ -252,10 +252,12 @@ class GenerationalOptimizer(BaseOptimizer):
         self.seed = seed
         self.max_evals = max_evals
         self.n_attempts = self.n_evals = self.n_failures = 0
+        self._current_point = self._current_score = None
 
     def initialize(self, problem_dict):
         self.history = None
         self.coords = None
+        self._current_point = self._current_score = None
         self.n_attempts = self.n_evals = self.n_failures = 0
         self._score_dtype = float
         if self.seed is not None and (
@@ -296,7 +298,8 @@ class GenerationalOptimizer(BaseOptimizer):
             raise RuntimeError("Evaluation budget exhausted")
         self.n_evals += 1
         try:
-            score = self.function(point)
+            # Callbacks can retain or modify their input independently.
+            score = self.function(point.copy())
             if isinstance(score, (int, np.integer)):
                 # NumPy can silently round mixed integer/float populations.
                 score = int(score)
@@ -313,10 +316,26 @@ class GenerationalOptimizer(BaseOptimizer):
         return score
 
     def _evaluate_population(self, population):
+        failures = self.n_failures
         scores = [self._evaluate(point) for point in population]
         if self.n_failures == self.n_evals:
             raise ValueError("No finite objective value in the initial population")
-        return np.array(scores, dtype=self._score_dtype)
+        scores = np.array(scores, dtype=self._score_dtype)
+        if self.n_failures - failures == len(scores):
+            self._current_point = self._current_score = None
+        else:
+            index = self._argminmax()(scores)
+            self._current_score = scores.item(index)
+            self._current_point = population[index].copy()
+        return scores
+
+    def get_current_best_score(self):
+        """Return None if the last completed batch has no finite score."""
+        return self._current_score
+
+    def get_current_best_solution(self):
+        """Return an independent copy of the last batch winner, if any."""
+        return None if self._current_point is None else self._current_point.copy()
 
     def _is_better(self, score, incumbent):
         return score < incumbent if self.minmax == "min" else score > incumbent

@@ -38,7 +38,10 @@ class History:
             self.current_best_fitness_list = self.current_best_fitness_list.astype(object, copy=False)
         self.global_best_list[epoch] = self.optimizer.get_best_solution()
         self.global_best_fitness_list[epoch] = best
-        if self.optimizer.tracks_current_best:
+        if current is None:
+            self.current_best_list[epoch] = np.nan
+            self.current_best_fitness_list[epoch] = np.nan
+        elif self.optimizer.tracks_current_best:
             self.current_best_list[epoch] = self.optimizer.get_current_best_solution()
             self.current_best_fitness_list[epoch] = current
         else:
@@ -82,7 +85,10 @@ class History:
         if not self._completed:
             return self.get_global_best()
         last = self._completed - 1
-        return self.current_best_list[last].copy(), self.current_best_fitness_list[last]
+        score = self.current_best_fitness_list[last]
+        if isinstance(score, (float, np.floating)) and np.isnan(score):
+            return None, None
+        return self.current_best_list[last].copy(), score
 
     @staticmethod
     def visualize(func):

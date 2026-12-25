@@ -100,7 +100,7 @@ class PSO(GenerationalOptimizer):
         self.p_best_coords[improved] = self.coords[improved]
 
         current = self.get_current_best_score()
-        if self._is_better(current, self.g_best):
+        if current is not None and self._is_better(current, self.g_best):
             self.g_best = current
             self.g_best_coords = self.get_current_best_solution()
 
@@ -118,16 +118,6 @@ class PSO(GenerationalOptimizer):
 
     def get_best_solution(self):
         return None if self.g_best_coords is None else self.g_best_coords.copy()
-
-    def get_current_best_score(self):
-        if self.fitness is None:
-            return None
-        return self.fitness.item(self._argminmax()(self.fitness))
-
-    def get_current_best_solution(self):
-        if self.fitness is None:
-            return None
-        return self.coords[self._argminmax()(self.fitness)].copy()
 
 
 class IWPSO(PSO):
