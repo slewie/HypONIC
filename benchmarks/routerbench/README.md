@@ -83,3 +83,29 @@ For a hand check, use four questions with correctness pairs (1,0), (0,1),
 one hit for 4 or three hits for 16. The floor is three hits and the cap is
 12. Sending only questions 2 and 3 to GPT-4 gives three hits for 10 and ties
 sending only 3 and 4. The first of those two wins both comparisons.
+
+### Input provenance and split
+
+[Download the pinned file](https://huggingface.co/datasets/withmartian/routerbench/resolve/784021482c3f320c6619ed4b3bb3b41a21424fcb/routerbench_0shot.pkl)
+into `build/routerbench/routerbench_0shot.pkl`. Run
+`python -m benchmarks.routerbench.data` from the checkout. The converter
+checks [SHA-256 and revision](manifest.json), reads the fixed table's primitive
+values with `pickletools` without executing the pickle, and writes separate
+input and outcome JSON lines per split. Compare the generated manifest to
+the checked-in one. No downloaded data is required for the tests.
+
+The [dataset card](https://huggingface.co/datasets/withmartian/routerbench)
+does not specify a redistribution license for the combined data. Obtain
+the file directly from the publisher and check the underlying task terms
+for your use. Only aggregate results, settings and synthetic fixtures
+are included here. Keep the table, prompts, outcomes and routes local.
+
+Groups use the first 20 normalized words of the stem, removing the standard
+MMLU introduction, stripping choices starting at A, folding case and
+replacing digit runs. The first 64 bits of the group's SHA-256 modulo 10
+assign buckets 0–5, 6–7 and 8–9 to train, validation and test.
+This heuristic can miss paraphrases or group unrelated questions sharing
+a template. All 895 MMLU moral-scenario items formed one training group.
+Each distinct ID keeps its weight, including five repeated prompt texts.
+Identical repeated IDs count once, conflicting IDs abort. Missing answers,
+scores or prices exclude the pair. A zero score is a valid observation.
