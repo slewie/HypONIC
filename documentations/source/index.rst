@@ -1,12 +1,9 @@
-.. HypONIC documentation master file, created by
-   sphinx-quickstart on Tue May 30 12:50:01 2023.
-   You can adapt this file completely to your liking, but it should at least
-   contain the root `toctree` directive.
+HypONIC documentation
+=====================
 
-Welcome to HypONIC's documentation!
-===================================
-
-HypONIC is a hyperparameter optimization library that uses various nature inspired computing algorithms to optimize the hyperparameters of machine learning models. The library provides a simple interface for Sklearn, XGBoost, LightGBM models. It also provides a simple interface for custom models.
+HypONIC |release| minimizes functions over mixed search spaces and tunes
+scikit-learn estimators using cross-validation. It runs on CPU and requires
+Python 3.10 or later.
 
 .. toctree::
     :maxdepth: 4

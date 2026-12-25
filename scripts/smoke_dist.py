@@ -1,5 +1,6 @@
 """Install each archive into its own disposable environment outside the checkout."""
 
+import platform
 import shutil
 import subprocess
 import sys
@@ -16,9 +17,19 @@ import sys
 import hyponic as hp
 
 assert hp.__version__ == version("hyponic")
+print("Installed", hp.__version__, "numpy", version("numpy"), "numexpr", version("numexpr"))
 assert Path(hp.__file__).is_relative_to(sys.prefix)
 for name in ("sklearn", "matplotlib", "optuna", "torch", "cupy", "threadpoolctl"):
     assert find_spec(name) is None, name
+result = hp.minimize(
+    lambda p: (p["x"] - 1) ** 2 + (p["y"] - 2) ** 2,
+    {"x": range(3), "y": range(3)},
+    method="random",
+    max_evals=20,
+    seed=42,
+)
+assert result.best_params == {"x": 1, "y": 2}
+assert result.n_evals == 9
 try:
     hp.minimize(abs, {"x": [1]}, backend="process", max_evals=1)
 except ImportError as exc:
@@ -34,10 +45,29 @@ except ImportError as exc:
 else:
     raise AssertionError("Expected missing plot dependency")
 """
+PLOT = """
+from unittest.mock import patch
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import hyponic as hp
+
+solver = hp.IWPSO(seed=1, population_size=4, epoch=2)
+solver.solve(dict(fit_func=lambda x: x @ x, lb=[-1], ub=[1], minmax="min"))
+with patch.object(plt, "show", side_effect=lambda: plt.gcf().canvas.draw()) as show:
+    solver.history.visualize_fitness()
+    solver.history.visualize_time()
+    assert show.call_count == len(plt.get_fignums()) == 2
+plt.close("all")
+"""
 
 
 def smoke(archive, work):
-    print(f"Testing {archive.name} on {sys.platform}", flush=True)
+    print(
+        f"Testing {archive.name} on {sys.platform} {platform.python_version()}",
+        flush=True,
+    )
     env = venv.EnvBuilder(with_pip=True)
     env.create(work)
     python = env.ensure_directories(work).env_exe
@@ -49,16 +79,22 @@ def smoke(archive, work):
         shutil.copyfile(ROOT / "examples" / name, work / name)
         run(name)
 
-    run("-m", "pip", "install", "-q", str(archive))
+    def install(extra=None):
+        target = f"hyponic[{extra}] @ {archive.as_uri()}" if extra else str(archive)
+        run("-m", "pip", "install", "-q", target)
+        run("-m", "pip", "check")
+
+    install()
     run("-c", CHECK)
     example("function_optimizing.py")
     example("source_replay.py")
-    run("-m", "pip", "install", "-q", f"hyponic[parallel] @ {archive.as_uri()}")
-    run("-m", "pip", "check")
+    install("parallel")
     example("parallel_search.py")
-    run("-m", "pip", "install", "-q", f"hyponic[sklearn] @ {archive.as_uri()}")
-    run("-m", "pip", "check")
+    install("sklearn")
     example("automatic_hyperparameters.py")
+    install("plot")
+    run("-c", PLOT)
+    run("-m", "pip", "list", "--format=freeze")
 
 
 if __name__ == "__main__":

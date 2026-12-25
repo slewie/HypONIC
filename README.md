@@ -6,9 +6,10 @@ estimators using cross-validation. It runs on CPU with Python 3.10 or later.
 
 ## Installation
 
-The 0.2 API is available from a source checkout. Run `python -m pip install .`
-for function search or `python -m pip install ".[sklearn,plot]"` for model
-selection and history plots. The base package needs only NumPy and NumExpr.
+From a 0.2.0 source checkout, run `python -m pip install .` for function
+search with NumPy and NumExpr. Use `python -m pip install ".[sklearn,plot]"`
+for model selection and history plots. Add the `parallel` extra for CPU
+worker processes. Async objectives work with the base installation.
 
 For a packaged release, use `python -m pip install "hyponic[sklearn,plot]==0.2.0"`
 once that version is available. See the [migration notes](https://github.com/slewie/HypONIC/blob/main/CHANGELOG.md)
@@ -172,7 +173,7 @@ draws on a finite Random space also set `replace=True`.
 ## Reproducible runs
 
 PSO, IWPSO, GA and Random accept a local random seed and a limit on objective calls.
-Other optimizers reject these options. For example, from a source checkout
+Other optimizers reject these options.
 
 ```python
 from hyponic import IWPSO
@@ -192,8 +193,11 @@ separately. The initial population counts toward `max_evals`. A small budget
 truncates the initial or final batch. The epoch limit and early stopping can
 end the search sooner. An initialization-only run has no epoch entries.
 
-Low-level `solve` and model search evaluate sequentially. They accept `mode="single"`, `mode="multithread"`
-and positive `n_workers` for compatibility. Neither setting starts worker threads.
+Low-level `solve` and model search evaluate objectives sequentially.
+PSO, IWPSO, GA and Random accept `mode="multithread"` and positive
+`n_workers` for compatibility and create no worker threads. In this mode
+the experimental SA, ABC, ACO, CS and GWO use a thread pool only to draw
+initial coordinates.
 
 ### Objective and results
 
@@ -256,6 +260,7 @@ search = HypONIC(
     model, X_train, y_train, metric="log_loss", cv=3, refit=True, seed=42, max_evals=6
 )
 params, loss = search.optimize({"estimator__C": (0.01, 10.0)})
+assert search.n_fits_ == 6 * 3 + 1
 print(params, loss, search.n_fits_)
 print(log_loss(y_test, search.get_optimized_model().predict_proba(X_test)))
 ```
@@ -302,12 +307,27 @@ averaging rule such as `scoring="f1_macro"`.
 
 ```python
 import hyponic as hp
+import numpy as np
+from sklearn.dummy import DummyClassifier
 from sklearn.metrics import make_scorer
 
-score = hp.f1_score(["cat", "dog"], ["dog", "dog"], pos_label="dog")
+X = np.arange(12)[:, None]
+y = np.tile(["cat", "dog"], 6)
 dog_f1 = make_scorer(hp.f1_score, pos_label="dog")
-# Pass scoring=dog_f1 when constructing HypONIC.
+search = hp.HypONIC(
+    DummyClassifier(strategy="constant"), X, y, scoring=dog_f1,
+    optimizer=hp.Random, cv=3, seed=7, max_evals=2,
+)
+params, score = search.optimize({"constant": ["dog", "cat"]})
+assert params == {"constant": "dog"}
+assert np.isclose(score, 2 / 3)
 ```
+
+Pass `pos_label` to `make_scorer` or directly to `hp.f1_score`.
+A `functools.partial` wrapper around F1 loses its direction attribute.
+Passing that wrapper as `metric` makes HypONIC minimize it after a warning.
+For probability losses, `labels` describes the column order. Model search
+gets this order from the fitted estimator's `classes_`.
 
 `hp.confusion_matrix` is a diagnostic function. It keeps the HypONIC layout
 `[[TP, FP], [FN, TN]]` and returns a matrix. Search objectives require a scalar.

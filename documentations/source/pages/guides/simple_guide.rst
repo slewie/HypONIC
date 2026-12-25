@@ -1,85 +1,76 @@
-Simple Guide
+Simple guide
 ============
 
 Installation
 ------------
 
-Install model search dependencies from a source checkout.
+From a source checkout, install the model search dependencies.
 
-::
+.. code-block:: sh
 
-    $ python -m pip install ".[sklearn]"
+   python -m pip install ".[sklearn]"
 
-Example
--------
+Model selection
+---------------
+
+Keep the test set separate until the search is complete. Use an estimator
+that supports ``sklearn.base.clone``. Put any learned preprocessing in a
+pipeline so that each training fold fits its own transformations.
 
 .. code-block:: python
 
-   from sklearn.datasets import load_diabetes
-   from sklearn.ensemble import RandomForestRegressor
+   from sklearn.datasets import load_iris
+   from sklearn.model_selection import train_test_split
+   from sklearn.tree import DecisionTreeClassifier
 
-   from hyponic.metrics.regression import mse
-   from hyponic.optimizers.swarm_based.PSO import PSO
-   from hyponic.hyponic import HypONIC
+   import hyponic as hp
 
-   X, y = load_diabetes(return_X_y=True)
-   model = RandomForestRegressor()
+   X, y = load_iris(return_X_y=True)
+   X_train, X_test, y_train, y_test = train_test_split(
+       X, y, stratify=y, test_size=0.2, random_state=42
+   )
+   model = DecisionTreeClassifier(random_state=42)
+   search = hp.HypONIC(
+       model, X_train, y_train, metric="accuracy", optimizer=hp.Random,
+       cv=3, refit=True, seed=42, max_evals=3,
+   )
+   params, score = search.optimize({"max_depth": [1, 2, 3]})
+   winner = search.get_optimized_model()
+   assert search.n_fits_ == 3 * 3 + 1
+   assert winner is search.get_optimized_model()
+   assert not hasattr(model, "tree_")
+   print(params, score, winner.score(X_test, y_test))
 
-   hyperparams = {
-       "min_samples_split": (0.01, 0.9),
-       "min_samples_leaf": (0.01, 0.9),
-       "min_weight_fraction_leaf": (0.0, 0.5),
-       "min_impurity_decrease": (0.0, 0.9),
-       "criterion": ["absolute_error", "squared_error"],
-   }
+Migration from 0.1.1
+--------------------
 
-   optimizer_kwargs = {
-       "population_size": 4,
-       "max_evals": 8,
-       "seed": 42
-   }
+The return value of ``optimize`` is still a pair of parameters and a score.
+The score is now the mean on validation folds. Establish a fresh baseline
+before comparing results with older runs that measured training performance.
 
-   hyponic = HypONIC(model, X, y, mse, PSO, **optimizer_kwargs)
-   hyponic.optimize(hyperparams, verbose=True)
+All candidates share the same splits. The default is five folds. Here three
+candidates and three folds cost nine top-level fits. With ``refit=True`` a
+tenth fit trains the winner on all training rows. By default this fit happens
+on the first call to ``get_optimized_model()``. Both paths cache the winner.
 
-   print(hyponic.get_optimized_parameters())
-   print(hyponic.get_optimized_metric())
-   print(hyponic.get_optimized_model())
+Use ``metric`` for a HypONIC metric or ``scoring`` for a scikit-learn scorer.
+Scorers are maximized. Use accuracy for label-only classifiers and
+an estimator with ``predict_proba`` for probability losses. HypONIC reads
+the probability column order from ``classes_``. For binary F1 with string
+labels, import ``make_scorer`` from ``sklearn.metrics`` and pass
+``scoring=make_scorer(hp.f1_score, pos_label="dog")`` to ``HypONIC``.
 
-Models
-------
+Search controls
+---------------
 
-The models must be a scikit-learn compatible model. It must have a fit method and a predict method. In the future, we will add support for other frameworks.
+Random, PSO, IWPSO and GA accept ``seed``, ``population_size`` and
+``max_evals``. Set the estimator's random state separately. The budget
+includes initialization. For model search each evaluation covers a whole
+candidate across folds. For a Study, cached proposals and cancellations
+before execution take a slot without increasing ``n_evals``.
 
-Metrics
--------
-
-In the library we have implemented the most common metrics for classification and regression. They can be passed to optimizer as a function or as a string.
-
-Optimizers
-----------
-
-We have implemented swarm-based, physics-based and genetic algorithms. These algorithms have their parameters that can be passed to the optimizer as a dictionary.
-All optimizers have a common parameters, such as:
-
-   + epoch: number of iterations
-   + population_size: number of individuals in the population
-   + early_stopping: number of iterations without improvement to stop the optimization
-   + minmax: 'min' or 'max', depending on whether the problem is a minimization or maximization problem
-   + verbose: True or False, depending on whether you want to print the progress of the optimization
-   + mode: 'single' or 'multithread'
-   + n_workers: positive worker count for optimizers that use threaded initialization
-
-PSO, IWPSO and GA evaluate objectives sequentially in both modes. They also
-accept a local random seed (``seed``) and an objective call limit
-(``max_evals``). The limit includes the initial population and failed calls.
-
-Optimization
-------------
-
-Pass the training partition to HypONIC and call optimize with a parameter
-space. Each candidate is evaluated on the same validation folds. Use
-``cv`` to select a splitter or a number of folds. The default is five.
-The optimized metric is the mean validation score. To evaluate the selected
-model on a separate test partition, call get_optimized_model. This fits one
-clone on the complete training partition and caches it for later calls.
+Model search and low-level ``solve`` evaluate objectives sequentially. For a function
+objective, install the ``parallel`` extra to use worker processes with
+``minimize``, or use ``minimize_async`` for awaitable objectives.
+SA, ABC, ACO, CS and GWO are experimental and use an epoch limit. With
+``mode="multithread"`` these five use threads only to initialize coordinates.
