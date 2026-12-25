@@ -53,6 +53,28 @@ last combination is evaluated. Use `replace=True` to allow repeats. A space
 with any nonconstant continuous interval uses independent uniform draws.
 For model search, pass `optimizer=hp.Random` to `HypONIC`.
 
+## External evaluation
+
+```python
+import hyponic as hp
+
+study = hp.Study({"x": (-1, 1)}, seed=42, population_size=4, max_evals=11)
+while not study.done:
+    for trial in reversed(study.ask(4)):
+        study.tell(trial.id, trial.params["x"] ** 2)
+print(study.result)
+```
+
+One coordinator owns the study. `ask(n)` issues up to n trials from the current
+generation, each with a zero-based ID, independent parameters and a reproducible
+seed for the evaluator. An empty list means the generation is waiting for replies
+or the study is done. Partial requests do not change generation boundaries.
+The optimizer consumes results in ID order after the last reply.
+`tell(id, status="failed")`, `"timeout"` and `"cancelled"` consume a trial slot.
+Unknown IDs raise `KeyError`. Repeated replies return `False` and leave the
+first result intact. Inspect `study.trials` for snapshots. A fully invalid
+initial generation ends the study and reading its result raises `ValueError`.
+
 ## Reproducible runs
 
 PSO, IWPSO, GA and Random accept a local random seed and a limit on objective calls.

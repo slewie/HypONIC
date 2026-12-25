@@ -75,22 +75,27 @@ class PSO(GenerationalOptimizer):
         if isinstance(self.a2, float) is False and isinstance(self.a2, int) is False:
             raise ValueError("a2 should be a float or an integer")
 
-    def initialize(self, problem_dict):
-        super().initialize(problem_dict)
+    def _start(self, problem_dict):
+        super()._start(problem_dict)
         self.velocities = self.rng.uniform(-self.intervals, self.intervals, size=self.coords.shape)
-        self.fitness = self._evaluate_population(self.coords)
-        self.p_best_coords = self.coords.copy()
-        self.p_best = self.fitness.copy()
-        self.g_best = self.get_current_best_score()
-        self.g_best_coords = self.get_current_best_solution()
-        self.history.record_initial_best()
+        return self.coords
 
-    def evolve(self, epoch):
+    def _propose(self):
         size = self._batch_size()
         # A partial final batch leaves the other particles and their records intact.
         self.velocities[:size] = self._update_velocity()[:size]
         self.coords[:size] = np.clip(self.coords[:size] + self.velocities[:size], self.lb, self.ub)
-        self.fitness = self._evaluate_population(self.coords[:size])
+        return self.coords[:size]
+
+    def _accept(self, population, scores, initial):
+        self.fitness = scores
+        if initial:
+            self.p_best_coords = population.copy()
+            self.p_best = scores.copy()
+            self.g_best = self.get_current_best_score()
+            self.g_best_coords = self.get_current_best_solution()
+            return
+        size = len(population)
         # A later batch may be the first to require exact integer comparisons.
         self.p_best = self.p_best.astype(self.fitness.dtype, copy=False)
         improved = np.flatnonzero(self._is_better(self.fitness, self.p_best[:size]))

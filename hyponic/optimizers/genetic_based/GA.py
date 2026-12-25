@@ -59,16 +59,6 @@ class GA(GenerationalOptimizer):
         self.best_score = None
         self.best_solution = None
 
-    def initialize(self, problem_dict):
-        super().initialize(problem_dict)
-
-        self.population = self.coords
-        self.scores = self._evaluate_population(self.population)
-
-        self.best_score = self.get_current_best_score()
-        self.best_solution = self.get_current_best_solution()
-        self.history.record_initial_best()
-
     def _selection_probabilities(self):
         """Linear roulette weights relative to the worst finite parent."""
         if self.scores.dtype == object:
@@ -101,7 +91,7 @@ class GA(GenerationalOptimizer):
             return valid / valid.sum()
         return weights / total
 
-    def evolve(self, epoch):
+    def _propose(self):
         # Keep the elite in the parent pool without charging another evaluation.
         current = self.get_current_best_score()
         if current is None or self._is_better(self.best_score, current):
@@ -121,10 +111,13 @@ class GA(GenerationalOptimizer):
             child += self._mutation(strength)
         np.clip(offspring, self.lb, self.ub, out=offspring)
 
-        self.scores = self._evaluate_population(offspring)
-        self.population = offspring
+        return offspring
+
+    def _accept(self, population, scores, initial):
+        self.population = population
+        self.scores = scores
         current = self.get_current_best_score()
-        if current is not None and self._is_better(current, self.best_score):
+        if initial or (current is not None and self._is_better(current, self.best_score)):
             self.best_score = current
             self.best_solution = self.get_current_best_solution()
 
