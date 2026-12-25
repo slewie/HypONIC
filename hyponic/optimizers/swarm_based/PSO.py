@@ -87,6 +87,8 @@ class PSO(GenerationalOptimizer):
         self.velocities[:size] = self._update_velocity()[:size]
         self.coords[:size] = np.clip(self.coords[:size] + self.velocities[:size], self.lb, self.ub)
         self.fitness = self._evaluate_population(self.coords[:size])
+        # A later batch may be the first to require exact integer comparisons.
+        self.p_best = self.p_best.astype(self.fitness.dtype, copy=False)
         improved = np.flatnonzero(self._is_better(self.fitness, self.p_best[:size]))
         self.p_best[improved] = self.fitness[improved]
         self.p_best_coords[improved] = self.coords[improved]
@@ -112,7 +114,7 @@ class PSO(GenerationalOptimizer):
         return self.g_best_coords.copy()
 
     def get_current_best_score(self):
-        return self._minmax()(self.fitness)
+        return self.fitness.item(self._argminmax()(self.fitness))
 
     def get_current_best_solution(self):
         return self.coords[self._argminmax()(self.fitness)].copy()

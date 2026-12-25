@@ -252,6 +252,7 @@ class GenerationalOptimizer(BaseOptimizer):
 
     def initialize(self, problem_dict):
         self.n_attempts = self.n_evals = self.n_failures = 0
+        self._score_dtype = float
         if self.seed is not None and (
             isinstance(self.seed, bool)
             or not isinstance(self.seed, (int, np.integer))
@@ -290,7 +291,14 @@ class GenerationalOptimizer(BaseOptimizer):
             raise RuntimeError("Evaluation budget exhausted")
         self.n_evals += 1
         try:
-            score = float(self.function(point))
+            score = self.function(point)
+            if isinstance(score, (int, np.integer)):
+                # NumPy can silently round mixed integer/float populations.
+                score = int(score)
+                if abs(score) > 2**53:
+                    self._score_dtype = object
+                return score
+            score = float(score)
         except Exception:
             self.n_failures += 1
             raise
@@ -300,10 +308,10 @@ class GenerationalOptimizer(BaseOptimizer):
         return score
 
     def _evaluate_population(self, population):
-        scores = np.array([self._evaluate(point) for point in population])
+        scores = [self._evaluate(point) for point in population]
         if self.n_failures == self.n_evals:
             raise ValueError("No finite objective value in the initial population")
-        return scores
+        return np.array(scores, dtype=self._score_dtype)
 
     def _is_better(self, score, incumbent):
         return score < incumbent if self.minmax == "min" else score > incumbent

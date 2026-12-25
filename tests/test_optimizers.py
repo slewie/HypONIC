@@ -14,7 +14,7 @@ class RecordedObjective:
 
     def __call__(self, point):
         self.points.append(point.copy())
-        score = float(self.function(point))
+        score = self.function(point)
         self.scores.append(score)
         return score
 

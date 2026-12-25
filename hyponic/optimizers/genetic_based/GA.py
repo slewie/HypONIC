@@ -1,6 +1,8 @@
-from hyponic.optimizers.base_optimizer import GenerationalOptimizer
+from fractions import Fraction
 
 import numpy as np
+
+from hyponic.optimizers.base_optimizer import GenerationalOptimizer
 
 
 class GA(GenerationalOptimizer):
@@ -67,6 +69,20 @@ class GA(GenerationalOptimizer):
 
     def _selection_probabilities(self):
         """Linear roulette weights relative to the worst finite parent."""
+        if self.scores.dtype == object:
+            # Subtract exactly before converting ratios to probabilities. Large
+            # neighboring integers can otherwise become indistinguishable.
+            valid = np.array([isinstance(x, int) or np.isfinite(x) for x in self.scores])
+            values = [Fraction(x) for x in self.scores[valid]]
+            worst = max(values) if self.minmax == "min" else min(values)
+            distances = [abs(x - worst) for x in values]
+            total = sum(distances)
+            if not total:
+                return valid / valid.sum()
+            weights = np.zeros(len(self.scores))
+            weights[valid] = [float(d / total) for d in distances]
+            return weights
+
         valid = np.isfinite(self.scores)
         values = self.scores[valid]
         # Scale before subtraction to avoid overflow across the float range.
@@ -119,7 +135,7 @@ class GA(GenerationalOptimizer):
         return self.best_solution.copy()
 
     def get_current_best_score(self):
-        return self._minmax()(self.scores)
+        return self.scores.item(self._argminmax()(self.scores))
 
     def get_current_best_solution(self):
         return self.population[self._argminmax()(self.scores)].copy()

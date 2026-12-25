@@ -25,11 +25,16 @@ class History:
         """
         This method updates the history of the optimizer
         """
+        best = self.optimizer.get_best_score()
+        current = self.optimizer.get_current_best_score() if self.optimizer.tracks_current_best else best
+        if isinstance(best, int) or isinstance(current, int):
+            self.global_best_fitness_list = self.global_best_fitness_list.astype(object, copy=False)
+            self.current_best_fitness_list = self.current_best_fitness_list.astype(object, copy=False)
         self.global_best_list[epoch] = self.optimizer.get_best_solution()
-        self.global_best_fitness_list[epoch] = self.optimizer.get_best_score()
+        self.global_best_fitness_list[epoch] = best
         if self.optimizer.tracks_current_best:
             self.current_best_list[epoch] = self.optimizer.get_current_best_solution()
-            self.current_best_fitness_list[epoch] = self.optimizer.get_current_best_score()
+            self.current_best_fitness_list[epoch] = current
         else:
             self.current_best_list[epoch] = self.global_best_list[epoch]
             self.current_best_fitness_list[epoch] = self.global_best_fitness_list[epoch]
