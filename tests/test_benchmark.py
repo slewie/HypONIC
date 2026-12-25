@@ -77,3 +77,71 @@ def test_holdout_cannot_affect_validation_or_choice(method, batch, monkeypatch):
     assert (new_score, new_winner) == (score, winner)
     assert new_test != test
     assert len(winners) == 3
+
+
+@pytest.mark.parametrize("method,batch", [("random", 1), ("iwpso", 10), ("tpe", 1), ("tpe", 10)])
+def test_first_failure_does_not_win(method, batch, monkeypatch):
+    pytest.importorskip("optuna")
+    from benchmarks import compare
+
+    def objective(*args):
+        if not hasattr(objective, "started"):
+            objective.started = True
+            raise TimeoutError
+        return 2.0
+
+    monkeypatch.setattr(compare, "numerical", objective)
+    (row,) = compare.run("sphere", method, batch, 0, (20,))
+    assert row["status"] == "complete" and row["calls"] == 20
+    assert (row["errors"], row["reasons"], row["best"]) == (1, "TimeoutError", 2.0)
+
+
+@pytest.mark.parametrize("method,batch,calls", [("random", 1, 20), ("iwpso", 10, 10), ("tpe", 1, 20)])
+def test_all_failed_has_no_winner(method, batch, calls, monkeypatch):
+    pytest.importorskip("optuna")
+    from benchmarks import compare
+
+    monkeypatch.setattr(compare, "numerical", lambda *_: float("nan"))
+    (row,) = compare.run("sphere", method, batch, 0, (20,))
+    assert row["calls"] == row["errors"] == calls
+    assert row["best"] == "" and row["status"] == "no_valid_score"
+
+
+@pytest.mark.parametrize("phase", ["refit", "search", "interrupt"])
+def test_failed_suite_keeps_costs_and_previous_report(phase, monkeypatch, tmp_path):
+    pytest.importorskip("optuna")
+    from benchmarks import compare
+
+    def fail(model, config):
+        if phase == "refit":
+            model.fits += 1
+            raise TimeoutError
+        if phase == "interrupt":
+            raise KeyboardInterrupt
+        raise RuntimeError("unexpected")
+
+    def suite():
+        yield from compare.observations("sphere", "random", 1, 0, (2,))
+        yield from compare.observations("diabetes", "default", 1, 0, (1,))
+
+    for name in ("runs.csv", "results.md"):
+        (tmp_path / name).write_text("previous")
+    monkeypatch.setattr(compare, "ROOT", tmp_path)
+    monkeypatch.setattr(compare, "suite", suite)
+    monkeypatch.setattr(compare.Diabetes, "test" if phase == "refit" else "validate", fail)
+    with pytest.raises(KeyboardInterrupt if phase == "interrupt" else RuntimeError):
+        compare.main()
+    for name in ("runs.csv", "results.md"):
+        assert (tmp_path / name).read_text() == "previous"
+    (journal,) = tmp_path.glob("*.partial.csv")
+    with journal.open(encoding="utf-8") as file:
+        first, failed = csv.DictReader(file)
+    assert first["status"] == "complete"
+    assert failed["calls"] == "1" and float(failed["seconds"]) >= 0
+    if phase == "refit":
+        assert failed["status"] == "refit_failed" and failed["fits"] == "4"
+        assert failed["failure"] == "TimeoutError" and failed["test"] == ""
+        assert float(failed["refit_seconds"]) >= 0
+    else:
+        assert failed["status"] == "search_failed" and failed["fits"] == "0"
+        assert failed["failure"] == ("KeyboardInterrupt" if phase == "interrupt" else "RuntimeError")

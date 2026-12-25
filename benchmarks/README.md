@@ -32,8 +32,14 @@ use `python -m benchmarks.report`. No downloads of datasets or credentials are n
   Timings depend on the machine. Each attempted evaluation counts, including
   initialization, duplicates and failed objectives. Unique counts use exact
   decoded parameters. Distinct leaf fractions may induce identical trees.
-  Failed objectives receive infinite loss and their exception types appear in
-  the CSV. An incomplete search or failed refit aborts the run.
+  Timeouts, invalid values and arithmetic failures count as failed evaluations.
+  They cannot win. Random ignores feedback and continues drawing after a failed
+  first trial. The CSV records each exception type in `reasons`.
+* Each invocation flushes observations to a separate `runs-*.partial.csv`.
+  Check `status`, `failure`, completed calls and attempted fits if the run stops.
+  Invalid initialization, incomplete budgets and failed refits prevent replacing
+  the last complete report. Unexpected search errors interrupt the suite after
+  recording the failure. A successful run promotes its journal to `runs.csv`.
 * Quartiles describe variation between search seeds, including for paired
   differences. They do not measure uncertainty across datasets. These small
   fixed-budget experiments cannot establish a general ranking.

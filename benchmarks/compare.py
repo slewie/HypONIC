@@ -2,6 +2,7 @@
 import csv
 from math import cos, isfinite, pi
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from time import perf_counter
 
 import numpy as np
@@ -73,11 +74,24 @@ def search(method, batch, seed, space, budget, evaluate):
 
 
 def run(task, method, batch, seed, checkpoints):
+    return list(observations(task, method, batch, seed, checkpoints))
+
+
+def observations(task, method, batch, seed, checkpoints):
     model = Diabetes() if task == "diabetes" else None
     space = {f"x{i}": (0.0, 1.0) for i in range(2 if model else 5)}
     seen, rows, errors = set(), [], []
     calls, best, winner = 0, float("inf"), None
     start = perf_counter()
+
+    def snapshot(status="complete", failure=""):
+        return {
+            "task": task, "method": method, "batch": batch, "seed": seed,
+            "calls": calls, "unique": len(seen), "best": best if winner is not None else "",
+            "test": "", "fits": model.fits if model else 0, "errors": len(errors),
+            "reasons": "|".join(errors), "seconds": perf_counter() - start,
+            "refit_seconds": "", "status": status, "failure": failure,
+        }
 
     def evaluate(point):
         nonlocal calls, best, winner
@@ -88,48 +102,84 @@ def run(task, method, batch, seed, checkpoints):
             score = model.validate(config) if model else numerical(task, config)
             if not isfinite(score):
                 raise ValueError("nonfinite objective")
-        except Exception as exc:
+        except (ValueError, ArithmeticError, TimeoutError) as exc:
             errors.append(type(exc).__name__)
             score = float("inf")
         if score < best:
             best, winner = score, config
         if calls in checkpoints:
-            rows.append(dict(task=task, method=method, batch=batch, seed=seed,
-                             calls=calls, unique=len(seen), best=best, test="",
-                             fits=model.fits if model else 0, errors=len(errors),
-                             reasons="|".join(errors), seconds=perf_counter() - start,
-                             refit_seconds=""))
+            rows.append(snapshot("complete" if winner is not None else "no_valid_score"))
+        # Random has no feedback and initializes with a single draw. Keep it
+        # drawing after a failed first call. Only real scores can win above.
+        if method == "random" and not isfinite(score):
+            return np.finfo(float).max
         return score
 
-    search(method, batch, seed, space, checkpoints[-1], evaluate)
-    if calls != checkpoints[-1] or winner is None:
-        raise RuntimeError(f"Incomplete run {task} {method} {seed}: {calls}, {errors}")
+    try:
+        search(method, batch, seed, space, checkpoints[-1], evaluate)
+    except (Exception, KeyboardInterrupt) as exc:
+        yield from (row for row in rows if row["calls"] < calls)
+        if isinstance(exc, ValueError) and calls and calls == len(errors):
+            yield snapshot("no_valid_score", type(exc).__name__)
+            return
+        yield snapshot("search_failed", type(exc).__name__)
+        raise
+
+    if winner is None or calls != checkpoints[-1]:
+        yield from (row for row in rows if row["calls"] < calls)
+        yield snapshot("no_valid_score" if winner is None else "incomplete")
+        return
+    yield from rows[:-1]
+    final = rows[-1]
     if model:
         refit_start = perf_counter()
-        rows[-1]["test"] = model.test(winner)
-        rows[-1]["fits"] = model.fits
-        rows[-1]["refit_seconds"] = perf_counter() - refit_start
-    return rows
+        try:
+            test = model.test(winner)
+            if not isfinite(test):
+                raise ValueError("nonfinite test loss")
+            final["test"] = test
+        except (Exception, KeyboardInterrupt) as exc:
+            final.update(status="refit_failed", failure=type(exc).__name__,
+                         fits=model.fits, refit_seconds=perf_counter() - refit_start)
+            yield final
+            if not isinstance(exc, (ValueError, ArithmeticError, TimeoutError)):
+                raise
+            return
+        final.update(fits=model.fits, refit_seconds=perf_counter() - refit_start)
+    yield final
 
 
 def suite():
     for task in ("sphere", "rastrigin", "diabetes"):
         print(task, flush=True)
         if task == "diabetes":
-            yield from run(task, "default", 1, 0, (1,))
+            yield from observations(task, "default", 1, 0, (1,))
         for seed in range(5 if task == "diabetes" else 20):
             for method, batch in METHODS:
-                yield from run(task, method, batch, seed, (20,) if task == "diabetes" else CHECKPOINTS)
+                yield from observations(task, method, batch, seed, (20,) if task == "diabetes" else CHECKPOINTS)
 
 
 def main():
     optuna.logging.set_verbosity(optuna.logging.WARNING)
-    with threadpool_limits(limits=1):
-        rows = list(suite())
-    with (ROOT / "runs.csv").open("w", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, fieldnames=rows[0], lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
+    with NamedTemporaryFile(
+        mode="w", newline="", encoding="utf-8", dir=ROOT,
+        prefix="runs-", suffix=".partial.csv", delete=False,
+    ) as file:
+        journal = Path(file.name)
+        print(f"Writing {journal.name}", flush=True)
+        writer = None
+        failed = False
+        with threadpool_limits(limits=1):
+            for row in suite():
+                if writer is None:
+                    writer = csv.DictWriter(file, fieldnames=row, lineterminator="\n")
+                    writer.writeheader()
+                writer.writerow(row)
+                file.flush()
+                failed |= row["status"] != "complete"
+    if failed or writer is None:
+        raise RuntimeError(f"Incomplete benchmark. Inspect {journal.name}")
+    journal.replace(ROOT / "runs.csv")
     from .report import main as summarize
     summarize()
 
