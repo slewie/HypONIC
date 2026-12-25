@@ -131,3 +131,21 @@ From a checkout with the reference dependencies installed, run
 the runner and a fresh output directory. Rebuild the [short report](results.md)
 with `python -m benchmarks.llama_cpp.report --directory build/reference`, substituting
 your output directory. Omitting the directory uses the checked-in measurements.
+
+
+## Transfer and break-even
+
+Keep all final 20-call selections, including any that failed on fresh short runs.
+Re-evaluate their unique IDs and default on PP1024 and TG128 in three new shuffled
+rounds (seed 963), with identical limits and no retuning. Run
+`python -m benchmarks.llama_cpp.transfer live` with the same arguments and output
+directory as the search. Rebuild the [transfer report](transfer.md) using
+`python -m benchmarks.llama_cpp.transfer replay` from the saved [measurements](transfer.csv).
+
+For one resident model and repeated work of fixed size, approximate seconds by
+`prompt_tokens / PP + generated_tokens / TG` using each profile's confirmed medians.
+Divide one run's search seconds plus its three short rechecks by the estimated
+positive savings per request and round up. A selected point must pass all three
+short checks and all checks for the profile being priced. The research-only controls,
+grid and transfer measurements are accounted for separately. The formula assumes
+zero queueing and independent PP/TG rates. It cannot predict actual serving latency.
