@@ -108,3 +108,9 @@ class PrintableProperty:
     def __call__(self, *args, **kwargs):
         print(self.__text)
         return self.__text
+
+
+def probability_metric(metric: Callable) -> Callable:
+    """Mark a metric accepting predict_proba output and a labels keyword."""
+    metric.requires_proba = True
+    return metric

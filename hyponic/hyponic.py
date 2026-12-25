@@ -19,7 +19,8 @@ class HypONIC:
     Main class for hyperparameter optimization.
     """
 
-    def __init__(self, model, X, y, metric: Callable | str | None = None, optimizer=None, **kwargs):
+    def __init__(self, model, X, y, metric: Callable | str | None = None, optimizer=None, *,
+                 scoring=None, problem_type=None, **kwargs):
         self.model = model
         try:
             self.X = np.array(X)
@@ -27,43 +28,31 @@ class HypONIC:
         except Exception as e:
             raise Exception(f"X and y must be convertible to numpy array. Error: {e}")
 
-        if isinstance(metric, str):
-            # Try to get metric from the METRICS_DICT
-            self.metric = METRICS_DICT.get(metric, None)
+        if metric is not None and scoring is not None:
+            raise ValueError("Choose either metric or scoring")
+        self.problem_type = ProblemIdentifier(self.y, problem_type, model).get_problem_type()
+        if scoring is not None:
+            from sklearn.metrics import get_scorer
 
-            if self.metric is None:
-                raise Exception(f"Metric {metric} is not found.")
-        elif isinstance(metric, Callable):
-            self.metric = metric
-        elif metric is None:
-            # If metric is None, then try to get metric from the problem type
-            problem_type = ProblemIdentifier(self.y).get_problem_type()
-
-            match problem_type:
-                case ProblemType.REGRESSION:
-                    self.metric = METRICS_DICT["mse"]
-                case ProblemType.BINARY_CLASSIFICATION:
-                    self.metric = METRICS_DICT["binary_crossentropy"]
-                case ProblemType.MULTICLASS_CLASSIFICATION:
-                    self.metric = METRICS_DICT["log_loss"]
+            self.metric = get_scorer(scoring) if isinstance(scoring, str) else scoring
+            if not callable(self.metric):
+                raise TypeError("scoring must be an sklearn scorer name or callable")
+            self.minmax = "max"
         else:
-            raise Exception(f"Metric {metric} is not found.")
-
-        try:
-            self.minmax = self.metric.__getattribute__("minmax")
-        except AttributeError:
-            # If a metric does not have minmax attribute,
-            # then it is assumed to be a custom metric and will be minimized by default
-            warn(f"Metric {metric.__name__} does not have minmax attribute. Minimize by default.")
-            self.minmax = "min"
-
-        if kwargs is None:  # Default values for optimizer
-            kwargs = {"epoch": 10, "pop_size": 10}
-
-        if optimizer is None:
-            self.optimizer = IWPSO(**kwargs)
-        else:
-            self.optimizer = optimizer(**kwargs)
+            if metric is None:
+                metric = {
+                    ProblemType.REGRESSION: "mse",
+                    ProblemType.BINARY_CLASSIFICATION: "binary_crossentropy",
+                    ProblemType.MULTICLASS_CLASSIFICATION: "log_loss",
+                }[self.problem_type]
+            self.metric = METRICS_DICT.get(metric) if isinstance(metric, str) else metric
+            if not callable(self.metric):
+                raise ValueError(f"Unknown metric {metric!r}")
+            if not hasattr(self.metric, "minmax"):
+                warn("Undecorated metric defaults to minimization.", stacklevel=2)
+            self.minmax = getattr(self.metric, "minmax", "min")
+        self.scoring = scoring
+        self.optimizer = (optimizer or IWPSO)(**kwargs)
 
         self.hyperparams_optimized = None
         self.metric_optimized = None
@@ -90,8 +79,16 @@ class HypONIC:
         self.model.set_params(**hyperparams)
         self.model.fit(self.X, self.y)
 
-        y_pred = self.model.predict(self.X)
-        return self.metric(self.y, y_pred)  # TODO: maybe cross-validation could be used instead
+        return self._score(self.model, self.X, self.y)
+
+    def _score(self, model, X, y):
+        if self.scoring is not None:
+            return self.metric(model, X, y)
+        if getattr(self.metric, "requires_proba", False):
+            if not callable(getattr(model, "predict_proba", None)):
+                raise ValueError("This metric requires predict_proba. Use a probability model or metric='accuracy'.")
+            return self.metric(y, model.predict_proba(X), labels=model.classes_)
+        return self.metric(y, model.predict(X))
 
     def optimize(self, hyperparams: dict | None = None, verbose=False,
                  models_config=config.sklearn_models.models_dict) -> (dict, float):
@@ -104,7 +101,7 @@ class HypONIC:
         if verbose:
             print("Successfully created a space for hyperparameters optimization")
             print(f"Using {self.optimizer.__class__.__name__} optimizer")
-            print(f"Metric {self.metric.__name__} is subject to {self.minmax}imization")
+            print(f"Metric {getattr(self.metric, '__name__', self.scoring)} is subject to {self.minmax}imization")
             print(hyperspace)
 
         # Map hyperparameters to continuous space

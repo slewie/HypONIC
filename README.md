@@ -81,7 +81,7 @@ in that step.
 From the repository root in a fresh virtual environment, run
 
 ```bash
-python -m pip install . pytest
+python -m pip install ".[sklearn]" pytest
 python -m pytest -q
 ```
 
@@ -331,5 +331,3 @@ For the discrete space an automatic uniform mapping* to the continuous space is 
 non-numerical values is encoded first and then uniformly mapped to the continuous space.
 
 *is subject to change
-
-

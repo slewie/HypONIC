@@ -6,32 +6,35 @@ class ProblemType(Enum):
     """
     This class is used to identify the problem type using dataset. It can be used for regression and classification only
     """
+
     REGRESSION = 1
     BINARY_CLASSIFICATION = 2
     MULTICLASS_CLASSIFICATION = 3
 
 
 class ProblemIdentifier:
-    """
-    This class is used to identify the problem type using dataset. It can be used for regression and classification only
-    """
+    """Infer a single-output task, preferring explicit hints and estimator tags."""
 
-    def __init__(self, y):
-        self.y = y
+    def __init__(self, y, problem_type=None, model=None):
+        self.y = np.asarray(y)
+        self.problem_type = problem_type
+        self.model = model
 
     def get_problem_type(self):
-        """
-        This method identifies the problem type using number of classes and data type of y.
-        If number of classes is 2 and data type of y is int64, then it is a binary classification problem
-        If number of classes is more than 2 and data type of y is int64, then it is a multiclass classification problem
-        If data type of y is not int64, then it is a regression problem
-        """
-        target_type = type(self.y[0])
-        number_of_classes = len(np.unique(self.y))
-        if target_type in [np.int64, np.int32, np.int16, np.int8]:
-            if number_of_classes == 2:
-                return ProblemType.BINARY_CLASSIFICATION
-            else:
-                return ProblemType.MULTICLASS_CLASSIFICATION
-        else:
+        hint = self.problem_type
+        if isinstance(hint, ProblemType):
+            return hint
+        if hint is not None and hint != "classification":
+            try:
+                return ProblemType[hint.upper()]
+            except (KeyError, AttributeError) as exc:
+                raise ValueError(f"Unknown problem_type {hint!r}") from exc
+        if hint is None and hasattr(self.model, "__sklearn_tags__"):
+            hint = self.model.__sklearn_tags__().estimator_type
+        if hint is None:
+            hint = getattr(self.model, "_estimator_type", None)
+        if hint == "regressor" or (hint is None and self.y.dtype.kind == "f"):
             return ProblemType.REGRESSION
+        if len(np.unique(self.y)) == 2:
+            return ProblemType.BINARY_CLASSIFICATION
+        return ProblemType.MULTICLASS_CLASSIFICATION
