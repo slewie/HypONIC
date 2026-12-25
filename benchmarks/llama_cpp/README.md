@@ -321,3 +321,31 @@ on the table. They are not independent replications of the GPU measurements.
 
 The last command rebuilds the checked-in report. Pass `--source build/panels
 --out build/checks` to replay a local experiment.
+
+
+## Using a fixed budget
+
+[Budget results](budget.md) compare three changes. For the stationary replay,
+reserve the first of 20 calls for ID 63. Keep the distinct points among the first
+19 proposals in their original order and spend freed slots on a uniform sample
+without replacement from the remaining IDs. This is a hybrid baseline. It does
+not change optimizer feedback or use cached timings as fresh observations.
+
+For noisy selection, pool the six seed-0 lists on the training pass. For each task,
+remeasure default and the two fastest eligible alternatives. Use the median of
+three new process medians, then inspect the selected ID on the separate second
+pass. Rechecks cost extra and overlapping candidates share measurements.
+
+Finally, compare eight isolated processes against one grouped process with the
+same settings and tests, fixing batch and microbatch at 256. Grouping changes
+execution order and warm state. It cannot provide per-candidate peaks, so keep
+individual processes for memory checks. The [data](budget.json) include both
+the repeated finalists and grouped observations.
+
+```sh
+python -m benchmarks.llama_cpp.budget live --bench BENCH --model MODEL --source build/panels --out build/budget
+python -m benchmarks.llama_cpp.budget replay
+```
+
+The replay uses checked-in inputs by default. Supply `--source build/panels`
+and `--out build/budget` to use your own measurements.
