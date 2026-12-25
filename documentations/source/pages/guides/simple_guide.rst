@@ -34,8 +34,9 @@ Example
    }
 
    optimizer_kwargs = {
-       "epoch": 50,
-       "population_size": 50
+       "population_size": 4,
+       "max_evals": 8,
+       "seed": 42
    }
 
    hyponic = HypONIC(model, X, y, mse, PSO, **optimizer_kwargs)
@@ -76,6 +77,9 @@ accept a local random seed (``seed``) and an objective call limit
 Optimization
 ------------
 
-To optimize the hyperparameters of a model, you must first create an instance of the optimizer. Then you have to call the optimize method passing the hyperparameters to optimize and the metric to use.
-After optimization you can get the optimized parameters, the optimized metric and the optimized model.
-
+Pass the training partition to HypONIC and call optimize with a parameter
+space. Each candidate is evaluated on the same validation folds. Use
+``cv`` to select a splitter or a number of folds. The default is five.
+The optimized metric is the mean validation score. To evaluate the selected
+model on a separate test partition, call get_optimized_model. This fits one
+clone on the complete training partition and caches it for later calls.

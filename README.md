@@ -81,7 +81,7 @@ in that step.
 From the repository root in a fresh virtual environment, run
 
 ```bash
-python -m pip install ".[sklearn]" pytest
+python -m pip install ".[sklearn]" pytest pandas
 python -m pytest -q
 ```
 
@@ -133,55 +133,58 @@ underlying failures. The timing scripts in `experiments/` run separately.
 ```bash
 pip install hyponic
 ```
-## Minimal Example
-This is a minimal example for tuning hyperparameters of the `SVC` from `sklearn`.
-The default optimization is *Inertia Weight Particle Swarm Optimization* (IWPSO),
-as it has high applicability and has shown fast convergence.
+## Model selection
+
+Install the model search dependencies from a source checkout with
+`python -m pip install ".[sklearn]"`. This example uses a calibrated SVC
+because log loss requires class probabilities. The outer test set is used
+only after the search.
 
 ```python
-# 1. Import of the model, dataset, metric and optimizer
-#    with the algorithm of choice
-from sklearn.svm import SVC
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.datasets import load_wine
+from sklearn.metrics import log_loss
+from sklearn.model_selection import train_test_split
+from sklearn.svm import SVC
 
-from hyponic.hyponic import HypONIC
+from hyponic import HypONIC
 
-#    ...in this case, log_loss and Inertia Weight PSO
-from hyponic.metrics.classification import log_loss
-from hyponic.optimizers.swarm_based.PSO import IWPSO
-
-# 2. Creating the model and loading the dataset
-model = SVC()
 X, y = load_wine(return_X_y=True)
-
-# 3. Defining our problem
-hyperparams = {
-    "C": (0.01, 1),
-    "kernel": ["linear", "poly", "rbf", "sigmoid"],
-    "degree": [2, 3, 4, 5],
-}
-
-# 4. Parameterizing the optimizer
-optimizer_kwargs = {
-    "epoch": 10,
-    "population_size": 10,
-}
-
-# 5. Passing all to the optimizer
-hyponic = HypONIC(
-    model,
-    X, y,
-    log_loss,
-    optimizer=IWPSO,
-    **optimizer_kwargs
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, stratify=y, test_size=0.2, random_state=42
 )
-
-# 6. Solving for the given problem
-hyponic.optimize(hyperparams, verbose=True)
-print(hyponic.get_optimized_parameters())
-print(hyponic.get_optimized_metric())
-print(hyponic.get_optimized_model())
+model = CalibratedClassifierCV(SVC(), cv=3)
+search = HypONIC(
+    model, X_train, y_train, metric="log_loss", cv=3, refit=True, seed=42, max_evals=6
+)
+params, loss = search.optimize({"estimator__C": (0.01, 10.0)})
+print(params, loss, search.n_fits_)
+print(log_loss(y_test, search.get_optimized_model().predict_proba(X_test)))
 ```
+
+### Changes from 0.1.1
+
+`HypONIC(model, X, y, metric, optimizer, ...).optimize(space)` still returns
+`(params, score)`. The score is now the mean on validation folds instead of the
+training score. The default `cv=5` uses stratified folds for classification.
+You can also pass a splitter or an iterable of disjoint train/validation index
+pairs. All candidates use the same splits. Include preprocessing in a Pipeline.
+
+- Choose `metric=` for a HypONIC name or a function of targets and predictions.
+  Losses are minimized. Built-in cross-entropy metrics use `predict_proba`
+  and the fitted class order. Use `metric="accuracy"` for label-only classifiers.
+  Set `problem_type="regression"` or `"classification"` for ambiguous targets.
+- Use `scoring=` for an sklearn scorer name or a callable taking the estimator,
+  validation features and targets. Scores are maximized, including negative
+  losses such as `neg_log_loss`. Pass only one of `metric` and `scoring`.
+- `cv_results_` contains parameters, individual fold scores, means and standard
+  deviations in evaluation order. `n_fits_` counts top-level estimator fits.
+  The example performs 18 fold fits and one final fit. Internal calibration
+  fits are excluded.
+- Each fit uses a fresh clone. By default the first call to
+  `get_optimized_model()` fits the winner on all supplied training rows.
+  Set `refit=True` to do that during `optimize`. Both paths cache the result
+  in `best_estimator_` and leave the original estimator unchanged.
 
 ## Features
 *HypONIC* supports different nature inspired computing algorithms.

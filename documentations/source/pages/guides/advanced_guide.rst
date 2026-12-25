@@ -32,10 +32,10 @@ Example
 
    optimizer_kwargs = {
        "epoch": 10,
-       "pop_size": 10,
+       "population_size": 10,
    }
 
-   hyponic = HypONIC(model, X, y, optimizer=ABC, **optimizer_kwargs)
+   hyponic = HypONIC(model, X, y, metric="accuracy", optimizer=ABC, **optimizer_kwargs)
    hyponic.optimize(hyperparams, verbose=True)
    print(hyponic.get_optimized_parameters())
    print(hyponic.get_optimized_metric())
@@ -51,29 +51,41 @@ We have implemented default hyperparameters for several sklearn models. You can 
 
 .. code-block:: python
 
-   hyponic = HypONIC(SVC(), X, y)
+   hyponic = HypONIC(SVC(), X, y, metric="accuracy")
    hyponic.optimize()
    print(hyponic.get_optimized_parameters())
    print(hyponic.get_optimized_metric())
    print(hyponic.get_optimized_model())
 
-Our library tune the hyperparameters independently, so you can use the optimized model directly.
+Each candidate is fitted on fresh clones using the same validation splits.
+Keep a test partition outside the search. Calling get_optimized_model fits
+the winner once on all supplied training data and caches the result.
 
 Metrics
 -------
 
-In the example above, we don't use any metric, because library identifies problem type and automatically selects the metric based on target variable. Now it supports classification and regression problems. For regression problems, it uses mean squared error as metric. For binary classification problems, it uses binary crossentropy as metric. For multiclass classification problems, it uses log loss.  But if you want to use a specific metric, you can pass it as a parameter to the HypONIC class as function or string:
+Use accuracy with classifiers that only predict labels. By default, classifiers
+use binary cross-entropy or multiclass log loss and must provide class
+probabilities. Regressors default to mean squared error. The metric is
+averaged over validation folds.
 
 ::
 
+   from sklearn.calibration import CalibratedClassifierCV
+   from hyponic import log_loss
+
+   model = CalibratedClassifierCV(SVC(), cv=3)
    HypONIC(model, X, y, metric="log_loss")
    HypONIC(model, X, y, metric=log_loss)
 
-Also, you can create your custom metric function and pass it to the HypONIC class, you can mark it with @minimize or @maximize decorator. If you don't mark it, it will be considered as a metric to minimize.
+Also, you can create your custom metric function and pass it to the HypONIC class, you can mark it with @minimize_metric or @maximize_metric decorator. If you don't mark it, it will be considered as a metric to minimize.
 
 .. code-block:: python
 
-   @minimize
+   from hyponic import minimize_metric
+   from sklearn.metrics import accuracy_score
+
+   @minimize_metric
    def custom_metric(y_true, y_pred):
        return 1 - accuracy_score(y_true, y_pred)
 
@@ -111,5 +123,3 @@ The global best remains available. A new call to ``solve`` starts a fresh
 history and leaves the previous history's results intact.
 
 You can create your own optimizers by inheriting the BaseOptimizer class and overriding the evolve method. This method used for one iteration on the meta heuristic algorithm.
-
-

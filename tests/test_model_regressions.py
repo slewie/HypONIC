@@ -36,11 +36,6 @@ def test_mixed_categories_keep_their_types():
     assert dimension.get_value(1) == "auto"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="M2-02 model selection evaluates on the training rows",
-)
 def test_model_selection_scores_unseen_rows():
     class Memorizer:
         def set_params(self, **params):
