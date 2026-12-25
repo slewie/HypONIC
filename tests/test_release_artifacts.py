@@ -9,6 +9,8 @@ import pytest
 
 from scripts.check_dist import verify_release
 
+pytestmark = pytest.mark.release
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -79,6 +81,7 @@ def built_releases(tmp_path_factory):
     return root
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "wheel,source,problem",
     [

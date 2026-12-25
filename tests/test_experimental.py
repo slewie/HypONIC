@@ -9,6 +9,7 @@ import hyponic as hp
 ALGORITHMS = [hp.ABC, hp.ACO, hp.SA, hp.GWO, hp.CS]
 
 
+@pytest.mark.unit
 @pytest.mark.parametrize("algorithm", ALGORITHMS)
 @pytest.mark.parametrize("size", [1, 5])
 def test_best_pair_matches_call_log_in_both_directions(algorithm, size):
@@ -38,6 +39,7 @@ def test_best_pair_matches_call_log_in_both_directions(algorithm, size):
             assert len(log) == count
 
 
+@pytest.mark.unit
 @pytest.mark.parametrize("algorithm", ALGORITHMS)
 @pytest.mark.parametrize("direction,sign", [("min", 1), ("max", -1)])
 def test_initial_winner_survives_discarded_population(algorithm, direction, sign):
@@ -57,6 +59,7 @@ def test_initial_winner_survives_discarded_population(algorithm, direction, sign
     assert value == -sign
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("algorithm", ALGORITHMS)
 def test_negative_sklearn_scorer_selects_largest_value(algorithm):
     X = np.arange(12.0)[:, None]

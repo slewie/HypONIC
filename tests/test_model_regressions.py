@@ -7,6 +7,7 @@ from sklearn.base import BaseEstimator
 from hyponic import Discrete, HypONIC, binary_crossentropy, log_loss, rmsle
 
 
+@pytest.mark.unit
 def test_binary_loss_at_probability_endpoints():
     labels = np.array([0, 1])
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -14,24 +15,28 @@ def test_binary_loss_at_probability_endpoints():
     assert loss == pytest.approx(0.0)
 
 
+@pytest.mark.unit
 def test_multiclass_loss_uses_true_class_probabilities():
     probabilities = np.full((3, 3), 0.1)
     np.fill_diagonal(probabilities, 0.8)
     assert log_loss(np.arange(3), probabilities) == pytest.approx(-np.log(0.8))
 
 
+@pytest.mark.unit
 def test_rmsle_compares_log_transformed_values():
     y = np.array([0.0, 3.0])
     prediction = np.array([1.0, 1.0])
     assert rmsle(y, prediction) == pytest.approx(np.log(2.0))
 
 
+@pytest.mark.unit
 def test_mixed_categories_keep_their_types():
     dimension = Discrete([1, "auto"])
     assert dimension.get_value(0) == 1
     assert dimension.get_value(1) == "auto"
 
 
+@pytest.mark.integration
 def test_model_selection_scores_unseen_rows():
     class Memorizer(BaseEstimator):
         def __init__(self, dummy=None):

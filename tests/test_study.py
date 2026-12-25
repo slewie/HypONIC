@@ -3,6 +3,8 @@ import pytest
 
 import hyponic as hp
 
+pytestmark = pytest.mark.unit
+
 SPACE = {"x": (-2, 2), "y": [1, 2, 3]}
 
 

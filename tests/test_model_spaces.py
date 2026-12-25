@@ -16,6 +16,8 @@ from sklearn.tree import DecisionTreeRegressor
 import hyponic as hp
 from hyponic.config.sklearn_models import default_space, models_dict
 
+pytestmark = pytest.mark.integration
+
 X = np.arange(12.0)[:, None]
 Y = np.tile([1, 2], 6)
 

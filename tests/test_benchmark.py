@@ -4,6 +4,8 @@ import pytest
 
 from benchmarks.report import ROOT, report
 
+pytestmark = pytest.mark.integration
+
 
 def test_saved_report_and_budgets():
     with (ROOT / "runs.csv").open(encoding="utf-8") as file:
@@ -46,6 +48,7 @@ def test_failed_calls_and_duplicates_count(monkeypatch):
     assert (row["calls"], row["unique"], row["errors"], row["best"]) == (2, 1, 1, 1)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "method,batch", [("random", 1), ("iwpso", 10), ("tpe", 1), ("tpe", 10)]
 )

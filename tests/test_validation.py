@@ -12,6 +12,8 @@ from sklearn.tree import DecisionTreeClassifier
 
 from hyponic import HypONIC
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize("refit", [False, True])
 def test_one_fresh_estimator_per_candidate_and_fold(refit):

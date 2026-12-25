@@ -5,7 +5,10 @@ import pytest
 
 from hyponic import GA, IWPSO, PSO, Random
 
-pytestmark = pytest.mark.parametrize("algorithm", [PSO, IWPSO, GA, Random])
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.parametrize("algorithm", [PSO, IWPSO, GA, Random]),
+]
 
 
 def problem(function, direction="min"):

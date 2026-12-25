@@ -7,7 +7,10 @@ import pytest
 
 import hyponic as hp
 
+pytestmark = pytest.mark.release
 
+
+@pytest.mark.slow
 def test_readme_examples():
     readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
     examples = re.findall(r"```python\n(.*?)```", readme, re.DOTALL)
@@ -16,6 +19,7 @@ def test_readme_examples():
         subprocess.run([sys.executable, "-c", example], check=True)
 
 
+@pytest.mark.slow
 def test_plot_extra(monkeypatch):
     plt = pytest.importorskip("matplotlib.pyplot")
     shown = []

@@ -7,6 +7,7 @@ from sklearn.tree import DecisionTreeClassifier
 import hyponic as hp
 
 
+@pytest.mark.unit
 @pytest.mark.parametrize("method", ["iwpso", "pso", "ga", "random", hp.Random])
 def test_seeded_minimize_replays_a_mixed_space(method):
     def run():
@@ -33,6 +34,7 @@ def test_seeded_minimize_replays_a_mixed_space(method):
     assert run() == run()
 
 
+@pytest.mark.unit
 @pytest.mark.parametrize("budget", [1, 8, 9, 20])
 def test_random_stops_at_grid_exhaustion(budget):
     def run():
@@ -60,6 +62,7 @@ def test_random_stops_at_grid_exhaustion(budget):
     assert run() == run()
 
 
+@pytest.mark.unit
 def test_constant_continuous_axes_and_duplicate_choices():
     space = {"fixed": (1, 1), "a": [1, True, 1, "1"]}
     result = hp.minimize(lambda cfg: 0, space, method="random", seed=1)
@@ -68,6 +71,7 @@ def test_constant_continuous_axes_and_duplicate_choices():
     assert result.n_evals == 100
 
 
+@pytest.mark.unit
 def test_large_grid_is_sampled_lazily():
     space = {str(i): range(10) for i in range(25)}
     result = hp.minimize(
@@ -76,6 +80,7 @@ def test_large_grid_is_sampled_lazily():
     assert result.n_evals == 3
 
 
+@pytest.mark.integration
 def test_finite_model_search_reuses_solver_and_maximizes():
     X = np.arange(30)[:, None]
     search = hp.HypONIC(
@@ -97,6 +102,7 @@ def test_finite_model_search_reuses_solver_and_maximizes():
         assert params == search.cv_results_["params"][search.best_index_]
 
 
+@pytest.mark.unit
 def test_short_api_rejects_bad_options_before_calling_objective():
     def unexpected(cfg):
         pytest.fail("unexpected evaluation")
@@ -106,6 +112,7 @@ def test_short_api_rejects_bad_options_before_calling_objective():
             hp.minimize(unexpected, {"x": (0, 1)}, **options)
 
 
+@pytest.mark.unit
 def test_mutable_choices_are_isolated():
     choices = [{"x": 1}, {"x": 2}]
 
