@@ -12,6 +12,15 @@ from .data import ROOT, digest, read_table
 from .policy import CUTS, Policy
 
 
+def timing_batches(prompts):
+    """Use every question once in a common order, even for sorted input."""
+    order = np.random.default_rng(42).permutation(len(prompts))
+    return [
+        [prompts[i] for i in order[start : start + 256]]
+        for start in range(0, len(order), 256)
+    ]
+
+
 def decisions(router, prompts, rows):
     estimates = router.predict_grid(prompts)
     policies = [Policy(**r["policy"]) for r in rows]
@@ -31,19 +40,22 @@ def decisions(router, prompts, rows):
     sweep = np.stack([route(p) for p in curve])
     # Time a single policy including text processing, without the validation cache.
     timing = {}
-    batch = prompts[:256]
+    batches = timing_batches(prompts)
     for policy, mask in zip(policies, actions):
         key = (policy.kind, policy.vocab, policy.alpha)
         if key in timing:
             continue
-        direct = router.decide(batch, policy, stream=1)
-        if not np.array_equal(direct, mask[: len(batch)]):
+        # Check the full original stream before timing. A coin flip uses an
+        # order-dependent RNG stream, so shuffled batches cannot supply actions.
+        direct = router.decide(prompts, policy, stream=1)
+        if not np.array_equal(direct, mask):
             raise ValueError("Inconsistent decisions")
         durations = []
         for _ in range(3):
             start = perf_counter()
-            router.decide(batch, policy, stream=1)
-            durations.append((perf_counter() - start) * 1e6 / len(batch))
+            for batch in batches:
+                router.decide(batch, policy, stream=1)
+            durations.append((perf_counter() - start) * 1e6 / len(prompts))
         timing[key] = np.median(durations)
     times = [timing[p.kind, p.vocab, p.alpha] for p in policies]
     return actions, sweep, np.array(times)

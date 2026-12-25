@@ -183,6 +183,14 @@ Each distinct ID keeps its weight, including five repeated prompt texts.
 Identical repeated IDs count once, conflicting IDs abort. Missing answers,
 scores or prices exclude the pair. A zero score is a valid observation.
 
+### Routing time
+
+To avoid timing just the first task in ID order, each timed pass covers all
+held-out questions in the same seeded permutation. We include the last
+partial batch and weight each question equally. Timing passes discard their
+outputs. The replay scores the original order, including the original random
+stream for the coin policy. These measurements describe batched CPU routing.
+
 ### Selection and frozen records
 
 Run `python -m benchmarks.routerbench.compare` after preparation. This reads

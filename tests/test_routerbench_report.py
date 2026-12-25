@@ -7,6 +7,7 @@ import pytest
 
 from benchmarks.routerbench.compare import runs
 from benchmarks.routerbench.protocol import TARGETS, Outcomes
+from benchmarks.routerbench.replay import timing_batches
 from benchmarks.routerbench.report import aggregate, paired_intervals
 
 pytestmark = pytest.mark.integration
@@ -71,3 +72,14 @@ def test_saved_runs_cover_every_validation_pair():
         assert int(r["unique"]) <= int(r["calls"]) == int(r["budget"])
         assert int(r["errors"]) == 0
     assert all(0 <= int(r["strong_calls"]) <= splits["test"]["rows"] for r in results)
+
+
+def test_timing_covers_sorted_prompts_and_partial_batch():
+    prompts = [
+        f"{family} {i}" for family in ("arc", "hellaswag", "mmlu") for i in range(257)
+    ]
+    batches = timing_batches(prompts)
+    assert batches == timing_batches(prompts)
+    assert [len(batch) for batch in batches] == [256, 256, 256, 3]
+    assert set(p.split()[0] for p in batches[0]) == {"arc", "hellaswag", "mmlu"}
+    assert sorted(p for batch in batches for p in batch) == sorted(prompts)

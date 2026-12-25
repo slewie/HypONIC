@@ -209,8 +209,9 @@ def tables(directory, frozen, masks, times, inputs, outcomes, summary, hits, pri
             f"took {frozen['prepare_seconds']:.2f} s. Search time ends at the checkpoint score. "
             "It includes proposal generation and scoring, with fitted predictions shared. "
             "These CPU measurements are specific to this run. Route time includes text "
-            "processing for a single policy, measured as the median of three warm batches "
-            "of up to 256 prompts, divided by batch size. Timing is shared by thresholds "
+            "processing for a single policy. After warm-up, we time three full passes "
+            "in the same shuffled order (seed 42), in batches of up to 256 prompts. "
+            "We divide median elapsed time by the full question count. Timing is shared by thresholds "
             "of the same predictor. The replay made no paid calls.",
             "",
             "Both targets use the same proposals. Below, validation cost and test ranges "

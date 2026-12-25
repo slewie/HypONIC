@@ -58,7 +58,7 @@ Intervals are paired 95% group bootstrap intervals for differences from GPT-4 in
 
 ## Search cost and variation across seeds
 
-Shared fitting took 32.97 s and validation preparation took 3.21 s. Search time ends at the checkpoint score. It includes proposal generation and scoring, with fitted predictions shared. These CPU measurements are specific to this run. Route time includes text processing for a single policy, measured as the median of three warm batches of up to 256 prompts, divided by batch size. Timing is shared by thresholds of the same predictor. The replay made no paid calls.
+Shared fitting took 32.97 s and validation preparation took 3.21 s. Search time ends at the checkpoint score. It includes proposal generation and scoring, with fitted predictions shared. These CPU measurements are specific to this run. Route time includes text processing for a single policy. After warm-up, we time three full passes in the same shuffled order (seed 42), in batches of up to 256 prompts. We divide median elapsed time by the full question count. Timing is shared by thresholds of the same predictor. The replay made no paid calls.
 
 Both targets use the same proposals. Below, validation cost and test ranges are for the primary selection. Distinct counts refer to parameter settings, which can produce identical actions. TPE suffixes denote feedback batch size.
 
@@ -67,20 +67,20 @@ Both targets use the same proposals. Below, validation cost and test ranges are 
 | GPT-3.5 | 1 | 1.0 | 0 | 0.0001 | 0.01 | 0.1699 | 64.13 to 64.13 | 0.1670 to 0.1670 |
 | GPT-4 | 1 | 1.0 | 0 | 0.0001 | 0.01 | 1.7111 | 83.47 to 83.47 | 1.6827 to 1.6827 |
 | Length | 202 | 202.0 | 0 | 0.1097 | 0.11 | 1.5326 | 82.57 to 82.57 | 1.4962 to 1.4962 |
-| Grid | 688 | 688.0 | 0 | 0.0487 | 77.45 | 1.6182 | 82.12 to 82.12 | 1.5859 to 1.5859 |
-| Coin | 101 | 101.0 | 0 | 0.0133 | 0.11 | 1.6387 | 81.62 to 82.93 | 1.5634 to 1.6291 |
-| Random | 20 | 20.0 | 0 | 0.0045 | 82.55 | 1.6435 | 82.12 to 83.10 | 1.5859 to 1.6404 |
-| Random | 60 | 60.0 | 0 | 0.0119 | 80.13 | 1.6303 | 82.12 to 82.73 | 1.5848 to 1.6184 |
-| Random | 200 | 200.0 | 0 | 0.0399 | 79.68 | 1.6194 | 82.12 to 82.53 | 1.5848 to 1.6002 |
-| TPE-1 | 20 | 20.0 | 0 | 0.0466 | 80.90 | 1.6452 | 82.18 to 83.24 | 1.5848 to 1.6626 |
-| TPE-1 | 60 | 57.2 | 0 | 0.2142 | 81.34 | 1.6256 | 82.12 to 82.55 | 1.5848 to 1.6047 |
-| TPE-1 | 200 | 133.9 | 0 | 0.8489 | 81.25 | 1.6191 | 82.12 to 82.36 | 1.5848 to 1.5859 |
-| TPE-10 | 20 | 20.0 | 0 | 0.0391 | 83.40 | 1.6452 | 82.18 to 83.18 | 1.5848 to 1.6566 |
-| TPE-10 | 60 | 59.2 | 0 | 0.2010 | 83.09 | 1.6274 | 82.18 to 82.57 | 1.5848 to 1.6002 |
-| TPE-10 | 200 | 156.8 | 0 | 0.8368 | 83.48 | 1.6204 | 82.12 to 82.53 | 1.5848 to 1.6002 |
-| IWPSO | 20 | 19.5 | 0 | 0.0040 | 83.86 | 1.6634 | 82.12 to 83.43 | 1.5859 to 1.6784 |
-| IWPSO | 60 | 47.9 | 0 | 0.0109 | 82.25 | 1.6450 | 82.12 to 83.00 | 1.5859 to 1.6354 |
-| IWPSO | 200 | 93.3 | 0 | 0.0346 | 81.52 | 1.6284 | 82.12 to 82.61 | 1.5848 to 1.6078 |
+| Grid | 688 | 688.0 | 0 | 0.0487 | 131.25 | 1.6182 | 82.12 to 82.12 | 1.5859 to 1.5859 |
+| Coin | 101 | 101.0 | 0 | 0.0133 | 0.10 | 1.6387 | 81.62 to 82.93 | 1.5634 to 1.6291 |
+| Random | 20 | 20.0 | 0 | 0.0045 | 139.83 | 1.6435 | 82.12 to 83.10 | 1.5859 to 1.6404 |
+| Random | 60 | 60.0 | 0 | 0.0119 | 139.45 | 1.6303 | 82.12 to 82.73 | 1.5848 to 1.6184 |
+| Random | 200 | 200.0 | 0 | 0.0399 | 137.14 | 1.6194 | 82.12 to 82.53 | 1.5848 to 1.6002 |
+| TPE-1 | 20 | 20.0 | 0 | 0.0466 | 143.86 | 1.6452 | 82.18 to 83.24 | 1.5848 to 1.6626 |
+| TPE-1 | 60 | 57.2 | 0 | 0.2142 | 140.52 | 1.6256 | 82.12 to 82.55 | 1.5848 to 1.6047 |
+| TPE-1 | 200 | 133.9 | 0 | 0.8489 | 142.10 | 1.6191 | 82.12 to 82.36 | 1.5848 to 1.5859 |
+| TPE-10 | 20 | 20.0 | 0 | 0.0391 | 149.30 | 1.6452 | 82.18 to 83.18 | 1.5848 to 1.6566 |
+| TPE-10 | 60 | 59.2 | 0 | 0.2010 | 145.48 | 1.6274 | 82.18 to 82.57 | 1.5848 to 1.6002 |
+| TPE-10 | 200 | 156.8 | 0 | 0.8368 | 147.99 | 1.6204 | 82.12 to 82.53 | 1.5848 to 1.6002 |
+| IWPSO | 20 | 19.5 | 0 | 0.0040 | 146.91 | 1.6634 | 82.12 to 83.43 | 1.5859 to 1.6784 |
+| IWPSO | 60 | 47.9 | 0 | 0.0109 | 142.88 | 1.6450 | 82.12 to 83.00 | 1.5859 to 1.6354 |
+| IWPSO | 200 | 93.3 | 0 | 0.0346 | 141.26 | 1.6284 | 82.12 to 82.61 | 1.5848 to 1.6078 |
 
 ## Paired comparisons at the same proposal budget
 
