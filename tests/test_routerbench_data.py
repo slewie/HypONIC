@@ -1,8 +1,9 @@
+import json
 from copy import deepcopy
 
 import pytest
 
-from benchmarks.routerbench.data import columns, group_key, normalize, store
+from benchmarks.routerbench.data import columns, group_key, normalize, read_table, store
 
 pytestmark = pytest.mark.unit
 
@@ -22,12 +23,18 @@ def questions():
 
 def test_repeated_builds_and_changed_test_labels(tmp_path):
     rows = questions()
-    rows.append(("variant", "mmlu", "WHICH planet a?\nA) 2", [0, 1], [1, 2]))
+    rows.append(("variant", "mmlu", "WHICH planet a?\nA) 2\x85here", [0, 1], [1, 2]))
     parts, stats = normalize(rows)
     assert stats["kept"] == len(rows)
     assert group_key(rows[0][2]) == group_key(rows[-1][2])
     manifest = store(parts, tmp_path)
     assert manifest == store(normalize(reversed(rows))[0], tmp_path)
+    # A Unicode NEXT LINE inside a real prompt must survive a JSONL round trip.
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"splits": manifest}), encoding="utf-8"
+    )
+    for name, split in parts.items():
+        assert read_table(tmp_path, name, "inputs") == [row for row, _ in split]
     test_ids = {row[0] for row, _ in parts["test"]}
     changed = deepcopy(rows)
     for key, _, _, scores, costs in changed:

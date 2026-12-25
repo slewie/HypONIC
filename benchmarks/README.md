@@ -10,6 +10,9 @@ Run **`python -m benchmarks.compare`** to replace [runs.csv](runs.csv) and
 [results.md](results.md). To rebuild just the tables from the saved measurements,
 use `python -m benchmarks.report`. No downloads of datasets or credentials are needed.
 
+See [Offline routing on RouterBench](routerbench/README.md) for a separate
+experiment on model selection under cost and accuracy constraints.
+
 ## Protocol
 
 * Each method starts from its own seeded generator. Seeds pair runs, not initial points.

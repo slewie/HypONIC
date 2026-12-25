@@ -51,3 +51,13 @@ def test_study_reopens_without_charging_simulated_prices(routing, tmp_path):
             (t.params, t.value) for t in expected.trials
         ]
         assert log.budget.confirmed == 0
+
+
+def test_synthetic_router_example(capsys):
+    from examples.routerbench import main
+
+    main()
+    output = capsys.readouterr().out
+    assert "Synthetic data, arbitrary cost units" in output
+    assert "Always strong  12 correct, cost 60" in output
+    assert "IWPSO router   12 correct, cost 36" in output

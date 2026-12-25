@@ -1,6 +1,6 @@
 # Offline routing on RouterBench
 
-[Results and intervals](results.md) · [Per-seed results](runs.csv)
+[Results and intervals](results.md) · [Per-seed results](runs.csv) · [Reproduction](#reproduction)
 
 ## Findings on 4,887 held-out questions
 
@@ -33,6 +33,48 @@ and IWPSO reached 77.75% at 71.35%. Both met the cap in all ten runs.
 These historical estimates omit the cost of serving the router itself.
 Results are specific to two model versions, three task families and one
 grouped split.
+
+## Reproduction
+
+Run these commands from the repository root. The [small example](../../examples/routerbench.py)
+uses synthetic questions and arbitrary cost units. Once installed it runs
+offline without Optuna, Matplotlib, model keys or a dataset download.
+
+```sh
+python -m pip install ".[sklearn]"
+python -m examples.routerbench
+```
+
+For the full replay, use a fresh CPython 3.13.13 environment and the
+[reference versions](requirements.txt). Save the [pinned 0-shot file](https://huggingface.co/datasets/withmartian/routerbench/resolve/784021482c3f320c6619ed4b3bb3b41a21424fcb/routerbench_0shot.pkl)
+(about 100 MB) at `build/routerbench/routerbench_0shot.pkl`, creating the
+directory if needed. The four modules run locally. Repeating them replaces
+generated files under `build/routerbench/`. Copy any earlier runs you want
+to keep before starting.
+
+```sh
+python -m pip install . -r benchmarks/routerbench/requirements.txt
+python -m benchmarks.routerbench.data
+python -m benchmarks.routerbench.compare
+python -m benchmarks.routerbench.replay
+python -m benchmarks.routerbench.report
+```
+
+1. Check the generated manifest against [manifest.json](manifest.json).
+   Preparation rejects a different source checksum. A revised dataset or a
+   different pickle layout needs a separate review of the converter.
+   When checking the JSON lines independently, iterate over the file or
+   split on LF. Two U+0085 characters occur inside prompts and Python's
+   `str.splitlines()` would split those records.
+2. Compare the 268 validation choices with [selections.csv](selections.csv)
+   before evaluating the test set. Preserve the journal and frozen selections
+   together. An independent run without the test files reproduced all 9,902
+   validation proposals and scores.
+3. Replay saves decisions to `choices.npz` before the report reads the test
+   labels. Compare [runs.csv](runs.csv) by column, excluding `search_s` and
+   `route_us`. A clean replay reproduced every choice, hit count, cost and
+   pass flag. Timings vary with hardware and load. Numerical libraries can
+   affect threshold decisions, and plot rendering can vary by environment.
 
 ## Protocol fixed before scoring the holdout
 
@@ -120,10 +162,7 @@ sending only 3 and 4. The first of those two wins both comparisons.
 
 ### Input provenance and split
 
-[Download the pinned file](https://huggingface.co/datasets/withmartian/routerbench/resolve/784021482c3f320c6619ed4b3bb3b41a21424fcb/routerbench_0shot.pkl)
-into `build/routerbench/routerbench_0shot.pkl`. Run
-`python -m benchmarks.routerbench.data` from the checkout. The converter
-checks [SHA-256 and revision](manifest.json), reads the fixed table's primitive
+The converter checks the [pinned SHA-256](manifest.json), reads the table's primitive
 values with `pickletools` without executing the pickle, and writes separate
 input and outcome JSON lines per split. Compare the generated manifest to
 the checked-in one. No downloaded data is required for the tests.
