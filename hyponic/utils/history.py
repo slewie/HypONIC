@@ -14,6 +14,8 @@ class History:
         self.optimizer = kwargs['optimizer']
         self.epoch = kwargs['epoch']
         self.population_size = kwargs['population_size']
+        self._initial_best = None
+        self._completed = 0
 
         self.global_best_list = np.zeros((self.epoch, self.optimizer.dimensions))  # coordinates of the global best
         self.global_best_fitness_list = np.zeros(self.epoch)  # fitness of the global best
@@ -21,39 +23,72 @@ class History:
         self.current_best_fitness_list = np.zeros(self.epoch)  # fitness of the current best
         self.epoch_time_list = np.zeros(self.epoch)  # time of the current epoch
 
+    def record_initial_best(self):
+        """Snapshot this run without counting initialization as an epoch."""
+        self._initial_best = self.optimizer.get_best_solution(), self.optimizer.get_best_score()
+
     def update_history(self, epoch, epoch_time):
         """
         This method updates the history of the optimizer
         """
+        best = self.optimizer.get_best_score()
+        current = self.optimizer.get_current_best_score() if self.optimizer.tracks_current_best else best
+        if isinstance(best, int) or isinstance(current, int):
+            self.global_best_fitness_list = self.global_best_fitness_list.astype(object, copy=False)
+            self.current_best_fitness_list = self.current_best_fitness_list.astype(object, copy=False)
         self.global_best_list[epoch] = self.optimizer.get_best_solution()
-        self.global_best_fitness_list[epoch] = self.optimizer.get_best_score()
-        self.current_best_list[epoch] = self.optimizer.get_best_solution()
-        self.current_best_fitness_list[epoch] = self.optimizer.get_best_score()
+        self.global_best_fitness_list[epoch] = best
+        if current is None:
+            self.current_best_list[epoch] = np.nan
+            self.current_best_fitness_list[epoch] = np.nan
+        elif self.optimizer.tracks_current_best:
+            self.current_best_list[epoch] = self.optimizer.get_current_best_solution()
+            self.current_best_fitness_list[epoch] = current
+        else:
+            self.current_best_list[epoch] = self.global_best_list[epoch]
+            self.current_best_fitness_list[epoch] = self.global_best_fitness_list[epoch]
         self.epoch_time_list[epoch] = epoch_time
+        self._completed = epoch + 1
 
     def get_history(self) -> dict:
         """
         This method returns the history of the optimizer
         """
-        return {
+        history = {
             'global_best_list': self.global_best_list,
             'global_best_fitness_list': self.global_best_fitness_list,
             'current_best_list': self.current_best_list,
             'current_best_fitness_list': self.current_best_fitness_list,
             'epoch_time_list': self.epoch_time_list
         }
+        # A failed initialization must not expose preallocated zeros as results.
+        if not self._completed:
+            return {key: values[:0] for key, values in history.items()}
+        return history
 
     def get_global_best(self) -> tuple:
         """
         This method returns the global best
         """
-        return self.global_best_list[-1], self.global_best_fitness_list[-1]
+        if not self._completed:
+            if self._initial_best is None:
+                return None, None
+            point, score = self._initial_best
+            return point.copy(), score
+        last = self._completed - 1
+        return self.global_best_list[last].copy(), self.global_best_fitness_list[last]
 
     def get_current_best(self) -> tuple:
         """
         This method returns the current best
         """
-        return self.current_best_list[-1], self.current_best_fitness_list[-1]
+        if not self._completed:
+            return self.get_global_best()
+        last = self._completed - 1
+        score = self.current_best_fitness_list[last]
+        if isinstance(score, (float, np.floating)) and np.isnan(score):
+            return None, None
+        return self.current_best_list[last].copy(), score
 
     @staticmethod
     def visualize(func):

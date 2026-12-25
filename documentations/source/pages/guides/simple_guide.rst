@@ -66,9 +66,12 @@ All optimizers have a common parameters, such as:
    + early_stopping: number of iterations without improvement to stop the optimization
    + minmax: 'min' or 'max', depending on whether the problem is a minimization or maximization problem
    + verbose: True or False, depending on whether you want to print the progress of the optimization
-   + mode: 'single' or 'multithread', depending on whether to use multithreading or not
-   + n_workers: number of workers to use in multithreading mode
-   + early_stopping: number of epochs to wait before stopping the optimization process. If None, then early stopping is not used
+   + mode: 'single' or 'multithread'
+   + n_workers: positive worker count for optimizers that use threaded initialization
+
+PSO, IWPSO and GA evaluate objectives sequentially in both modes. They also
+accept a local random seed (``seed``) and an objective call limit
+(``max_evals``). The limit includes the initial population and failed calls.
 
 Optimization
 ------------

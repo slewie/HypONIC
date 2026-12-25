@@ -1,10 +1,11 @@
-from hyponic.optimizers.base_optimizer import BaseOptimizer
+from fractions import Fraction
 
 import numpy as np
-import numexpr as ne
+
+from hyponic.optimizers.base_optimizer import GenerationalOptimizer
 
 
-class GA(BaseOptimizer):
+class GA(GenerationalOptimizer):
     """
     Genetic Algorithm(GA)
 
@@ -31,98 +32,109 @@ class GA(BaseOptimizer):
 
     def __init__(self, epoch: int = 10, population_size: int = 10, minmax: str = None,
                  verbose: bool = False, mode: str = 'single', n_workers: int = 4, early_stopping: int | None = None,
-                 **kwargs):
+                 *, seed: int | None = None, max_evals: int | None = None, **kwargs):
         """
-                :param epoch: number of iterations
-                :param population_size: number of individuals in the population
-                :param minmax: 'min' or 'max', depending on whether the problem is a minimization or maximization problem
-                :param verbose: whether to print the progress, default is False
-                :param mode: 'single' or 'multithread', depending on whether to use multithreading or not
-                :param n_workers: number of workers to use in multithreading mode
-                :param early_stopping: number of epochs to wait before stopping the optimization process. If None, then early
-                stopping is not used
+        :param seed: seed for the local generator, reset on each solve
+        :param max_evals: cap on objective calls, including the initial population
+        :param epoch: number of iterations
+        :param population_size: number of individuals in the population
+        :param minmax: 'min' or 'max', depending on whether the problem is a minimization or maximization problem
+        :param verbose: whether to print the progress, default is False
+        :param mode: 'single' or 'multithread'. Both modes evaluate objectives sequentially.
+        :param n_workers: positive worker count accepted for compatibility only
+        :param early_stopping: number of epochs to wait before stopping the optimization process. If None, then early
+        stopping is not used
         """
-        super().__init__(**kwargs)
+        super().__init__(minmax=minmax, seed=seed, max_evals=max_evals, **kwargs)
         self.epoch = epoch
         self.population_size = population_size
-        self.minmax = minmax
         self.verbose = verbose
         self.mode = mode
         self.n_workers = n_workers
         self.early_stopping = early_stopping
+        self._reset_results()
 
+    def _reset_results(self):
         self.population = None
         self.scores = None
         self.best_score = None
         self.best_solution = None
 
     def initialize(self, problem_dict):
+        self._reset_results()
         super().initialize(problem_dict)
 
-        self.population = np.random.uniform(low=self.lb, high=self.ub, size=(self.population_size, self.dimensions))
-        self.scores = np.array([self.function(self.population[i]) for i in range(self.population_size)])
+        self.population = self.coords
+        self.scores = self._evaluate_population(self.population)
 
-        best_idx = self._argminmax()(self.scores)
-        self.best_score = self.scores[best_idx]
-        self.best_solution = self.population[best_idx]
+        self.best_score = self.get_current_best_score()
+        self.best_solution = self.get_current_best_solution()
+        self.history.record_initial_best()
+
+    def _selection_probabilities(self):
+        """Linear roulette weights relative to the worst finite parent."""
+        if self.scores.dtype == object:
+            # Subtract exactly before converting ratios to probabilities. Large
+            # neighboring integers can otherwise become indistinguishable.
+            valid = np.array([isinstance(x, int) or np.isfinite(x) for x in self.scores])
+            values = [Fraction(x) for x in self.scores[valid]]
+            worst = max(values) if self.minmax == "min" else min(values)
+            distances = [abs(x - worst) for x in values]
+            total = sum(distances)
+            if not total:
+                return valid / valid.sum()
+            weights = np.zeros(len(self.scores))
+            weights[valid] = [float(d / total) for d in distances]
+            return weights
+
+        valid = np.isfinite(self.scores)
+        values = self.scores[valid]
+        # Scale before subtraction to avoid overflow across the float range.
+        scale = np.max(np.abs(values))
+        if scale:
+            values = values / scale
+        weights = np.zeros_like(self.scores, dtype=float)
+        if self.minmax == "min":
+            weights[valid] = values.max() - values
+        else:
+            weights[valid] = values - values.min()
+        total = weights.sum()
+        if total == 0:
+            return valid / valid.sum()
+        return weights / total
 
     def evolve(self, epoch):
-        next_population = np.zeros_like(self.population)
-        next_scores = np.zeros(self.population_size)
+        # Keep the elite in the parent pool without charging another evaluation.
+        current = self.get_current_best_score()
+        if current is None or self._is_better(self.best_score, current):
+            worst = np.argmax(self.scores) if self.minmax == "min" else np.argmin(self.scores)
+            self.population[worst] = self.best_solution
+            self.scores[worst] = self.best_score
 
-        # Elitism: keep the best solution from the previous generation
-        best_idx = self._argminmax()(self.scores)
-        next_population[0] = self.population[best_idx]
-        next_scores[0] = self.scores[best_idx]
+        size = self._batch_size()
+        parents = self.rng.choice(len(self.scores), size=(size, 2), p=self._selection_probabilities())
+        offspring = np.empty((size, self.dimensions))
+        strength = 0.5 * self.intervals
+        for child, (first, second) in zip(offspring, parents):
+            # A single gene can mutate but has no internal crossover point.
+            split = self.rng.integers(1, self.dimensions) if self.dimensions > 1 else 1
+            child[:split] = self.population[first, :split]
+            child[split:] = self.population[second, split:]
+            child += self._mutation(strength)
+        np.clip(offspring, self.lb, self.ub, out=offspring)
 
-        # Roulette Wheel Selection
-        fitness = self.scores - np.min(self.scores) if self.minmax == 'min' else np.max(self.scores) - self.scores
-        total_fitness = np.sum(fitness)
-        if total_fitness == 0:
-            probs = np.ones(self.population_size) / self.population_size
-        else:
-            probs = fitness / total_fitness
-        cum_probs = np.cumsum(probs)
+        self.scores = self._evaluate_population(offspring)
+        self.population = offspring
+        current = self.get_current_best_score()
+        if current is not None and self._is_better(current, self.best_score):
+            self.best_score = current
+            self.best_solution = self.get_current_best_solution()
 
-        # Crossover and mutation
-        for i in range(1, self.population_size):
-            # Select two parents using roulette wheel selection
-            parent1_idx = np.searchsorted(cum_probs, np.random.rand())
-            parent2_idx = np.searchsorted(cum_probs, np.random.rand())
-
-            # Single point crossover
-            crossover_point = np.random.randint(1, self.dimensions)
-
-            next_population[i, :crossover_point] = self.population[parent1_idx, :crossover_point]
-            next_population[i, crossover_point:] = self.population[parent2_idx, crossover_point:]
-
-            # Mutation
-            mutation_strength = ne.evaluate("0.5 * (ub - lb)", local_dict={"ub": self.ub, "lb": self.lb})
-
-            next_population[i] += np.random.normal(0, mutation_strength, size=self.dimensions)
-            next_population[i] = np.clip(next_population[i], self.lb, self.ub)
-
-        # evaluate the new population
-        next_scores = np.array([self.function(next_population[i]) for i in range(self.population_size)])
-
-        # update the best solution and score
-        best_idx = self._argminmax()(next_scores)
-        if self._minmax()(next_scores) < self._minmax()(self.scores):
-            self.best_solution = next_population[best_idx]
-            self.best_score = next_scores[best_idx]
-
-        # replace the old population with the new one
-        self.population = next_population
-        self.scores = next_scores
+    def _mutation(self, strength):
+        return self.rng.normal(0, strength, size=self.dimensions)
 
     def get_best_score(self):
         return self.best_score
 
     def get_best_solution(self):
-        return self.best_solution
-
-    def get_current_best_score(self):
-        return self._minmax()(self.scores)
-
-    def get_current_best_solution(self):
-        return self.population[self._argminmax()(self.scores)]
+        return None if self.best_solution is None else self.best_solution.copy()

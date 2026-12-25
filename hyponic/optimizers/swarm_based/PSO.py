@@ -1,10 +1,10 @@
-from hyponic.optimizers.base_optimizer import BaseOptimizer
+from hyponic.optimizers.base_optimizer import GenerationalOptimizer
 
 import numpy as np
 import numexpr as ne
 
 
-class PSO(BaseOptimizer):
+class PSO(GenerationalOptimizer):
     """
     Particle Swarm Optimization (PSO) algorithm
 
@@ -35,22 +35,23 @@ class PSO(BaseOptimizer):
     """
     def __init__(self, epoch: int = 10, population_size: int = 10, minmax: str = None, a1: float = 0.5, a2: float = 0.5,
                  verbose: bool = False, mode: str = 'single', n_workers: int = 4, early_stopping: int | None = None,
-                 **kwargs):
+                 *, seed: int | None = None, max_evals: int | None = None, **kwargs):
         """
+        :param seed: seed for the local generator, reset on each solve
+        :param max_evals: cap on objective calls, including the initial population
         :param epoch: number of iterations
         :param population_size: number of individuals in the population
         :param minmax: 'min' or 'max', depending on whether the problem is a minimization or maximization problem
         :param verbose: whether to print the progress, default is False
-        :param mode: 'single' or 'multithread', depending on whether to use multithreading or not
-        :param n_workers: number of workers to use in multithreading mode
+        :param mode: 'single' or 'multithread'. Both modes evaluate objectives sequentially.
+        :param n_workers: positive worker count accepted for compatibility only
         :param early_stopping: number of epochs to wait before stopping the optimization process. If None, then early
         stopping is not used
         :param a1, a2: acceleration parameter
         """
-        super().__init__(**kwargs)
+        super().__init__(minmax=minmax, seed=seed, max_evals=max_evals, **kwargs)
         self.epoch = epoch
         self.population_size = population_size
-        self.minmax = minmax
         self.verbose = verbose
         self.mode = mode
         self.n_workers = n_workers
@@ -58,6 +59,10 @@ class PSO(BaseOptimizer):
 
         self.a1 = a1
         self.a2 = a2
+        self._reset_results()
+
+    def _reset_results(self):
+        self.fitness = None
         self.velocities = None
         self.p_best = None
         self.p_best_coords = None
@@ -72,58 +77,47 @@ class PSO(BaseOptimizer):
             raise ValueError("a2 should be a float or an integer")
 
     def initialize(self, problem_dict):
-        # TODO: if lb and ub are not provided, use the default values
+        self._reset_results()
         super().initialize(problem_dict)
-        self.g_best = np.inf if self.minmax == "min" else -np.inf
-        max_velocity = ne.evaluate("ub - lb", local_dict={'ub': self.ub, 'lb': self.lb})
-
-        self.velocities = np.random.uniform(-max_velocity, max_velocity, size=(self.population_size, self.dimensions))
-        self.p_best_coords = self.coords
-        self.p_best = np.array([self.function(self.coords[i]) for i in range(self.population_size)])
-        self._update_global_best()
+        self.velocities = self.rng.uniform(-self.intervals, self.intervals, size=self.coords.shape)
+        self.fitness = self._evaluate_population(self.coords)
+        self.p_best_coords = self.coords.copy()
+        self.p_best = self.fitness.copy()
+        self.g_best = self.get_current_best_score()
+        self.g_best_coords = self.get_current_best_solution()
+        self.history.record_initial_best()
 
     def evolve(self, epoch):
-        self.velocities = self._update_velocity()
-        self.coords = ne.evaluate("coords + velocities",
-                                  local_dict={'coords': self.coords, 'velocities': self.velocities})
+        size = self._batch_size()
+        # A partial final batch leaves the other particles and their records intact.
+        self.velocities[:size] = self._update_velocity()[:size]
+        self.coords[:size] = np.clip(self.coords[:size] + self.velocities[:size], self.lb, self.ub)
+        self.fitness = self._evaluate_population(self.coords[:size])
+        # A later batch may be the first to require exact integer comparisons.
+        self.p_best = self.p_best.astype(self.fitness.dtype, copy=False)
+        improved = np.flatnonzero(self._is_better(self.fitness, self.p_best[:size]))
+        self.p_best[improved] = self.fitness[improved]
+        self.p_best_coords[improved] = self.coords[improved]
 
-        # TODO: if lb or ub is provided, clip the coordinates
-        self.coords = np.clip(self.coords, self.lb, self.ub)
-        fitness = np.array([self.function(self.coords[i]) for i in range(self.population_size)])
-        condition = all(self._minmax()(np.concatenate([self.p_best, fitness])) != self.p_best)
-
-        self.p_best_coords = np.where(condition, self.coords, self.p_best_coords)
-
-        self.p_best = ne.evaluate("where(condition, fitness, p_best)", local_dict={'condition': condition,
-                                                                                   'fitness': fitness,
-                                                                                   'p_best': self.p_best})
-        self._update_global_best()
+        current = self.get_current_best_score()
+        if current is not None and self._is_better(current, self.g_best):
+            self.g_best = current
+            self.g_best_coords = self.get_current_best_solution()
 
     def _update_velocity(self):
-        r1 = np.random.random()
-        r2 = np.random.random()
+        r1 = self.rng.random()
+        r2 = self.rng.random()
         expr = "velocities + a1 * r1 * (p_best_coords - coords) + a2 * r2 * (g_best_coords - coords)"
         return ne.evaluate(expr,
                            local_dict={'velocities': self.velocities, 'a1': self.a1, 'a2': self.a2, 'r1': r1, 'r2': r2,
                                        'p_best_coords': self.p_best_coords, 'coords': self.coords,
                                        'g_best_coords': self.g_best_coords})
 
-    def _update_global_best(self):
-        if self._minmax()(np.concatenate([self.p_best, [self.g_best]])) != self.g_best:
-            self.g_best = self._minmax()(self.p_best)
-            self.g_best_coords = self.p_best_coords[self._argminmax()(self.p_best)]
-
     def get_best_score(self):
         return self.g_best
 
     def get_best_solution(self):
-        return self.g_best_coords
-
-    def get_current_best_score(self):
-        return self.p_best
-
-    def get_current_best_solution(self):
-        return self.p_best_coords
+        return None if self.g_best_coords is None else self.g_best_coords.copy()
 
 
 class IWPSO(PSO):
@@ -161,20 +155,24 @@ class IWPSO(PSO):
     def __init__(self, epoch: int = 10, population_size: int = 10, minmax: str = None, a1: float = 0.5, a2: float = 0.5,
                  w: float = 0.8,
                  verbose: bool = False,
-                 mode: str = 'single', n_workers: int = 4, early_stopping: int | None = None, **kwargs):
+                 mode: str = 'single', n_workers: int = 4, early_stopping: int | None = None,
+                 *, seed: int | None = None, max_evals: int | None = None, **kwargs):
         """
+        :param seed: seed for the local generator, reset on each solve
+        :param max_evals: cap on objective calls, including the initial population
         :param epoch: number of iterations
         :param population_size: number of individuals in the population
         :param minmax: 'min' or 'max', depending on whether the problem is a minimization or maximization problem
         :param verbose: whether to print the progress, default is False
-        :param mode: 'single' or 'multithread', depending on whether to use multithreading or not
-        :param n_workers: number of workers to use in multithreading mode
+        :param mode: 'single' or 'multithread'. Both modes evaluate objectives sequentially.
+        :param n_workers: positive worker count accepted for compatibility only
         :param early_stopping: number of epochs to wait before stopping the optimization process. If None, then early
         stopping is not used
         :param a1, a2: acceleration parameter
         :param w: inertia
         """
-        super().__init__(epoch, population_size, minmax, a1, a2, verbose, mode, n_workers, early_stopping, **kwargs)
+        super().__init__(epoch, population_size, minmax, a1, a2, verbose, mode, n_workers, early_stopping,
+                         seed=seed, max_evals=max_evals, **kwargs)
         self.w = w
 
     def _before_initialization(self):
@@ -183,8 +181,8 @@ class IWPSO(PSO):
             raise ValueError("w should be a float or an integer")
 
     def _update_velocity(self):
-        r1 = np.random.random()
-        r2 = np.random.random()
+        r1 = self.rng.random()
+        r2 = self.rng.random()
         expr = "w * velocities + a1 * r1 * (p_best_coords - coords) + a2 * r2 * (g_best_coords - coords)"
         return ne.evaluate(expr, local_dict={'w': self.w, 'velocities': self.velocities, 'a1': self.a1, 'a2': self.a2,
                                              'r1': r1, 'r2': r2, 'p_best_coords': self.p_best_coords,

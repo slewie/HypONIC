@@ -5,6 +5,91 @@
 the hyperparameters of machine learning models. The library provides a simple interface for Sklearn, XGBoost, LightGBM models.
 
 *Documentation*: https://hyponic.readthedocs.io/en/latest/
+
+## Known limitations in 0.1.1
+
+- HypONIC ranks models on their training data. Evaluate the selected model on
+  held-out data before drawing conclusions about generalization.
+- The built-in classification losses receive predicted labels. Binary cross-entropy
+  can return NaN, and multiclass log loss can favor incorrect predictions.
+- PSO and IWPSO can lose personal bests. GA can miss the best observed score
+  during maximization and fails on single-parameter searches.
+- Check that objective values are finite. The optimizers can propagate NaN or
+  infinity into their results.
+
+## Reproducible runs on the development branch
+
+PSO, IWPSO and GA accept a local random seed and a limit on objective calls.
+Other optimizers reject these options. For example, from a source checkout
+
+```python
+from hyponic import IWPSO
+
+solver = IWPSO(seed=42, population_size=10, epoch=5, max_evals=37)
+point, score = solver.solve({
+    "fit_func": lambda x: x @ x,
+    "lb": [-2.0, -2.0], "ub": [2.0, 2.0], "minmax": "min",
+})
+print(point, score, solver.n_evals)
+```
+
+### Run controls
+
+Each solve resets the counters, records and generator. Seed any stochastic objective
+separately. The initial population counts toward `max_evals`. A small budget
+truncates the initial or final batch. The epoch limit and early stopping can
+end the search sooner. An initialization-only run has no epoch entries.
+
+These three optimizers draw the population in one vectorized operation and
+call the objective sequentially. They accept `mode="single"`, `mode="multithread"`
+and positive `n_workers` for compatibility. Neither setting starts worker threads.
+
+### Objective and results
+
+Bounds and interval widths must be finite in float64. Each objective call
+receives its own copy of the point. You can retain it in a log or modify it
+without changing the optimizer's coordinates. Return a real scalar. Python
+and NumPy integer scores retain their exact ordering even beyond `2**53`.
+Large integers may switch score arrays to object dtype.
+
+`n_attempts` counts evaluation requests, `n_evals` counts actual calls including
+failures, and `n_failures` counts exceptions and non-finite scores. Exceptions
+propagate. Non-finite scores cannot win, and a fully invalid initial batch
+raises `ValueError`. If initialization fails, the optimizer's best score and
+solution getters return `None`. Reading results never calls the objective.
+
+Save `history = solver.history` after a successful run. Its best-point getters
+keep that run's results when you reuse the solver, even with no completed epochs.
+If a later batch has no finite score, the global record survives. Both current
+best getters return `None`, `history.get_current_best()` returns `(None, None)`,
+and the current point and score arrays contain `NaN` for that epoch.
+After early stopping, raw arrays can contain unused trailing zeros. Use
+`history.get_global_best()` for the final result.
+
+PSO and IWPSO keep a separate record for each particle. The current best
+describes the last evaluated batch, including a partial final batch. The global
+best covers the full run. Ties retain the original personal and global records.
+
+GA supports both directions and single-parameter searches. Finite parents
+with equal scores are equally likely to be selected. If a generation loses
+the best candidate, GA restores it to the parent pool without evaluating it
+again. The recorded generation score still describes the offspring evaluated
+in that step.
+
+## Running the tests
+
+From the repository root in a fresh virtual environment, run
+
+```bash
+python -m pip install . pytest
+python -m pytest -q
+```
+
+The CPU suite runs on Linux and Windows. Use `python -m pytest -q -rx` to see
+known failures and their task IDs. Each expected failure is strict, so a fix
+will fail CI until its marker is removed. Use `--runxfail` to reproduce the
+underlying failures. The timing scripts in `experiments/` run separately.
+
 ## Library Structure
 ```
 |-- hyponic/

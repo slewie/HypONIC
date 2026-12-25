@@ -84,7 +84,31 @@ Optimizers
 
 HypONIC supports several swarm-based, physic-based and genetic-based algorithms. You can use them by passing them as a parameter to the HypONIC class, by default it uses Inertia Weight PSO. You can also pass the parameters of the optimizer as a dictionary to the HypONIC class.
 
-Library supports early stopping, which stops the optimization process if the fitness value does not change for a certain number of epochs. You can pass the early stopping parameters as a dictionary to the HypONIC class. Also, library has parallelization support, you can turn it on by passing the mode parameter as "multithreading" and set the number of threads with the n_jobs parameter. If you want to use multiprocessing, you can pass the mode parameter as "multiprocessing" and set the number of processes with the n_jobs parameter. If you don't pass the mode parameter, it will use the default mode of the optimizer.
+Use ``early_stopping`` to stop when the best score stays constant. PSO, IWPSO
+and GA also accept ``seed`` and ``max_evals``. These optimizers initialize the
+population in one vectorized step and evaluate candidates sequentially.
+They accept ``mode="multithread"`` and ``n_workers`` for compatibility only.
+
+.. code-block:: python
+
+   from hyponic import GA
+
+   solver = GA(seed=7, population_size=4, epoch=3, max_evals=9)
+   point, score = solver.solve({
+       "fit_func": lambda x: x @ x,
+       "lb": [-2.0], "ub": [2.0], "minmax": "min",
+   })
+   history = solver.history
+   assert solver.n_evals == 9
+   assert history.get_global_best()[1] == score
+
+This run evaluates four initial candidates, four offspring and one final
+candidate. Each objective call receives an independent copy of the point.
+If the initial batch has no finite score, the solver raises ``ValueError``.
+For a later batch without a finite score, ``history.get_current_best()``
+returns ``(None, None)`` and the current history arrays record ``NaN``.
+The global best remains available. A new call to ``solve`` starts a fresh
+history and leaves the previous history's results intact.
 
 You can create your own optimizers by inheriting the BaseOptimizer class and overriding the evolve method. This method used for one iteration on the meta heuristic algorithm.
 
