@@ -108,8 +108,11 @@ class Random(GenerationalOptimizer):
             [self._draw_point() for _ in range(self._batch_size())], dtype=float
         )
 
-    def initialize(self, problem_dict):
+    def _reset_results(self):
         self.best_score = self.best_solution = None
+        self._axes = self._swaps = None
+
+    def initialize(self, problem_dict):
         super().initialize(problem_dict)
         self._evaluate_batch()
         self.history.record_initial_best()

@@ -1,4 +1,6 @@
 from collections.abc import Iterator
+from copy import deepcopy
+from functools import wraps
 from warnings import warn
 
 from hyponic.optimizers.swarm_based.PSO import IWPSO
@@ -10,7 +12,7 @@ from typing import Callable
 
 from hyponic.space import Space
 from hyponic.search import solve_space
-from functools import wraps
+from hyponic.optimizers.base_optimizer import BaseOptimizer
 import numpy as np
 
 
@@ -88,8 +90,13 @@ class HypONIC:
         self.best_estimator_ = None
         self.best_index_ = None
 
-        self.hyperparams_optimized = None
+        self._best_params = None
         self.metric_optimized = None
+
+    @property
+    def hyperparams_optimized(self):
+        """Return a snapshot so callers cannot change the pending refit."""
+        return deepcopy(self._best_params)
 
     @staticmethod
     def warn_not_optimized(func):
@@ -99,7 +106,7 @@ class HypONIC:
 
         @wraps(func)
         def wrapper(*args, **kwargs):
-            if args[0].hyperparams_optimized is None:
+            if args[0]._best_params is None:
                 raise RuntimeError("Call optimize before requesting results")
             return func(*args, **kwargs)
 
@@ -196,6 +203,8 @@ class HypONIC:
         for the final estimate after selection.
         """
         self._reset_search()
+        if isinstance(self.optimizer, BaseOptimizer):
+            self.optimizer.reset_run()
         if hyperparams is None:
             if models_config is config.sklearn_models.models_dict:
                 hyperparams = config.sklearn_models.default_space(self.model)
@@ -214,7 +223,7 @@ class HypONIC:
         params, score = solve_space(
             self.optimizer, space, self._evaluate_candidate, self.minmax, verbose
         )
-        self.hyperparams_optimized = params
+        self._best_params = params
         self.metric_optimized = score
         self.best_index_ = self.cv_results_["mean_test_score"].index(score)
         if self.refit:
@@ -225,7 +234,7 @@ class HypONIC:
     def get_optimized_model(self):
         """Fit one independent model on all supplied rows and cache it."""
         if self.best_estimator_ is None:
-            self.best_estimator_ = self._fit(self.hyperparams_optimized, self.X, self.y)
+            self.best_estimator_ = self._fit(self._best_params, self.X, self.y)
         return self.best_estimator_
 
     @warn_not_optimized

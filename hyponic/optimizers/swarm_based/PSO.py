@@ -76,7 +76,6 @@ class PSO(GenerationalOptimizer):
             raise ValueError("a2 should be a float or an integer")
 
     def initialize(self, problem_dict):
-        self._reset_results()
         super().initialize(problem_dict)
         self.velocities = self.rng.uniform(-self.intervals, self.intervals, size=self.coords.shape)
         self.fitness = self._evaluate_population(self.coords)

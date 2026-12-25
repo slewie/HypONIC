@@ -60,7 +60,6 @@ class GA(GenerationalOptimizer):
         self.best_solution = None
 
     def initialize(self, problem_dict):
-        self._reset_results()
         super().initialize(problem_dict)
 
         self.population = self.coords

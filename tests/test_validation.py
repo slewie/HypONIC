@@ -1,4 +1,5 @@
 import numpy as np
+import hyponic as hp
 import pandas as pd
 import pytest
 from scipy.sparse import csr_matrix
@@ -129,3 +130,34 @@ def test_splitter_called_once_per_search():
         search.optimize({"alpha": [1.0]})
         assert cv.calls == count
         assert search.n_fits_ == 6
+
+
+@pytest.mark.parametrize("refit", [False, True])
+def test_result_mutation_cannot_change_winner(refit):
+    X = np.arange(12.0)[:, None]
+    search = HypONIC(Ridge(), X, X.ravel(), cv=3, refit=refit, max_evals=1)
+    params, _ = search.optimize({"alpha": [1.0]})
+    params["alpha"] = 100.0
+    search.get_optimized_parameters()["alpha"] = 200.0
+    winner = search.cv_results_["params"][search.best_index_]
+    assert search.get_optimized_model().alpha == winner["alpha"] == 1.0
+    assert search.get_optimized_parameters() == winner
+
+
+@pytest.mark.parametrize("algorithm", [hp.GA, hp.PSO, hp.IWPSO, hp.Random, hp.SA])
+def test_failed_validation_clears_previous_optimizer_results(algorithm):
+    X = np.arange(12.0)[:, None]
+    search = HypONIC(
+        Ridge(), X, X.ravel(), cv=3, optimizer=algorithm, population_size=2, epoch=1
+    )
+    search.optimize({"alpha": [1]})
+    history = search.optimizer.history
+    score = search.get_optimized_metric()
+    with pytest.raises(ValueError, match="alpah"):
+        search.optimize({"alpah": [1]})
+    assert search.n_fits_ == 0
+    if algorithm is not hp.SA:
+        assert search.optimizer.n_evals == 0
+    assert history.get_global_best()[1] == score
+    assert search.optimizer.history is None
+    assert search.optimizer.get_best_score() is None

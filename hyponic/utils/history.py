@@ -57,8 +57,10 @@ class History:
 
     def trim(self):
         """Discard unused preallocated rows after early stopping."""
+        if self._completed == self.epoch:
+            return
         for key, values in self.get_history().items():
-            setattr(self, key, values[:self._completed].copy())
+            setattr(self, key, values.copy())
         self.epoch = self._completed
 
     def get_history(self) -> dict:
@@ -72,10 +74,7 @@ class History:
             'current_best_fitness_list': self.current_best_fitness_list,
             'epoch_time_list': self.epoch_time_list
         }
-        # A failed initialization must not expose preallocated zeros as results.
-        if not self._completed:
-            return {key: values[:0] for key, values in history.items()}
-        return history
+        return {key: values[:self._completed] for key, values in history.items()}
 
     def get_global_best(self) -> tuple:
         """

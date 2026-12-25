@@ -2,6 +2,8 @@
 This module contains the Space class, which is used to define the search space.
 """
 
+from copy import deepcopy
+
 import numpy as np
 
 from typing import Callable, Any
@@ -165,9 +167,16 @@ class Continuous(Dimension):
         return self.__str__()
 
 
+def _copy_choice(value):
+    # Numeric and string choices dominate the decoding path.
+    if value is None or type(value) in (str, bytes, int, float, bool):
+        return value
+    return deepcopy(value)
+
+
 class Discrete(Dimension):
     def __init__(self, values, name=None):
-        self.values = tuple(values)
+        self.values = tuple(_copy_choice(value) for value in values)
         if not self.values:
             raise ValueError("Discrete dimensions need at least one choice")
         super().__init__(0, len(self.values), name)
@@ -175,7 +184,8 @@ class Discrete(Dimension):
     def get_value(self, x):
         if not np.isfinite(x):
             raise ValueError("Coordinates must be finite")
-        return self.values[min(len(self.values) - 1, max(0, int(x)))]
+        index = min(len(self.values) - 1, max(0, int(x)))
+        return _copy_choice(self.values[index])
 
     def __str__(self):
         return super().__str__() + f"{self.values}"

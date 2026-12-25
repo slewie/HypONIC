@@ -15,9 +15,13 @@ class PopulationOptimizer(BaseOptimizer):
         self._direction = self.minmax = minmax
         self.best_score = self.best_solution = self.fitness = None
 
-    def initialize(self, problem_dict):
-        self.minmax = self._direction
+    def reset_run(self):
+        super().reset_run()
         self.best_score = self.best_solution = self.fitness = None
+
+    def initialize(self, problem_dict):
+        self.reset_run()
+        self.minmax = self._direction
         super().initialize(problem_dict)
         # Keep scalar types across in-place updates, including large integer scores.
         self.fitness = np.array([self._evaluate(x) for x in self.coords], dtype=object)

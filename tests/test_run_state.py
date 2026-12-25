@@ -3,9 +3,9 @@
 import numpy as np
 import pytest
 
-from hyponic import GA, IWPSO, PSO
+from hyponic import GA, IWPSO, PSO, Random
 
-pytestmark = pytest.mark.parametrize("algorithm", [PSO, IWPSO, GA])
+pytestmark = pytest.mark.parametrize("algorithm", [PSO, IWPSO, GA, Random])
 
 
 def problem(function, direction="min"):
@@ -113,3 +113,20 @@ def test_no_fictitious_winner_for_invalid_batch(algorithm, direction, sign, budg
         assert score == solver.get_current_best_score() == 0
         assert solver.history.get_current_best()[1] == 0
         assert solver.get_current_best_solution() is not None
+
+
+def test_failed_epoch_leaves_only_complete_rows(algorithm):
+    scores = iter([10.0, 8.0])
+
+    def objective(point):
+        try:
+            return next(scores)
+        except StopIteration:
+            raise RuntimeError("interrupted") from None
+
+    solver = algorithm(epoch=5, population_size=1, seed=0)
+    with pytest.raises(RuntimeError, match="interrupted"):
+        solver.solve(dict(lb=[0], ub=[1], fit_func=objective, minmax="min"))
+    assert solver.n_evals == 3
+    assert solver.history.get_global_best()[1] == 8.0
+    assert solver.get_history()["global_best_fitness_list"].tolist() == [8.0]

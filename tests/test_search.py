@@ -104,3 +104,18 @@ def test_short_api_rejects_bad_options_before_calling_objective():
     for options in ({"max_evals": 0}, {"method": "typo"}, {"minmax": "max"}):
         with pytest.raises(ValueError):
             hp.minimize(unexpected, {"x": (0, 1)}, **options)
+
+
+def test_mutable_choices_are_isolated():
+    choices = [{"x": 1}, {"x": 2}]
+
+    def objective(config):
+        score = config["choice"]["x"]
+        config["choice"]["x"] = -1
+        return score
+
+    result = hp.minimize(
+        objective, {"choice": choices}, method="random", seed=0, max_evals=2
+    )
+    assert result.best_params["choice"]["x"] == result.best_value == 1
+    assert choices == [{"x": 1}, {"x": 2}]

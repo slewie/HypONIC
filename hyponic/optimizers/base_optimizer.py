@@ -42,6 +42,12 @@ class BaseOptimizer(ABC):
         self.history = None
         self.early_stopping = None
 
+    def reset_run(self):
+        """Drop run state without changing the configured search options."""
+        self.history = None
+        self.coords = None
+        self.function = None
+
     def _before_initialization(self):
         """
         This method checks if the problem definition is correct
@@ -216,18 +222,20 @@ class BaseOptimizer(ABC):
         if verbose:
             self.verbose = True
         self.initialize(problem_dict)
-        for current_epoch in range(self._run_epochs):
-            start = time.time()
-            self.evolve(current_epoch)
-            end = time.time()
-            if self.verbose:
-                print(f'Epoch: {current_epoch}, Best Score: {self.get_best_score()}')
-            self.history.update_history(current_epoch, end - start)
-            if self.history.is_early_stopping(current_epoch, self.early_stopping):
+        try:
+            for current_epoch in range(self._run_epochs):
+                start = time.time()
+                self.evolve(current_epoch)
+                end = time.time()
                 if self.verbose:
-                    print(f'Early stopping at epoch {current_epoch}')
-                self.history.trim()
-                break
+                    print(f'Epoch: {current_epoch}, Best Score: {self.get_best_score()}')
+                self.history.update_history(current_epoch, end - start)
+                if self.history.is_early_stopping(current_epoch, self.early_stopping):
+                    if self.verbose:
+                        print(f'Early stopping at epoch {current_epoch}')
+                    break
+        finally:
+            self.history.trim()
         return self.get_best_solution(), self.get_best_score()
 
     def get_history(self):
@@ -265,12 +273,19 @@ class GenerationalOptimizer(BaseOptimizer):
         self.n_attempts = self.n_evals = self.n_failures = 0
         self._current_point = self._current_score = None
 
-    def initialize(self, problem_dict):
-        self.history = None
-        self.coords = None
+    def reset_run(self):
+        super().reset_run()
+        self._reset_results()
         self._current_point = self._current_score = None
         self.n_attempts = self.n_evals = self.n_failures = 0
         self._score_dtype = float
+
+    @abstractmethod
+    def _reset_results(self):
+        """Clear algorithm-specific best scores and coordinates."""
+
+    def initialize(self, problem_dict):
+        self.reset_run()
         if self.seed is not None and (
             isinstance(self.seed, bool)
             or not isinstance(self.seed, (int, np.integer))
