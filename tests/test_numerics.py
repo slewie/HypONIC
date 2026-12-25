@@ -5,6 +5,8 @@ import pytest
 
 from hyponic import GA, IWPSO, PSO
 
+pytestmark = pytest.mark.unit
+
 
 @pytest.mark.parametrize("algorithm", [PSO, IWPSO, GA])
 @pytest.mark.parametrize("dtype,lo,hi", [(np.uint8, 0, 10), (np.int8, -100, 100)])

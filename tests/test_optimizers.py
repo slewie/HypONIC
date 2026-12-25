@@ -5,6 +5,8 @@ import pytest
 
 from hyponic import GA, IWPSO, PSO
 
+pytestmark = pytest.mark.unit
+
 
 class RecordedObjective:
     def __init__(self, function):

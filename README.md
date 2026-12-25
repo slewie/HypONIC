@@ -375,9 +375,49 @@ compares Random, IWPSO and Optuna TPE under fixed call budgets. See the
 [protocol](https://github.com/slewie/HypONIC/tree/main/benchmarks) for the splits,
 versions and reproduction command.
 
-Run the full test suite from a checkout in a fresh virtual environment.
+### Running tests
+
+Install the test dependencies in a fresh virtual environment. From the
+repository root, use the short selection during development.
 
 ```bash
 python -m pip install ".[test]"
-python -m pytest -q
+python -m pytest -q -m "not slow and not release and not gpu"
+```
+
+Run `python -m pytest -q` for the full suite. CI runs the full suite on
+pull requests and pushes to `main`.
+
+| Selection | Scope |
+| --- | --- |
+| `-m unit` | Algorithms, metrics and data structures |
+| `-m integration` | Model selection, execution, persistence, examples and benchmarks |
+| `-m release` | README examples, plotting and distribution checks |
+| `-m slow` | Timing, process startup, repeated I/O, package builds and expensive fits |
+
+Each test under `tests/` needs exactly one scope (`unit`, `integration` or
+`release`). Pytest checks each collected case, including inherited and
+parameter-specific markers, before applying `-m` and `-k` filters.
+Add `slow` for expensive cases and `gpu` for tests that require GPU hardware.
+Use `--durations=10` to identify the slowest steps.
+
+### Coverage
+
+The Ubuntu job reports statement and branch coverage of `hyponic` alongside
+the Python and coverage.py versions. Branch counts can change across versions.
+To reproduce the CI report, use the test environment above with Python 3.11
+and run these commands from the repository root.
+
+Start each independent measurement with `coverage erase`. This removes the
+previous report data and any uncombined worker files left by an interrupted
+run. To keep earlier results, first set `COVERAGE_FILE` to a file in a new,
+empty directory and keep it set for all coverage commands. The combine step
+includes results from multiprocessing workers.
+
+```bash
+python -m pip install "coverage==7.18.0"
+python -m coverage erase
+python -m coverage run -m pytest -q
+python -m coverage combine
+python -m coverage report
 ```

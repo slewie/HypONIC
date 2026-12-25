@@ -7,6 +7,8 @@ import pytest
 
 import hyponic as hp
 
+pytestmark = pytest.mark.integration
+
 SPACE = {"x": (-2, 2)}
 
 
@@ -53,6 +55,7 @@ def peak(study):
     return high
 
 
+@pytest.mark.slow
 def test_process_order_seed_and_overlap(tmp_path):
     options = {"seed": 12, "max_evals": 11, "population_size": 5}
     space = {**SPACE, "path": [str(tmp_path)]}
@@ -67,6 +70,7 @@ def test_process_order_seed_and_overlap(tmp_path):
     ]
 
 
+@pytest.mark.slow
 def test_process_replaces_timed_out_worker():
     study = hp.Study(SPACE, max_evals=5, seed=3)
     result = study.run(
@@ -77,6 +81,7 @@ def test_process_replaces_timed_out_worker():
     assert study.trials[0].duration < 3
 
 
+@pytest.mark.slow
 def test_process_limits_and_serialization():
     from sklearn.ensemble import RandomForestRegressor
 
@@ -88,6 +93,7 @@ def test_process_limits_and_serialization():
         hp.minimize(lambda x: x, SPACE, backend="process")
 
 
+@pytest.mark.slow
 def test_async_overlap_and_order():
     async def request(trial):
         await asyncio.sleep(0.003 * (5 - trial.id % 5))
@@ -103,6 +109,7 @@ def test_async_overlap_and_order():
     )
 
 
+@pytest.mark.slow
 def test_async_errors_and_timeout_do_not_block_generation():
     async def request(trial):
         if trial.id == 0:
@@ -156,6 +163,7 @@ class SlowSetup:
         return trial.id
 
 
+@pytest.mark.slow
 def test_large_payload_does_not_disable_another_workers_timeout(tmp_path):
     late = tmp_path / "past_deadline"
     study = hp.Study({"blob": [b"x" * (2**21)]}, max_evals=2, seed=5)
@@ -168,6 +176,7 @@ def test_large_payload_does_not_disable_another_workers_timeout(tmp_path):
     assert not late.exists(), (first.duration, second.started_at - first.started_at)
 
 
+@pytest.mark.slow
 def test_startup_timeout_is_not_billed(tmp_path, monkeypatch):
     import hyponic.execution as execution
 
@@ -195,6 +204,7 @@ class ExitAtStartup:
         return 1
 
 
+@pytest.mark.slow
 def test_exit_during_startup_releases_reservation(tmp_path):
     versions = {"model": "a", "data": "b", "evaluator": "c"}
     with hp.Journal(tmp_path / "exit", versions=versions, cost_bound=1) as log:

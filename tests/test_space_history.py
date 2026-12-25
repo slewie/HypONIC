@@ -5,7 +5,13 @@ from sklearn.tree import DecisionTreeRegressor
 import hyponic as hp
 
 
+@pytest.mark.unit
 def test_discrete_types_and_mapping_endpoints():
+    # Converting this pair to a NumPy array would turn 1 into a string.
+    choice = hp.Discrete([1, "auto"])
+    assert choice.get_value(0) == 1
+    assert choice.get_value(1) == "auto"
+
     values = [None, 1, "auto", True, (2, 3)]
     space = hp.Space({"kind": values, "x": (-3, 5)})
     for index, value in enumerate(values):
@@ -21,6 +27,7 @@ def test_discrete_types_and_mapping_endpoints():
         space.map_to_original_space([1])
 
 
+@pytest.mark.unit
 @pytest.mark.parametrize(
     "spec",
     [{}, {"x": []}, {"": [1]}, {"x": (3, 2)}, {"x": (0, np.inf)}, {"x": (np.nan, 0)}],
@@ -30,6 +37,7 @@ def test_bad_space(spec):
         hp.Space(spec)
 
 
+@pytest.mark.unit
 @pytest.mark.parametrize(
     "algorithm", [hp.GA, hp.PSO, hp.IWPSO, hp.ABC, hp.ACO, hp.SA, hp.CS, hp.GWO]
 )
@@ -42,6 +50,7 @@ def test_optimizer_parameter_validation(algorithm):
         algorithm(typo=42)
 
 
+@pytest.mark.integration
 def test_unknown_model_parameter_rejected_before_fit():
     search = hp.HypONIC(DecisionTreeRegressor(), [[1], [2]], [1, 2])
     with pytest.raises(ValueError, match="max_dept"):
@@ -49,6 +58,7 @@ def test_unknown_model_parameter_rejected_before_fit():
     assert search.n_fits_ == 0
 
 
+@pytest.mark.unit
 @pytest.mark.parametrize("algorithm", [hp.GA, hp.PSO, hp.IWPSO])
 @pytest.mark.parametrize("patience", [1, 2])
 def test_stopping_counts_epochs_since_last_improvement(algorithm, patience):
@@ -66,6 +76,7 @@ def test_stopping_counts_epochs_since_last_improvement(algorithm, patience):
     assert solver.n_evals == 4 + patience
 
 
+@pytest.mark.integration
 def test_restore_best_params_from_history():
     search = hp.HypONIC(
         DecisionTreeRegressor(),
@@ -83,6 +94,7 @@ def test_restore_best_params_from_history():
     assert search.n_fits_ == 8
 
 
+@pytest.mark.integration
 def test_automatic_logistic_space_uses_supported_parameter_names():
     from sklearn.linear_model import LogisticRegression
 

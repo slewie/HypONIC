@@ -5,6 +5,9 @@ import pytest
 
 import hyponic as hp
 
+pytestmark = pytest.mark.integration
+
+BACKENDS = ["serial", "async", pytest.param("process", marks=pytest.mark.slow)]
 VERSIONS = {"data": "1", "model": "tree", "evaluator": "rmse"}
 SPACE = {"x": (-3, 3), "category": ["a", "b"]}
 
@@ -17,6 +20,7 @@ def journal(path, **kwargs):
     return hp.Journal(path, versions=VERSIONS, **kwargs)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("method", ["ga", "iwpso", "pso", "random"])
 def test_crash_replay_100_ids(tmp_path, method):
     path = tmp_path / "study.db"
@@ -142,6 +146,7 @@ def test_versioned_cache_explicit_repeat_and_noisy_measurements(tmp_path):
             assert study.result.best_value == 25
 
 
+@pytest.mark.slow
 def test_process_and_async_share_coordinator_accounting(tmp_path):
     async def evaluate(trial):
         await asyncio.sleep(0)
@@ -162,6 +167,7 @@ def test_process_and_async_share_coordinator_accounting(tmp_path):
             assert log.budget.confirmed == 18 and not log.budget.reserved
 
 
+@pytest.mark.slow
 def test_100_delayed_calls_resolve_uncertain_charges_once(tmp_path):
     remote = {}
     path = tmp_path / "async.db"
@@ -233,6 +239,7 @@ def exit_worker(trial):
     raise SystemExit(1)
 
 
+@pytest.mark.slow
 def test_lost_process_needs_reconciliation(tmp_path):
     with journal(tmp_path / "exit", cost_bound=3, max_cost=3) as log:
         study = hp.Study(SPACE, journal=log, max_evals=1)
@@ -376,7 +383,7 @@ async def missing_cost_async(trial):
     return missing_cost(trial)
 
 
-@pytest.mark.parametrize("backend", ["serial", "async", "process"])
+@pytest.mark.parametrize("backend", BACKENDS)
 def test_failed_reply_validation_leaves_no_orphan(backend, tmp_path):
     with journal(tmp_path / "db", cost_bound=3, max_cost=6) as log:
         study = hp.Study(SPACE, seed=7, max_evals=3, journal=log)
@@ -441,7 +448,7 @@ async def connection_loss_async(trial):
     return connection_loss(trial)
 
 
-@pytest.mark.parametrize("backend", ["serial", "async", "process"])
+@pytest.mark.parametrize("backend", BACKENDS)
 def test_reconcile_without_cost_limit(tmp_path, backend):
     path = tmp_path / "charges"
     opts = dict(max_evals=2, seed=2)

@@ -3,6 +3,8 @@ import pytest
 
 from examples.source_replay import replay, sample_log
 
+pytestmark = pytest.mark.integration
+
 
 def test_known_optimum():
     train = [tuple(int(i == j) for i in range(7)) for j in (1, 3, 5)]

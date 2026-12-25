@@ -3,6 +3,8 @@ import pytest
 
 from hyponic import ABC, ACO, CS, GA, GWO, IWPSO, PSO, SA
 
+pytestmark = pytest.mark.unit
+
 
 def problem(function, direction="min"):
     return {

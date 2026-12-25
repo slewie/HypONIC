@@ -12,6 +12,8 @@ from sklearn.tree import DecisionTreeClassifier
 
 from hyponic import HypONIC
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize("refit", [False, True])
 def test_one_fresh_estimator_per_candidate_and_fold(refit):
@@ -47,6 +49,26 @@ def test_one_fresh_estimator_per_candidate_and_fold(refit):
     assert model is search.get_optimized_model() is search.best_estimator_
     assert model.rows == set(y)
     assert search.n_fits_ == len(set(map(id, fits))) == 10
+
+
+def test_prefitted_estimator_cannot_leak_validation_rows():
+    class Memorizer(BaseEstimator):
+        def __init__(self, dummy=None):
+            self.dummy = dummy
+
+        def fit(self, X, y):
+            self.seen = getattr(self, "seen", set()).union(X[:, 0])
+            return self
+
+        def predict(self, X):
+            return np.array([float(i in self.seen) for i in X[:, 0]])
+
+    # All labels are zero. Only a row seen during fit gets a prediction of one.
+    X = np.arange(10).reshape(-1, 1)
+    original = Memorizer().fit(X, np.zeros(10))
+    search = HypONIC(original, X, np.zeros(10), "mse", epoch=1, population_size=2)
+    _, score = search.optimize({"dummy": [0]})
+    assert score == 0.0
 
 
 @pytest.mark.parametrize("dataframe", [False, True])

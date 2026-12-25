@@ -1,0 +1,9 @@
+[run]
+branch = True
+source = hyponic
+concurrency = thread, multiprocessing
+parallel = True
+
+[report]
+show_missing = True
+precision = 1
