@@ -1,9 +1,12 @@
 """Rebuild the summary from the checked-in observations."""
 import csv
 from collections import defaultdict
+from math import isfinite
 from pathlib import Path
 
 import numpy as np
+
+from .protocol import cases
 
 ROOT = Path(__file__).parent
 
@@ -13,13 +16,47 @@ def interval(values):
     return f"{median:.4g} [{q1:.4g}, {q3:.4g}]"
 
 
+def validate(row, calls):
+    if row.get("status", "complete") != "complete" or row.get("failure"):
+        raise ValueError("Cannot summarize an incomplete run")
+    unique, errors, fits = (int(row[k]) for k in ("unique", "errors", "fits"))
+    if not 0 < unique <= calls or not 0 <= errors < calls:
+        raise ValueError("Invalid call counts")
+    if len(list(filter(None, row["reasons"].split("|")))) != errors:
+        raise ValueError("Inconsistent error count")
+    fields = ["best", "seconds"]
+    if row["task"] == "diabetes":
+        # A failed objective may have stopped before all three folds.
+        if not 3 * (calls - errors) + 1 <= fits <= 3 * calls + 1:
+            raise ValueError("Invalid fit count")
+        fields.extend(("test", "refit_seconds"))
+    elif fits or row["test"] != "" or row["refit_seconds"] != "":
+        raise ValueError("Unexpected model result")
+    for field in fields:
+        value = float(row[field])
+        if not isfinite(value) or value < 0:
+            raise ValueError(f"Invalid {field}")
+
+
 def report(rows):
+    missing = {
+        (task, calls, batch, method, seed)
+        for task, method, batch, seed, checkpoints in cases()
+        for calls in checkpoints
+    }
     groups = defaultdict(dict)
     for row in rows:
-        key = row["task"], int(row["calls"]), int(row["batch"]), row["method"]
-        if row["seed"] in groups[key]:
-            raise ValueError(f"Duplicate observation for {key}")
-        groups[key][row["seed"]] = row
+        calls = int(row["calls"])
+        key = row["task"], calls, int(row["batch"]), row["method"]
+        seed = int(row["seed"])
+        observation = (*key, seed)
+        if observation not in missing:
+            raise ValueError(f"Duplicate or unexpected observation: {observation}")
+        missing.remove(observation)
+        validate(row, calls)
+        groups[key][seed] = row
+    if missing:
+        raise ValueError(f"Missing {len(missing)} observations, including {min(missing)}")
 
     yield "# Search results"
     yield ""
@@ -39,7 +76,7 @@ def report(rows):
                 continue
             group = groups[key]
 
-            def stats(field, scale=1):
+            def stats(field, scale=1, group=group):
                 return interval([scale * float(r[field]) for r in group.values()])
 
             test = task == "diabetes"
@@ -57,10 +94,16 @@ def report(rows):
             yield "| " + " | ".join(map(str, cells)) + " |"
 
 
-def main():
-    with (ROOT / "runs.csv").open(newline="", encoding="utf-8") as file:
+def main(journal=None):
+    source = journal if journal is not None else ROOT / "runs.csv"
+    with source.open(newline="", encoding="utf-8") as file:
         output = "\n".join(report(csv.DictReader(file)))
-    (ROOT / "results.md").write_text(output + "\n", encoding="utf-8", newline="\n")
+    target = source.parent / "results.md"
+    staged = source.with_suffix(".partial.md")
+    staged.write_text(output + "\n", encoding="utf-8", newline="\n")
+    if journal is not None:
+        journal.replace(source.parent / "runs.csv")
+    staged.replace(target)
 
 
 if __name__ == "__main__":

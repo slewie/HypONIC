@@ -145,3 +145,67 @@ def test_failed_suite_keeps_costs_and_previous_report(phase, monkeypatch, tmp_pa
     else:
         assert failed["status"] == "search_failed" and failed["fits"] == "0"
         assert failed["failure"] == ("KeyboardInterrupt" if phase == "interrupt" else "RuntimeError")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"task": "rastrign"},
+        {"seed": "50"},
+        {"batch": "9"},
+        {"calls": "199"},
+        {"method": "other"},
+        {"best": "nan"},
+        {"status": "incomplete"},
+        {"seconds": "-1"},
+        {"fits": "1"},
+        {"unique": "0"},
+        {"errors": "1"},
+    ],
+)
+def test_invalid_observation(change):
+    with (ROOT / "runs.csv").open(encoding="utf-8") as file:
+        rows = list(csv.DictReader(file))
+    rows[0].update(change)
+    with pytest.raises(ValueError):
+        list(report(rows))
+
+
+def test_missing_pair_or_duplicate_preserves_full_report(tmp_path):
+    from benchmarks import report as summary
+
+    with (ROOT / "runs.csv").open(encoding="utf-8") as file:
+        rows = list(csv.DictReader(file))
+    partial = [row for row in rows if not (
+        row["task"] == "sphere" and row["batch"] == "10"
+        and row["seed"] == "0" and row["calls"] == "200"
+    )]
+    assert len(partial) == len(rows) - 2
+    for name in ("runs.csv", "results.md"):
+        (tmp_path / name).write_text("previous")
+    path = tmp_path / "example.partial.csv"
+    for data in (partial, rows + rows[:1]):
+        with path.open("w", newline="", encoding="utf-8") as file:
+            writer = csv.DictWriter(file, fieldnames=data[0])
+            writer.writeheader()
+            writer.writerows(data)
+        with pytest.raises(ValueError):
+            summary.main(path)
+        assert path.exists()
+        for name in ("runs.csv", "results.md"):
+            assert (tmp_path / name).read_text() == "previous"
+
+
+def test_thread_limits_restore_after_error():
+    pytest.importorskip("optuna")
+    import numexpr
+    from threadpoolctl import threadpool_info
+
+    from benchmarks.compare import single_worker
+
+    previous = numexpr.get_num_threads()
+    with pytest.raises(TimeoutError), single_worker():
+        assert numexpr.get_num_threads() == 1
+        assert all(pool["num_threads"] == 1 for pool in threadpool_info())
+        raise TimeoutError
+    assert numexpr.get_num_threads() == previous

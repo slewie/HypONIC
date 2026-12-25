@@ -26,7 +26,7 @@ use `python -m benchmarks.report`. No downloads of datasets or credentials are n
   Use seeds 0–4 with 20 calls each. Evaluate the deterministic default tree once.
   Refit the first best configuration on all training rows and score the test set
   once per run. Fits include this refit. Repeated seeds share the data split.
-* One worker, native thread pools limited to one. Search time runs from optimizer
+* One worker. Limit NumExpr, OpenMP and BLAS to one thread during the run. Search time runs from optimizer
   setup through each checkpoint's objective return, excluding final bookkeeping,
   data preparation and refit. Refit and test time are recorded separately.
   Timings depend on the machine. Each attempted evaluation counts, including
@@ -39,7 +39,9 @@ use `python -m benchmarks.report`. No downloads of datasets or credentials are n
   Check `status`, `failure`, completed calls and attempted fits if the run stops.
   Invalid initialization, incomplete budgets and failed refits prevent replacing
   the last complete report. Unexpected search errors interrupt the suite after
-  recording the failure. A successful run promotes its journal to `runs.csv`.
+  recording the failure. Only a complete, validated run replaces `runs.csv`.
+  The report checks all 501 expected observations, including paired seeds,
+  method, batch size, checkpoint, status, loss and cost fields.
 * Quartiles describe variation between search seeds, including for paired
   differences. They do not measure uncertainty across datasets. These small
   fixed-budget experiments cannot establish a general ranking.

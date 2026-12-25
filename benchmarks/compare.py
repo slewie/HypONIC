@@ -1,10 +1,12 @@
 """Run with python -m benchmarks.compare from the checkout."""
 import csv
+from contextlib import contextmanager
 from math import cos, isfinite, pi
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from time import perf_counter
 
+import numexpr
 import numpy as np
 import optuna
 from sklearn.datasets import load_diabetes
@@ -14,9 +16,11 @@ from threadpoolctl import threadpool_limits
 
 import hyponic as hp
 
+from . import report
+from .protocol import METHODS as METHODS
+from .protocol import cases
+
 ROOT = Path(__file__).parent
-METHODS = (("random", 1), ("iwpso", 10), ("tpe", 1), ("tpe", 10))
-CHECKPOINTS = (20, 60, 200)
 
 
 def decode(task, point):
@@ -150,17 +154,26 @@ def observations(task, method, batch, seed, checkpoints):
 
 
 def suite():
-    for task in ("sphere", "rastrigin", "diabetes"):
-        print(task, flush=True)
-        if task == "diabetes":
-            yield from observations(task, "default", 1, 0, (1,))
-        for seed in range(5 if task == "diabetes" else 20):
-            for method, batch in METHODS:
-                yield from observations(task, method, batch, seed, (20,) if task == "diabetes" else CHECKPOINTS)
+    for task, method, batch, seed, checkpoints in cases():
+        yield from observations(task, method, batch, seed, checkpoints)
+
+
+@contextmanager
+def single_worker():
+    previous = numexpr.set_num_threads(1)
+    verbosity = optuna.logging.get_verbosity()
+    try:
+        if numexpr.get_num_threads() != 1:
+            raise RuntimeError("Could not limit NumExpr to one thread")
+        optuna.logging.set_verbosity(optuna.logging.WARNING)
+        with threadpool_limits(limits=1):
+            yield
+    finally:
+        numexpr.set_num_threads(previous)
+        optuna.logging.set_verbosity(verbosity)
 
 
 def main():
-    optuna.logging.set_verbosity(optuna.logging.WARNING)
     with NamedTemporaryFile(
         mode="w", newline="", encoding="utf-8", dir=ROOT,
         prefix="runs-", suffix=".partial.csv", delete=False,
@@ -169,7 +182,7 @@ def main():
         print(f"Writing {journal.name}", flush=True)
         writer = None
         failed = False
-        with threadpool_limits(limits=1):
+        with single_worker():
             for row in suite():
                 if writer is None:
                     writer = csv.DictWriter(file, fieldnames=row, lineterminator="\n")
@@ -179,9 +192,7 @@ def main():
                 failed |= row["status"] != "complete"
     if failed or writer is None:
         raise RuntimeError(f"Incomplete benchmark. Inspect {journal.name}")
-    journal.replace(ROOT / "runs.csv")
-    from .report import main as summarize
-    summarize()
+    report.main(journal)
 
 
 if __name__ == "__main__":
