@@ -53,6 +53,122 @@ last combination is evaluated. Use `replace=True` to allow repeats. A space
 with any nonconstant continuous interval uses independent uniform draws.
 For model search, pass `optimizer=hp.Random` to `HypONIC`.
 
+## External evaluation
+
+```python
+import hyponic as hp
+
+study = hp.Study({"x": (-1, 1)}, seed=42, population_size=4, max_evals=11)
+while not study.done:
+    for trial in reversed(study.ask(4)):
+        study.tell(trial.id, trial.params["x"] ** 2)
+print(study.result)
+```
+
+One coordinator owns the study. `ask(n)` issues up to n trials from the current
+generation, each with a zero-based ID, independent parameters and a reproducible
+seed for the evaluator. An empty list means the generation is waiting for replies
+or the study is done. Partial requests do not change generation boundaries.
+The optimizer consumes results in ID order after the last reply.
+`tell(id, status="failed")`, `"timeout"` and `"cancelled"` consume a trial slot.
+Unknown IDs raise `KeyError`. Repeated replies return `False` and leave the
+first result intact. Inspect `study.trials` for snapshots. A fully invalid
+initial generation ends the study and reading its result raises `ValueError`.
+The study snapshots the supplied space. Editing a choice or a returned
+`study.space` copy has no effect on future proposals or the winner.
+
+For a study, `max_evals` limits proposal slots. Once finished, `len(study.trials)`
+counts those slots. `result.n_evals` counts evaluated trials, including failed
+calls. `result.n_failures` counts the unsuccessful calls among them. Cache
+hits and cancellations before dispatch count toward neither result counter.
+For external work, a cancellation with no start time or charge defaults to
+unstarted. Use `evaluated=True` for a cancelled call that ran, or
+`evaluated=False` for a failure before dispatch. A zero charge alone does
+not establish whether an evaluation ran.
+
+## Parallel objectives
+
+Install `.[parallel]` from a checkout for CPU workers. Pass a picklable
+module-level function to `hp.minimize(objective, space, backend="process",
+n_workers=4, timeout=30)`. Put the call inside an
+`if __name__ == "__main__":` guard. The pool uses spawn, reuses workers and
+replaces a worker if its call times out. Each worker has an independent
+supervisor thread and a separate 60-second startup allowance. The supervisor
+waits for the worker to initialize before sending data. The objective timeout
+starts when the worker receives its input. Python serialization and OS process
+creation can take time beyond these limits. Only the coordinator writes the
+journal. Import numerical libraries at module scope so threadpoolctl can
+limit loaded BLAS and OpenMP pools. NumExpr uses one thread per process.
+Set estimator and inner CV `n_jobs=1` to avoid nested parallelism.
+
+For cooperative I/O use `await hp.minimize_async(objective, space,
+n_workers=8, timeout=5)` with an async objective that allows cancellation.
+The same backends are available via `study.run` and `await study.run_async`.
+Both limit in-flight calls, record failures and timeouts per trial, and wait
+for the generation before updating the optimizer. Serial calls propagate
+exceptions. Set `pass_trial=True` to receive the trial including its ID and
+seed instead of just the parameter dictionary. Timeouts are in seconds.
+An expired local timeout cannot establish whether a remote service billed a call.
+
+## Durable studies
+
+```python
+import tempfile
+from pathlib import Path
+import hyponic as hp
+
+versions = {"data": "sample-1", "model": "tree-2", "evaluator": "loss-1"}
+with tempfile.TemporaryDirectory() as directory:
+    path = Path(directory) / "study.db"
+    with hp.Journal(path, versions=versions, max_cost=20, cost_bound=2) as log:
+        study = hp.Study({"x": (-1, 1)}, seed=42, max_evals=10, journal=log)
+        result = study.run(lambda p: hp.Measurement(p["x"] ** 2, cost=1))
+        assert log.budget.confirmed == 10
+    with hp.Journal(path, versions=versions, max_cost=20, cost_bound=2) as log:
+        restored = hp.Study({"x": (-1, 1)}, seed=42, max_evals=10, journal=log)
+        assert restored.result == result
+```
+
+Use a persistent local path for recovery. One coordinator holds the SQLite
+file exclusively. A trial and its reservation are committed before dispatch.
+Reopen a new journal with the same run ID, options, dimension order and versions.
+The study reconstructs optimizer state from its seed and ordered scores, checks
+generated points against the journal and never replays objective calls.
+Keep the same optimizer code and NumPy version. A stop due to cost records
+the final generation boundary. Later additions to the shared cache cannot
+change a completed result. A failed reservation rolls back the entire ask
+batch, including any cache hits in that batch. Parameters are recorded in
+plain text and must be finite scalar values or nested lists, tuples and dicts.
+Keep secrets out of parameters and errors.
+
+An interrupted request has an unknown outcome. Use the pair `(run_id, trial.id)`
+as the executor's idempotency key. Inspect `study.unresolved` and call
+`study.reconcile(lookup)` with a function that returns the recorded measurement
+for a trial or `None` if still unknown. No new work is issued until reconciliation.
+If the executor confirms cancellation, call
+`study.tell(trial.id, status="cancelled", cost=0)`. The journal cannot guarantee
+exactly-once execution at a remote provider.
+
+Use integer units for charges. A journal tracks confirmed costs even without
+a limit. Return `Measurement` or supply `cost=` to `tell` for paid evaluations.
+A successful scalar result without a charge means zero cost and is accepted
+only when both `max_cost` and `cost_bound` are unset. With a journal, an
+exception, timeout or cancellation without a confirmed charge leaves the
+outcome unknown in all execution modes. Resolve a confirmed free failure
+with `study.tell(trial.id, status="failed", cost=0)`.
+
+A hard limit requires a reliable per-call upper bound.
+Unknown charges retain their reservations. If an actual charge exceeds the
+bound it is recorded and new paid work stops. With only `max_cost`,
+`log.budget.soft` is true and in-flight requests can overshoot the limit.
+
+Set `deterministic=True` only for objectives fully determined by parameters
+and the version context, independent of trial seed. Include any prompt and
+other inputs in `versions`. Use a new `run_id` for changed settings. Cache
+hits consume a proposal slot but no evaluation or charge. To measure a new
+proposal explicitly even on a cache hit, use `ask(n, repeat=True)`. For repeated
+draws on a finite Random space also set `replace=True`.
+
 ## Reproducible runs
 
 PSO, IWPSO, GA and Random accept a local random seed and a limit on objective calls.
@@ -76,7 +192,7 @@ separately. The initial population counts toward `max_evals`. A small budget
 truncates the initial or final batch. The epoch limit and early stopping can
 end the search sooner. An initialization-only run has no epoch entries.
 
-These optimizers call the objective sequentially. They accept `mode="single"`, `mode="multithread"`
+Low-level `solve` and model search evaluate sequentially. They accept `mode="single"`, `mode="multithread"`
 and positive `n_workers` for compatibility. Neither setting starts worker threads.
 
 ### Objective and results
@@ -222,6 +338,11 @@ optimizers use NumPy's global RNG and accept an epoch limit. For a local
 seed or an evaluation budget choose PSO, IWPSO, GA or Random.
 
 ## Examples and checks
+
+With `.[parallel]` installed, run `python -m examples.parallel_search` to
+compare two CPU workers with two simulated async requests in flight. The
+example reopens a temporary journal and checks every recorded trial. Use a
+persistent path to retain the journal after the program exits.
 
 From the repository root, run `python -m examples.source_replay` to select
 three of seven sources on a synthetic log and compare the training and

@@ -285,6 +285,21 @@ class GenerationalOptimizer(BaseOptimizer):
         """Clear algorithm-specific best scores and coordinates."""
 
     def initialize(self, problem_dict):
+        population = self._start(problem_dict)
+        self._evaluate_population(population, initial=True)
+
+    def evolve(self, current_epoch):
+        self._evaluate_population(self._propose(), initial=False)
+
+    @abstractmethod
+    def _propose(self):
+        """Draw one generation without evaluating the objective."""
+
+    @abstractmethod
+    def _accept(self, population, scores, initial):
+        """Apply one complete generation in proposal order."""
+
+    def _start(self, problem_dict):
         self.reset_run()
         if self.seed is not None and (
             isinstance(self.seed, bool)
@@ -302,6 +317,7 @@ class GenerationalOptimizer(BaseOptimizer):
         self._run_limit = self._evaluation_limit(problem_dict)
         self.minmax = self._direction
         super().initialize(problem_dict)
+        return self.coords
 
     def _evaluation_limit(self, problem_dict):
         return None if self.max_evals is None else int(self.max_evals)
@@ -345,19 +361,24 @@ class GenerationalOptimizer(BaseOptimizer):
             return np.inf if self.minmax == "min" else -np.inf
         return score
 
-    def _evaluate_population(self, population):
+    def _evaluate_population(self, population, initial):
         failures = self.n_failures
         scores = [self._evaluate(point) for point in population]
-        if self.n_failures == self.n_evals:
+        self._finish_batch(population, scores, self.n_failures - failures, initial)
+
+    def _finish_batch(self, population, scores, failed, initial):
+        if initial and failed == len(scores):
             raise ValueError("No finite objective value in the initial population")
         scores = np.array(scores, dtype=self._score_dtype)
-        if self.n_failures - failures == len(scores):
+        if failed == len(scores):
             self._current_point = self._current_score = None
         else:
             index = self._argminmax()(scores)
             self._current_score = scores.item(index)
             self._current_point = population[index].copy()
-        return scores
+        self._accept(population, scores, initial)
+        if initial:
+            self.history.record_initial_best()
 
     def get_current_best_score(self):
         """Return None if the last completed batch has no finite score."""

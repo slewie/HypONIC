@@ -24,6 +24,7 @@ dependencies = ["numpy>=1.23.5", "numexpr>=2.8.4"]
 [project.optional-dependencies]
 sklearn = ["scikit-learn>=1.4"]
 plot = ["matplotlib>=3.6.3"]
+parallel = ["threadpoolctl>=3"]
 benchmark = ["scikit-learn>=1.4", "optuna>=4", "threadpoolctl>=3"]
 test = [
     "pytest>=7",

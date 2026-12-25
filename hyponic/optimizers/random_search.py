@@ -112,17 +112,11 @@ class Random(GenerationalOptimizer):
         self.best_score = self.best_solution = None
         self._axes = self._swaps = None
 
-    def initialize(self, problem_dict):
-        super().initialize(problem_dict)
-        self._evaluate_batch()
-        self.history.record_initial_best()
-
-    def evolve(self, current_epoch):
+    def _propose(self):
         self.coords = self._create_population()
-        self._evaluate_batch()
+        return self.coords
 
-    def _evaluate_batch(self):
-        self._evaluate_population(self.coords)
+    def _accept(self, population, scores, initial):
         current = self.get_current_best_score()
         if current is not None and (
             self.best_score is None or self._is_better(current, self.best_score)
