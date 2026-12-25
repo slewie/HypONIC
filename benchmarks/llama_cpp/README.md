@@ -17,7 +17,7 @@ The two-line [synthetic sample](sample.jsonl) is for parser tests only.
 - [llama.cpp b13368](https://github.com/ggml-org/llama.cpp/releases/tag/b13368),
   commit `7b923e60af99239b876f33c192b736623ab573cf`, x64 Release, Clang 22.1.8.
   The [release workflow](https://github.com/ggml-org/llama.cpp/blob/b13368/.github/workflows/release.yml)
-  builds the CUDA module with `GGML_CUDA=ON GGML_BACKEND_DL=ON GGML_NATIVE=OFF GGML_CPU=OFF LLAMA_BUILD_BORINGSSL=ON`.
+  builds the CUDA module with `GGML_CUDA=ON GGML_BACKEND_DL=ON GGML_NATIVE=OFF GGML_CPU=OFF LLAMA_BUILD_BORINGSSL=ON GGML_CUDA_CCCL_VERSION=v3.4.3`.
   CPU kernels ship separately in the binary archive.
 - SHA-256 for `llama-b13368-bin-win-cuda-12.4-x64.zip` is
   `3295675782a69300436556f588fc56c3bd09200c6c9a259aca1114c0bcd56654`.
@@ -51,7 +51,7 @@ It clips the requested batches separately for PP and TG. The runner checks the a
 context, batches, layer offload and attention mode in verbose output.
 
 The 96 CUDA settings cross 2/4/6/8 threads, 24/25 GPU layers, Flash Attention off/on
-and six (batch, microbatch) pairs: (64,64), (128,64), (128,128), (256,64), (256,128),
+and six (batch, microbatch) pairs of (64,64), (128,64), (128,128), (256,64), (256,128),
 (256,256). Larger batches collapse on the selection workload. Default uses automatic
 offload and attention, 8 threads here and requested 2048/512. It is a separate control
 even if its short-workload behavior matches a grid point. A CPU-only grid fixes zero
@@ -92,3 +92,42 @@ They are approximate. The build warms up one full prompt and one generated token
 Steady time sums the six reported durations. Process wall time includes startup,
 logging and teardown. Flag instability if a control fails or the range of control
 TG medians exceeds 10% of their median.
+
+
+## Search comparison
+
+The pilot alternated three defaults (TG 350.1–377.8 tokens/s) with three randomly
+chosen settings. It cost about two seconds per process. We chose a small comparison
+with 10 and 20 calls per seed, reserving separate measurements for confirmation.
+The two budgets are prefixes of one run per method and seed (11, 29, 47).
+Seeds identify runs. Initial points differ between libraries.
+
+- HypONIC Random samples without replacement. HypONIC IWPSO uses a population
+  of five. Optuna TPE has five startup trials. All three choose indices on the same
+  four axes (including an ordered list of six batch pairs). TPE uses integer
+  suggestions. HypONIC uses discrete choices. This parameterization can affect the search.
+- Each method proposes five settings before feedback. Execute them serially,
+  then tell in proposal order. Minimize negative median TG, assigning zero to
+  failures and infeasible trials. Charge and remeasure every duplicate.
+- Shuffle the nine runs at each generation (seed 741). Insert a default control
+  before every three blocks, then one final control. The search clock sums optimizer
+  construction, ask, measured attempts and tell. Include startup, failed calls, memory
+  release checks and parsing. Exclude shared preflight, interleaved runs, controls,
+  report I/O and independent validation. The equal-time comparison takes completed
+  observations by the shortest final search clock, even partway through a batch.
+- Freeze the first highest feasible TG at each checkpoint. Remeasure each unique
+  choice, default and all eight points of a reduced grid in three shuffled rounds
+  (seed 852). This grid fixes full offload, crosses 2/8 threads with 128/128 or
+  256/256 batches and both attention modes. It provides a local reference only.
+  Use the median of process medians and require all three to pass. Time to 95%
+  of the best confirmed grid TG is a retrospective search diagnostic. It does
+  not establish that the individual hit would repeat.
+- Sample size is three runs per strategy on one host. Confirmation of a shared
+  candidate is reused for every appearance of that ID. Do not treat checkpoints,
+  repeats or shared candidate scores as independent evidence of superiority.
+
+From a checkout with the reference dependencies installed, run
+`python -m benchmarks.llama_cpp.experiment` with the same three arguments used by
+the runner and a fresh output directory. Rebuild the [short report](results.md)
+with `python -m benchmarks.llama_cpp.report --directory build/reference`, substituting
+your output directory. Omitting the directory uses the checked-in measurements.
