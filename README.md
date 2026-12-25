@@ -43,6 +43,10 @@ failures, and `n_failures` counts exceptions and non-finite scores. Exceptions
 propagate. Non-finite scores cannot win, and a fully invalid initial batch
 raises `ValueError`. Reading results does not call the objective.
 
+PSO and IWPSO keep a separate record for each particle. The current best
+describes the last evaluated batch, including a partial final batch. The global
+best covers the full run. Ties retain the original personal and global records.
+
 ## Running the tests
 
 From the repository root in a fresh virtual environment, run

@@ -73,31 +73,28 @@ class PSO(GenerationalOptimizer):
             raise ValueError("a2 should be a float or an integer")
 
     def initialize(self, problem_dict):
-        # TODO: if lb and ub are not provided, use the default values
         super().initialize(problem_dict)
-        self.g_best = np.inf if self.minmax == "min" else -np.inf
-        max_velocity = ne.evaluate("ub - lb", local_dict={'ub': self.ub, 'lb': self.lb})
-
-        self.velocities = self.rng.uniform(-max_velocity, max_velocity, size=self.coords.shape)
-        self.p_best_coords = self.coords
-        self.p_best = self._evaluate_population(self.coords)
-        self._update_global_best()
+        self.velocities = self.rng.uniform(-self.intervals, self.intervals, size=self.coords.shape)
+        self.fitness = self._evaluate_population(self.coords)
+        self.p_best_coords = self.coords.copy()
+        self.p_best = self.fitness.copy()
+        self.g_best = self.get_current_best_score()
+        self.g_best_coords = self.get_current_best_solution()
 
     def evolve(self, epoch):
-        self.velocities = self._update_velocity()
         size = self._batch_size()
-        self.coords = np.clip(self.coords[:size] + self.velocities[:size], self.lb, self.ub)
-        fitness = self._evaluate_population(self.coords)
-        self.p_best = self.p_best[:size]
-        self.p_best_coords = self.p_best_coords[:size]
-        condition = all(self._minmax()(np.concatenate([self.p_best, fitness])) != self.p_best)
+        # A partial final batch leaves the other particles and their records intact.
+        self.velocities[:size] = self._update_velocity()[:size]
+        self.coords[:size] = np.clip(self.coords[:size] + self.velocities[:size], self.lb, self.ub)
+        self.fitness = self._evaluate_population(self.coords[:size])
+        improved = np.flatnonzero(self._is_better(self.fitness, self.p_best[:size]))
+        self.p_best[improved] = self.fitness[improved]
+        self.p_best_coords[improved] = self.coords[improved]
 
-        self.p_best_coords = np.where(condition, self.coords, self.p_best_coords)
-
-        self.p_best = ne.evaluate("where(condition, fitness, p_best)", local_dict={'condition': condition,
-                                                                                   'fitness': fitness,
-                                                                                   'p_best': self.p_best})
-        self._update_global_best()
+        current = self.get_current_best_score()
+        if self._is_better(current, self.g_best):
+            self.g_best = current
+            self.g_best_coords = self.get_current_best_solution()
 
     def _update_velocity(self):
         r1 = self.rng.random()
@@ -108,22 +105,17 @@ class PSO(GenerationalOptimizer):
                                        'p_best_coords': self.p_best_coords, 'coords': self.coords,
                                        'g_best_coords': self.g_best_coords})
 
-    def _update_global_best(self):
-        if self._minmax()(np.concatenate([self.p_best, [self.g_best]])) != self.g_best:
-            self.g_best = self._minmax()(self.p_best)
-            self.g_best_coords = self.p_best_coords[self._argminmax()(self.p_best)]
-
     def get_best_score(self):
         return self.g_best
 
     def get_best_solution(self):
-        return self.g_best_coords
+        return self.g_best_coords.copy()
 
     def get_current_best_score(self):
-        return self.p_best
+        return self._minmax()(self.fitness)
 
     def get_current_best_solution(self):
-        return self.p_best_coords
+        return self.coords[self._argminmax()(self.fitness)].copy()
 
 
 class IWPSO(PSO):

@@ -27,8 +27,12 @@ class History:
         """
         self.global_best_list[epoch] = self.optimizer.get_best_solution()
         self.global_best_fitness_list[epoch] = self.optimizer.get_best_score()
-        self.current_best_list[epoch] = self.optimizer.get_best_solution()
-        self.current_best_fitness_list[epoch] = self.optimizer.get_best_score()
+        if self.optimizer.tracks_current_best:
+            self.current_best_list[epoch] = self.optimizer.get_current_best_solution()
+            self.current_best_fitness_list[epoch] = self.optimizer.get_current_best_score()
+        else:
+            self.current_best_list[epoch] = self.global_best_list[epoch]
+            self.current_best_fitness_list[epoch] = self.global_best_fitness_list[epoch]
         self.epoch_time_list[epoch] = epoch_time
 
     def get_history(self) -> dict:

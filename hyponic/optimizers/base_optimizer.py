@@ -10,6 +10,9 @@ class BaseOptimizer(ABC):
     Base class for all optimizers. All optimizers should inherit from this class
     """
 
+    # Legacy optimizers may call the objective from their current-best getters.
+    tracks_current_best = False
+
     def __init__(self, **kwargs):
         if kwargs.get("seed") is not None or kwargs.get("max_evals") is not None:
             raise ValueError(f"{type(self).__name__} does not support seed or max_evals")
@@ -233,6 +236,8 @@ class BaseOptimizer(ABC):
 class GenerationalOptimizer(BaseOptimizer):
     """Run one initial population followed by at most one batch per epoch."""
 
+    tracks_current_best = True
+
     def __init__(self, *, minmax, seed, max_evals, **kwargs):
         super().__init__(**kwargs)
         self._direction = minmax
@@ -295,3 +300,6 @@ class GenerationalOptimizer(BaseOptimizer):
         if self.n_failures == self.n_evals:
             raise ValueError("No finite objective value in the initial population")
         return scores
+
+    def _is_better(self, score, incumbent):
+        return score < incumbent if self.minmax == "min" else score > incumbent
