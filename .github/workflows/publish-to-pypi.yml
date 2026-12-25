@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       build_attempt:
-        description: Verified attempt number from the build run
+        description: Successful workflow attempt, including any install retry
         required: true
         type: string
       target:
@@ -45,7 +45,16 @@ jobs:
             .head_sha == env.GITHUB_SHA and .conclusion == "success" and
             (.run_attempt | tostring) == env.ATTEMPT and
             .path == ".github/workflows/distributions.yml"' run.json
-          echo "attempt=$(jq -r .run_attempt run.json)" >> "$GITHUB_OUTPUT"
+          # Retrying install reuses the most recent build from this run.
+          gh api --paginate --slurp \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?filter=all&per_page=100" > jobs.json
+          build=$(jq -er '[.[].jobs[] | select(.name | startswith("Build distributions-"))
+            | {attempt: (.name | split("-") | last | tonumber), conclusion}]
+            | max_by(.attempt)
+            | select(.conclusion == "success" and .attempt > 0 and
+                     .attempt <= (env.ATTEMPT | tonumber))
+            | .attempt' jobs.json)
+          echo "attempt=$build" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: verify

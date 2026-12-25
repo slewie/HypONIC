@@ -25,7 +25,15 @@ dependencies = ["numpy>=1.23.5", "numexpr>=2.8.4"]
 sklearn = ["scikit-learn>=1.4"]
 plot = ["matplotlib>=3.6.3"]
 benchmark = ["scikit-learn>=1.4", "optuna>=4", "threadpoolctl>=3"]
-test = ["pytest>=7", "pandas>=1.5"]
+test = [
+    "pytest>=7",
+    "pandas>=1.5",
+    "scipy>=1.9",
+    "scikit-learn>=1.4",
+    "matplotlib>=3.6.3",
+    "optuna>=4",
+    "threadpoolctl>=3",
+]
 
 [project.urls]
 Repository = "https://github.com/slewie/HypONIC"

@@ -7,7 +7,7 @@ commands in a virtual environment. The smoke check installs each distribution
 in a separate temporary environment and needs access to a package index.
 
 ```sh
-python -m pip install build twine ".[test,benchmark,plot]"
+python -m pip install build twine ".[test]"
 python -m pytest -q
 python -m build
 python -m twine check --strict dist/*
@@ -39,7 +39,11 @@ token. The workflow does not use a stored package index token.
 
 1. Check that Tests and Build and verify distributions passed on the same
    `main` commit. Record the distributions run ID, attempt and SHA-256 values.
-   If a build needs a retry, rerun all jobs to keep the attempt consistent.
+   A retry of the install job uses the original build artifact. Enter the
+   successful workflow attempt for publication. The verifier checks the run
+   and finds the latest successful build job using the
+   [workflow jobs API](https://docs.github.com/en/rest/actions/workflow-jobs).
+   A full rerun creates new files that need fresh verification.
 2. With approval for TestPyPI, manually run Publish verified distributions
    from `main` with that run ID, attempt and target `testpypi`. Check the published
    file hashes against the build log and verify installation.

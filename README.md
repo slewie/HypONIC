@@ -237,6 +237,6 @@ versions and reproduction command.
 Run the full test suite from a checkout in a fresh virtual environment.
 
 ```bash
-python -m pip install ".[test,plot,benchmark]"
+python -m pip install ".[test]"
 python -m pytest -q
 ```

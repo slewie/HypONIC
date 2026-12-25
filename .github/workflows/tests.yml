@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install ".[test,plot,benchmark]"
+      - run: python -m pip install ".[test]"
       - run: python -m pytest -q -rx
       - run: python examples/function_optimizing.py
       - run: python examples/automatic_hyperparameters.py
