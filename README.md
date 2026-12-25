@@ -401,13 +401,14 @@ Use `--durations=10` to identify the slowest steps.
 
 ### Coverage
 
-The Ubuntu job on Python 3.11 measures statement and branch coverage of
-`hyponic`. To reproduce the report in a fresh checkout, use the test
-environment above and run the following commands from the repository root.
+The Ubuntu job reports statement and branch coverage of `hyponic` alongside
+the Python and coverage.py versions. Branch counts can change across versions.
+To reproduce the CI report, use the test environment above with Python 3.11
+and run these commands from the repository root in a fresh checkout.
 The combine step includes results from multiprocessing workers.
 
 ```bash
-python -m pip install "coverage>=7.6,<8"
+python -m pip install "coverage==7.18.0"
 python -m coverage run -m pytest -q
 python -m coverage combine
 python -m coverage report
