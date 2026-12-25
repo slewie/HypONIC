@@ -81,6 +81,33 @@ installation, record `build_attempt=2` and artifact `distributions-1`.
 If attempt 2 rebuilt the files, verify `distributions-2` instead.
 A failed or unfinished latest build blocks selection of an older artifact.
 
+## Verify the candidate from main
+
+Use a clean checkout of the exact reviewed `main` SHA. Record the links
+and conclusions of Tests and Build and verify distributions for that SHA.
+Check the push event, workflow path, latest successful run attempt and
+build job as described above. Record the artifact name and expiry. Stop
+if the artifact has expired or the current main SHA has changed.
+
+Start with an empty `dist/`. Set `RUN_ID` to the distributions run ID and
+`BUILD_JOB_ATTEMPT` to the attempt that built the files. Copy the two
+individual SHA-256 values from that job's `sha256sum dist/*` log lines
+into `WHEEL_SHA256` and `SDIST_SHA256`. The artifact ZIP has a separate
+digest. For 0.2.0 run the following checks from the repository root.
+
+```sh
+gh run download "$RUN_ID" -n "distributions-$BUILD_JOB_ATTEMPT" -D dist
+python scripts/check_dist.py --verify-release 0.2.0 "$WHEEL_SHA256" "$SDIST_SHA256"
+python -m twine check --strict dist/*
+python scripts/smoke_dist.py
+```
+
+Check each command's exit status before continuing. Record filenames,
+verified hashes, the regression results and any remaining blockers.
+Keep local builds separate. Review the migration notes and examples
+against the downloaded files. Record technical readiness, publisher
+access and approval for each index separately.
+
 ## Separate approvals
 
 1. Check that Tests and Build and verify distributions passed on the same

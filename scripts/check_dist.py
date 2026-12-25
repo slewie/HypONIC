@@ -1,5 +1,7 @@
 """Check both distribution manifests against tracked package sources."""
 
+import argparse
+import hashlib
 import subprocess
 import tarfile
 import zipfile
@@ -15,9 +17,37 @@ def check_files(actual, expected):
         )
 
 
+def verify_release(directory, version, wheel_sha256, sdist_sha256):
+    """Match the two downloaded files to the version and hashes in the build log."""
+    expected = {
+        f"hyponic-{version}-py3-none-any.whl": wheel_sha256,
+        f"hyponic-{version}.tar.gz": sdist_sha256,
+    }
+    check_files((path.name for path in directory.iterdir()), set(expected))
+    for name, digest in expected.items():
+        path = directory / name
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"Expected a regular file: {name}")
+        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        if actual != digest.lower():
+            raise ValueError(f"SHA-256 mismatch: {name}")
+        print(f"{actual}  {name}")
+
+
 def main():
-    (wheel,) = Path("dist").glob("*.whl")
-    (source,) = Path("dist").glob("*.tar.gz")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--verify-release",
+        nargs=3,
+        metavar=("VERSION", "WHEEL_SHA256", "SDIST_SHA256"),
+        help="Require exactly the two release files and match the build log hashes",
+    )
+    args = parser.parse_args()
+    directory = Path("dist")
+    if args.verify_release:
+        verify_release(directory, *args.verify_release)
+    (wheel,) = directory.glob("*.whl")
+    (source,) = directory.glob("*.tar.gz")
     tracked = subprocess.check_output(
         ["git", "ls-files", "hyponic/*.py"], text=True
     ).splitlines()
@@ -82,6 +112,8 @@ def main():
             raise ValueError(f"Inconsistent metadata: {name}")
     if metadata["Name"] != "hyponic" or stem != f"hyponic-{metadata['Version']}":
         raise ValueError("Invalid project name or version")
+    if wheel.name != f"{stem}-py3-none-any.whl":
+        raise ValueError(f"Unexpected wheel name: {wheel.name}")
     print(
         f"{stem}: both manifests match {len(package)} tracked modules and expected metadata"
     )
