@@ -11,7 +11,9 @@ def test_known_optimum():
     assert (result.train_hits, result.test_hits) == (3, 0)
 
 
-@pytest.mark.parametrize("method,budget", [("greedy", 18), ("random", 18), ("exhaustive", 35)])
+@pytest.mark.parametrize(
+    "method,budget", [("greedy", 18), ("random", 18), ("exhaustive", 35)]
+)
 def test_budget_and_holdout(method, budget):
     train, test = sample_log()
     result = replay(train, test, method)
@@ -40,7 +42,9 @@ def test_one_shot_rows_and_arrays_match_lists(method):
     assert replay(np.array(train), np.array(test), method) == expected
 
 
-@pytest.mark.parametrize("bad", [[], [None], [(0,) * 6], [(None,) + (0,) * 6], [(np.nan,) * 7]])
+@pytest.mark.parametrize(
+    "bad", [[], [None], [(0,) * 6], [(None,) + (0,) * 6], [(np.nan,) * 7]]
+)
 @pytest.mark.parametrize("split", ["train", "test"])
 def test_bad_streams_fail_before_search(bad, split):
     logs = {"train": [(0,) * 7], "test": [(0,) * 7]}

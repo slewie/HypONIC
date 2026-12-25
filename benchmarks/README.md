@@ -26,8 +26,8 @@ use `python -m benchmarks.report`. No downloads of datasets or credentials are n
   Use seeds 0–4 with 20 calls each. Evaluate the deterministic default tree once.
   Refit the first best configuration on all training rows and score the test set
   once per run. Fits include this refit. Repeated seeds share the data split.
-* One worker. Limit NumExpr, OpenMP and BLAS to one thread during the run. Search time runs from optimizer
-  setup through each checkpoint's objective return, excluding final bookkeeping,
+* One worker. Limit NumExpr, OpenMP and BLAS to one thread during the run.
+  Search time runs from optimizer setup through each checkpoint's objective return, excluding final bookkeeping,
   data preparation and refit. Refit and test time are recorded separately.
   Timings depend on the machine. Each attempted evaluation counts, including
   initialization, duplicates and failed objectives. Unique counts use exact

@@ -6,6 +6,7 @@ missing query. Coverage is unknown for incomplete logs, so reject them.
 The split is by question. Each selected policy costs three queries per new
 question. Replaying a subset uses stored hits and makes no live requests.
 """
+
 from dataclasses import dataclass
 from itertools import combinations
 from random import Random
@@ -18,8 +19,10 @@ SUBSETS = list(combinations(SOURCES, 3))
 
 def sample_log():
     rng = Random(42)
-    rows = [tuple(int(rng.random() < p) for p in (0.25, 0.3, 0.2, 0.4, 0.35, 0.2, 0.3))
-            for _ in range(100)]
+    rows = [
+        tuple(int(rng.random() < p) for p in (0.25, 0.3, 0.2, 0.4, 0.35, 0.2, 0.3))
+        for _ in range(100)
+    ]
     return rows[:80], rows[80:]
 
 
@@ -31,8 +34,7 @@ def read_log(rows):
     except TypeError as exc:
         raise ValueError(message) from exc
     if not log or any(
-        len(row) != len(SOURCES) or any(x not in (0, 1) for x in row)
-        for row in log
+        len(row) != len(SOURCES) or any(x not in (0, 1) for x in row) for row in log
     ):
         raise ValueError(message)
     return log
@@ -71,8 +73,13 @@ def replay(train, test, method):
             chosen = max((chosen + (i,) for i in SOURCES if i not in chosen), key=score)
         chosen = tuple(sorted(chosen))
     elif method == "random":
-        result = hp.minimize(lambda cfg: -score(cfg["sources"]), {"sources": SUBSETS},
-                             method="random", seed=42, max_evals=18)
+        result = hp.minimize(
+            lambda cfg: -score(cfg["sources"]),
+            {"sources": SUBSETS},
+            method="random",
+            seed=42,
+            max_evals=18,
+        )
         chosen = result.best_params["sources"]
     elif method == "exhaustive":
         chosen = max(SUBSETS, key=score)

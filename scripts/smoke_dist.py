@@ -1,10 +1,11 @@
 """Install each archive into its own disposable environment outside the checkout."""
-from pathlib import Path
+
 import shutil
 import subprocess
 import sys
 import tempfile
 import venv
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = """
@@ -54,6 +55,6 @@ def smoke(archive, work):
 if __name__ == "__main__":
     dist = ROOT / "dist"
     for pattern in ("*.whl", "*.tar.gz"):
-        archive, = dist.glob(pattern)
+        (archive,) = dist.glob(pattern)
         with tempfile.TemporaryDirectory() as workdir:
             smoke(archive, Path(workdir))

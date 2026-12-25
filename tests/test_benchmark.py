@@ -9,7 +9,9 @@ def test_saved_report_and_budgets():
     with (ROOT / "runs.csv").open(encoding="utf-8") as file:
         rows = list(csv.DictReader(file))
     assert len(rows) == 2 * 20 * 4 * 3 + 5 * 4 + 1
-    assert "\n".join(report(rows)) + "\n" == (ROOT / "results.md").read_text(encoding="utf-8")
+    assert "\n".join(report(rows)) + "\n" == (ROOT / "results.md").read_text(
+        encoding="utf-8"
+    )
     for row in rows:
         calls = int(row["calls"])
         assert 0 < int(row["unique"]) <= calls
@@ -20,10 +22,13 @@ def test_saved_report_and_budgets():
             assert not row["test"] and int(row["fits"]) == 0
 
 
-@pytest.mark.parametrize("method,batch", [("random", 1), ("iwpso", 10), ("tpe", 1), ("tpe", 10)])
+@pytest.mark.parametrize(
+    "method,batch", [("random", 1), ("iwpso", 10), ("tpe", 1), ("tpe", 10)]
+)
 def test_run_checkpoints(method, batch):
     pytest.importorskip("optuna")
     from benchmarks.compare import run
+
     a, b = run("sphere", method, batch, 0, (10, 20))
     assert (a["calls"], b["calls"]) == (10, 20)
     assert a["best"] >= b["best"] >= 0
@@ -33,14 +38,17 @@ def test_run_checkpoints(method, batch):
 def test_failed_calls_and_duplicates_count(monkeypatch):
     pytest.importorskip("optuna")
     from benchmarks import compare
+
     monkeypatch.setattr(compare, "decode", lambda *_: {"x": 0})
     scores = iter([1.0, float("nan")])
     monkeypatch.setattr(compare, "numerical", lambda *_: next(scores))
-    row, = compare.run("sphere", "random", 1, 0, (2,))
+    (row,) = compare.run("sphere", "random", 1, 0, (2,))
     assert (row["calls"], row["unique"], row["errors"], row["best"]) == (2, 1, 1, 1)
 
 
-@pytest.mark.parametrize("method,batch", [("random", 1), ("iwpso", 10), ("tpe", 1), ("tpe", 10)])
+@pytest.mark.parametrize(
+    "method,batch", [("random", 1), ("iwpso", 10), ("tpe", 1), ("tpe", 10)]
+)
 def test_holdout_cannot_affect_validation_or_choice(method, batch, monkeypatch):
     pytest.importorskip("optuna")
     from sklearn.datasets import load_diabetes
@@ -79,7 +87,9 @@ def test_holdout_cannot_affect_validation_or_choice(method, batch, monkeypatch):
     assert len(winners) == 3
 
 
-@pytest.mark.parametrize("method,batch", [("random", 1), ("iwpso", 10), ("tpe", 1), ("tpe", 10)])
+@pytest.mark.parametrize(
+    "method,batch", [("random", 1), ("iwpso", 10), ("tpe", 1), ("tpe", 10)]
+)
 def test_first_failure_does_not_win(method, batch, monkeypatch):
     pytest.importorskip("optuna")
     from benchmarks import compare
@@ -96,7 +106,9 @@ def test_first_failure_does_not_win(method, batch, monkeypatch):
     assert (row["errors"], row["reasons"], row["best"]) == (1, "TimeoutError", 2.0)
 
 
-@pytest.mark.parametrize("method,batch,calls", [("random", 1, 20), ("iwpso", 10, 10), ("tpe", 1, 20)])
+@pytest.mark.parametrize(
+    "method,batch,calls", [("random", 1, 20), ("iwpso", 10, 10), ("tpe", 1, 20)]
+)
 def test_all_failed_has_no_winner(method, batch, calls, monkeypatch):
     pytest.importorskip("optuna")
     from benchmarks import compare
@@ -128,7 +140,9 @@ def test_failed_suite_keeps_costs_and_previous_report(phase, monkeypatch, tmp_pa
         (tmp_path / name).write_text("previous")
     monkeypatch.setattr(compare, "ROOT", tmp_path)
     monkeypatch.setattr(compare, "suite", suite)
-    monkeypatch.setattr(compare.Diabetes, "test" if phase == "refit" else "validate", fail)
+    monkeypatch.setattr(
+        compare.Diabetes, "test" if phase == "refit" else "validate", fail
+    )
     with pytest.raises(KeyboardInterrupt if phase == "interrupt" else RuntimeError):
         compare.main()
     for name in ("runs.csv", "results.md"):
@@ -144,7 +158,9 @@ def test_failed_suite_keeps_costs_and_previous_report(phase, monkeypatch, tmp_pa
         assert float(failed["refit_seconds"]) >= 0
     else:
         assert failed["status"] == "search_failed" and failed["fits"] == "0"
-        assert failed["failure"] == ("KeyboardInterrupt" if phase == "interrupt" else "RuntimeError")
+        assert failed["failure"] == (
+            "KeyboardInterrupt" if phase == "interrupt" else "RuntimeError"
+        )
 
 
 @pytest.mark.parametrize(
@@ -157,6 +173,8 @@ def test_failed_suite_keeps_costs_and_previous_report(phase, monkeypatch, tmp_pa
         {"method": "other"},
         {"best": "nan"},
         {"status": "incomplete"},
+        {"status": ""},
+        {"failure": "TimeoutError"},
         {"seconds": "-1"},
         {"fits": "1"},
         {"unique": "0"},
@@ -176,10 +194,16 @@ def test_missing_pair_or_duplicate_preserves_full_report(tmp_path):
 
     with (ROOT / "runs.csv").open(encoding="utf-8") as file:
         rows = list(csv.DictReader(file))
-    partial = [row for row in rows if not (
-        row["task"] == "sphere" and row["batch"] == "10"
-        and row["seed"] == "0" and row["calls"] == "200"
-    )]
+    partial = [
+        row
+        for row in rows
+        if not (
+            row["task"] == "sphere"
+            and row["batch"] == "10"
+            and row["seed"] == "0"
+            and row["calls"] == "200"
+        )
+    ]
     assert len(partial) == len(rows) - 2
     for name in ("runs.csv", "results.md"):
         (tmp_path / name).write_text("previous")
@@ -209,3 +233,16 @@ def test_thread_limits_restore_after_error():
         assert all(pool["num_threads"] == 1 for pool in threadpool_info())
         raise TimeoutError
     assert numexpr.get_num_threads() == previous
+
+
+def test_complete_journal_rebuilds_saved_report(tmp_path):
+    from benchmarks import report as summary
+
+    journal = tmp_path / "runs-test.partial.csv"
+    journal.write_bytes((ROOT / "runs.csv").read_bytes())
+    summary.main(journal)
+    assert not journal.exists()
+    assert (tmp_path / "runs.csv").read_bytes() == (ROOT / "runs.csv").read_bytes()
+    assert (tmp_path / "results.md").read_text(encoding="utf-8") == (
+        ROOT / "results.md"
+    ).read_text(encoding="utf-8")

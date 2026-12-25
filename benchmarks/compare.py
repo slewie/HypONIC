@@ -1,4 +1,5 @@
 """Run with python -m benchmarks.compare from the checkout."""
+
 import csv
 from contextlib import contextmanager
 from math import cos, isfinite, pi
@@ -17,16 +18,19 @@ from threadpoolctl import threadpool_limits
 import hyponic as hp
 
 from . import report
-from .protocol import METHODS as METHODS
-from .protocol import cases
+from .protocol import METHODS, cases
+
+__all__ = ["METHODS", "main", "run"]
 
 ROOT = Path(__file__).parent
 
 
 def decode(task, point):
     if task == "diabetes":
-        return dict(max_depth=min(12, 1 + int(12 * point["x0"])),
-                    min_samples_leaf=0.01 + 0.24 * point["x1"])
+        return {
+            "max_depth": min(12, 1 + int(12 * point["x0"])),
+            "min_samples_leaf": 0.01 + 0.24 * point["x1"],
+        }
     return {key: 10.24 * value - 5.12 for key, value in point.items()}
 
 
@@ -41,7 +45,9 @@ def numerical(task, config):
 class Diabetes:
     def __init__(self):
         self.x, self.xt, self.y, self.yt = train_test_split(
-            *load_diabetes(return_X_y=True, scaled=False), test_size=0.2, random_state=42
+            *load_diabetes(return_X_y=True, scaled=False),
+            test_size=0.2,
+            random_state=42,
         )
         self.folds = list(KFold(3, shuffle=True, random_state=42).split(self.x))
         self.fits = 0
@@ -52,8 +58,12 @@ class Diabetes:
         return float(np.sqrt(np.mean((model.predict(xv) - yv) ** 2)))
 
     def validate(self, config):
-        return np.mean([self.score(config, self.x[i], self.y[i], self.x[j], self.y[j])
-                        for i, j in self.folds])
+        return np.mean(
+            [
+                self.score(config, self.x[i], self.y[i], self.x[j], self.y[j])
+                for i, j in self.folds
+            ]
+        )
 
     def test(self, config):
         return self.score(config, self.x, self.y, self.xt, self.yt)
@@ -63,18 +73,28 @@ def search(method, batch, seed, space, budget, evaluate):
     if method == "default":
         evaluate(None)
     elif method == "tpe":
-        study = optuna.create_study(sampler=optuna.samplers.TPESampler(
-            seed=seed, n_startup_trials=10
-        ))
+        study = optuna.create_study(
+            sampler=optuna.samplers.TPESampler(seed=seed, n_startup_trials=10)
+        )
         for start in range(0, budget, batch):
             trials = [study.ask() for _ in range(min(batch, budget - start))]
-            scores = [evaluate({k: t.suggest_float(k, *bounds) for k, bounds in space.items()})
-                      for t in trials]
+            scores = [
+                evaluate(
+                    {k: t.suggest_float(k, *bounds) for k, bounds in space.items()}
+                )
+                for t in trials
+            ]
             for trial, score in zip(trials, scores):
                 study.tell(trial, score)
     else:
-        hp.minimize(evaluate, space, method=method, seed=seed, max_evals=budget,
-                    population_size=batch)
+        hp.minimize(
+            evaluate,
+            space,
+            method=method,
+            seed=seed,
+            max_evals=budget,
+            population_size=batch,
+        )
 
 
 def run(task, method, batch, seed, checkpoints):
@@ -90,11 +110,21 @@ def observations(task, method, batch, seed, checkpoints):
 
     def snapshot(status="complete", failure=""):
         return {
-            "task": task, "method": method, "batch": batch, "seed": seed,
-            "calls": calls, "unique": len(seen), "best": best if winner is not None else "",
-            "test": "", "fits": model.fits if model else 0, "errors": len(errors),
-            "reasons": "|".join(errors), "seconds": perf_counter() - start,
-            "refit_seconds": "", "status": status, "failure": failure,
+            "task": task,
+            "method": method,
+            "batch": batch,
+            "seed": seed,
+            "calls": calls,
+            "unique": len(seen),
+            "best": best if winner is not None else "",
+            "test": "",
+            "fits": model.fits if model else 0,
+            "errors": len(errors),
+            "reasons": "|".join(errors),
+            "seconds": perf_counter() - start,
+            "refit_seconds": "",
+            "status": status,
+            "failure": failure,
         }
 
     def evaluate(point):
@@ -112,7 +142,9 @@ def observations(task, method, batch, seed, checkpoints):
         if score < best:
             best, winner = score, config
         if calls in checkpoints:
-            rows.append(snapshot("complete" if winner is not None else "no_valid_score"))
+            rows.append(
+                snapshot("complete" if winner is not None else "no_valid_score")
+            )
         # Random has no feedback and initializes with a single draw. Keep it
         # drawing after a failed first call. Only real scores can win above.
         if method == "random" and not isfinite(score):
@@ -143,8 +175,12 @@ def observations(task, method, batch, seed, checkpoints):
                 raise ValueError("nonfinite test loss")
             final["test"] = test
         except (Exception, KeyboardInterrupt) as exc:
-            final.update(status="refit_failed", failure=type(exc).__name__,
-                         fits=model.fits, refit_seconds=perf_counter() - refit_start)
+            final.update(
+                status="refit_failed",
+                failure=type(exc).__name__,
+                fits=model.fits,
+                refit_seconds=perf_counter() - refit_start,
+            )
             yield final
             if not isinstance(exc, (ValueError, ArithmeticError, TimeoutError)):
                 raise
@@ -175,8 +211,13 @@ def single_worker():
 
 def main():
     with NamedTemporaryFile(
-        mode="w", newline="", encoding="utf-8", dir=ROOT,
-        prefix="runs-", suffix=".partial.csv", delete=False,
+        mode="w",
+        newline="",
+        encoding="utf-8",
+        dir=ROOT,
+        prefix="runs-",
+        suffix=".partial.csv",
+        delete=False,
     ) as file:
         journal = Path(file.name)
         print(f"Writing {journal.name}", flush=True)

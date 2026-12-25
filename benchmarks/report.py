@@ -1,4 +1,5 @@
 """Rebuild the summary from the checked-in observations."""
+
 import csv
 from collections import defaultdict
 from math import isfinite
@@ -17,7 +18,7 @@ def interval(values):
 
 
 def validate(row, calls):
-    if row.get("status", "complete") != "complete" or row.get("failure"):
+    if row.get("status") != "complete" or row.get("failure") != "":
         raise ValueError("Cannot summarize an incomplete run")
     unique, errors, fits = (int(row[k]) for k in ("unique", "errors", "fits"))
     if not 0 < unique <= calls or not 0 <= errors < calls:
@@ -56,13 +57,16 @@ def report(rows):
         validate(row, calls)
         groups[key][seed] = row
     if missing:
-        raise ValueError(f"Missing {len(missing)} observations, including {min(missing)}")
+        raise ValueError(
+            f"Missing {len(missing)} observations, including {min(missing)}"
+        )
 
     yield "# Search results"
     yield ""
     yield "Values are medians [Q1, Q3] across seeds. Lower loss is better."
     yield "Δ is the paired loss minus TPE loss for the same batch size and seed."
-    yield "For diabetes, Δ uses test RMSE. Errors are cumulative counts summed over seeds."
+    yield "Diabetes uses raw features and a fixed holdout. Δ uses test RMSE for this task."
+    yield "Errors are cumulative counts summed over seeds."
     yield "See [protocol](README.md) and [individual runs](runs.csv)."
     for task in ("sphere", "rastrigin", "diabetes"):
         yield ""
@@ -86,11 +90,23 @@ def report(rows):
                 if group.keys() != ref.keys():
                     raise ValueError("Mismatched paired seeds")
                 field = "test" if test else "best"
-                delta = interval([float(r[field]) - float(ref[s][field]) for s, r in group.items()])
-            cells = [calls, batch, method, len(group), stats("best"), stats("test") if test else "—",
-                     delta, stats("unique"), stats("fits"), stats("seconds", 1000),
-                     stats("refit_seconds", 1000) if test else "—",
-                     sum(int(r["errors"]) for r in group.values())]
+                delta = interval(
+                    [float(r[field]) - float(ref[s][field]) for s, r in group.items()]
+                )
+            cells = [
+                calls,
+                batch,
+                method,
+                len(group),
+                stats("best"),
+                stats("test") if test else "—",
+                delta,
+                stats("unique"),
+                stats("fits"),
+                stats("seconds", 1000),
+                stats("refit_seconds", 1000) if test else "—",
+                sum(int(r["errors"]) for r in group.values()),
+            ]
             yield "| " + " | ".join(map(str, cells)) + " |"
 
 
