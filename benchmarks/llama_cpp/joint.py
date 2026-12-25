@@ -124,7 +124,19 @@ def collect(args):
         measure.save(args.out / "joint.json", dict(machine=host, spec=spec, rows=rows))
 
 
-def panel(rows, points, n, width):
+def validate_observation(row, width, label):
+    protocol.validate_cost(row, label)
+    ms = row.get("ms")
+    if (
+        not isinstance(ms, list)
+        or len(ms) != width
+        or not all(map(protocol.positive, ms))
+        or protocol.memory_status(row.get("ram"), row.get("vram")) != "ok"
+    ):
+        raise ValueError(f"{label}: invalid PG measurement")
+
+
+def panel(rows, points, n, width, source="PG"):
     result = {}
     if {r["point"] for r in rows} != set(points) | {-1}:
         raise ValueError("Unexpected PG candidates")
@@ -133,12 +145,7 @@ def panel(rows, points, n, width):
         if sorted(r["repeat"] for r in subset) != list(range(n)):
             raise ValueError("Missing or repeated PG observation")
         for r in subset:
-            if (
-                len(r["ms"]) != width
-                or not all(math.isfinite(x) and x > 0 for x in r["ms"])
-                or protocol.memory_status(r["ram"], r["vram"]) != "ok"
-            ):
-                raise ValueError("Invalid PG measurement")
+            validate_observation(r, width, f"{source} ID {p} round {r['repeat']}")
         result[p] = [
             median(values) for values in zip(*(r["ms"] for r in subset), strict=True)
         ]
@@ -154,7 +161,7 @@ def render(data, source):
     if data["spec"]["source"] != inputs(source):
         raise ValueError("Throughput observations changed")
     runs, points, panels = read_source(source)
-    checked = panel(data["rows"], points, 3, len(PROFILES))
+    checked = panel(data["rows"], points, 3, len(PROFILES), "joint.json")
     lines = [
         "# Direct latency of frozen selections",
         "",

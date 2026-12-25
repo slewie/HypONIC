@@ -216,6 +216,12 @@ class Session:
                 **values,
             )
             save(result, record)
+        protocol.validate_cost(record, result)
+        if (
+            record["status"] == "ok"
+            and protocol.memory_status(record.get("ram"), record.get("vram")) != "ok"
+        ):
+            raise ValueError(f"{result}: invalid memory for successful attempt")
         if not record["released"]:
             raise RuntimeError(f"Cannot confirm memory release after {key}")
         return record

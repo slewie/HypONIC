@@ -65,13 +65,18 @@ def test_resume_preserves_cost_and_refuses_unresolved(tmp_path, monkeypatch):
         raw.mkdir()
         (raw / "raw.jsonl").touch()
         (raw / "stderr.log").write_text("bad_alloc")
-        return dict(wall_s=0.3, exit_code=1, timed_out=False)
+        return dict(wall_s=1e-6, exit_code=1, timed_out=False)
 
     monkeypatch.setattr(runner, "execute", execute)
     first = measure.Session(args, lambda: 100).measure("a")
     session = measure.Session(args, lambda: 100)
     assert first["status"] == "oom" and first == session.measure("a")
     assert len(calls) == 1
+    saved = args.out / "a" / "result.json"
+    measure.save(saved, dict(first, wall_s=first["cost_s"] + 1))
+    with pytest.raises(ValueError, match="wall_s"):
+        session.measure("a")
+    measure.save(saved, first)
     with pytest.raises(ValueError, match="changed"):
         session.measure("a", protocol.grid()[0])
     session.measure("b")
@@ -143,3 +148,16 @@ def test_reject_mixed_host_and_default_threads(monkeypatch):
     )
     with pytest.raises(ValueError, match="b13368"):
         env.binary_version("fake")
+
+
+@pytest.mark.unit
+def test_invalid_times_cannot_enter_the_ledger():
+    record = dict(cost_s=2, wall_s=1, steady_s=0.6)
+    for value in (0, -1, None, True, float("inf"), float("nan"), "one"):
+        for field in record:
+            if field == "steady_s" and value is None:
+                continue
+            with pytest.raises(ValueError, match="example"):
+                protocol.validate_cost({**record, field: value}, "example")
+    with pytest.raises(ValueError, match="wall_s"):
+        protocol.validate_cost(dict(record, cost_s=0.9), "example")

@@ -187,7 +187,31 @@ def accounting(data, plan, checks):
     return lines
 
 
+def validate_groups(groups):
+    if not isinstance(groups, list) or len(groups) != 2:
+        raise ValueError("budget.json: expected two groups")
+    for i, grouped in enumerate(groups):
+        label = f"budget.json group {i}"
+        if (
+            not protocol.positive(grouped.get("wall_s"))
+            or protocol.memory_status(grouped.get("ram"), grouped.get("vram")) != "ok"
+        ):
+            raise ValueError(f"{label}: invalid wall time or memory")
+        points = grouped.get("points")
+        if not isinstance(points, dict) or set(points) != set(map(str, SLICE)):
+            raise ValueError(f"{label}: expected the eight grouped IDs")
+        for p, values in points.items():
+            if (
+                not isinstance(values, list)
+                or len(values) != len(grid.PROFILES)
+                or not all(map(protocol.positive, values))
+            ):
+                raise ValueError(f"{label} ID {p}: invalid grouped times")
+
+
 def render(data, plan, checks):
+    grid.validate(data)
+    validate_groups(checks.get("grouped"))
     if checks["spec"] != spec(data, plan):
         raise ValueError("Changed shortlist or source")
     lines = [
@@ -218,7 +242,9 @@ def render(data, plan, checks):
                 f"| {task} | {method} | {duplicate:.1%} | {len(gaps)} | {report.shown(mean(gaps) if gaps else None)} |"
             )
     leaders = checks["spec"]["shortlist"]
-    fresh = compare.checked_values(checks["rows"], set().union(*leaders.values()))
+    fresh = compare.checked_values(
+        checks["rows"], set().union(*leaders.values()), "budget.json"
+    )
     lines += [
         "",
         *accounting(data, plan, checks),

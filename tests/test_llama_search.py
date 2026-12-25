@@ -105,3 +105,13 @@ def test_short_report_rebuilds_from_public_measurements():
         if r["status"] == "ok":
             for metric in ("tg", "pp"):
                 assert r[metric + "_min"] <= r[metric] <= r[metric + "_max"]
+
+
+@pytest.mark.unit
+def test_elapsed_time_covers_each_attempt():
+    rows = report.read_csv(report.ROOT / "short.csv")
+    for row in rows:
+        if row["method"] == "tpe" and row["seed"] == 29:
+            row["elapsed_s"] *= 0.001
+    with pytest.raises(ValueError, match="tpe seed 29 call 1"):
+        report.selection(rows)

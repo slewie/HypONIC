@@ -173,8 +173,8 @@ def recheck(args, data, plan):
         measure.save(args.out / "checks.json", dict(spec=spec, rows=rows))
 
 
-def checked_values(rows, points):
-    values = joint.panel(rows, points, 3, 2)
+def checked_values(rows, points, source="checks.json"):
+    values = joint.panel(rows, points, 3, 2, source)
     return {
         task: {
             p: pair[0 if task == "short" else 1]

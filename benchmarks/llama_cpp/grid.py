@@ -111,13 +111,9 @@ def validate(data):
     if [(r["repeat"], r["point"]) for r in data["rows"]] != expected:
         raise ValueError("Missing or reordered grid rows")
     for r in data["rows"]:
-        if (
-            len(r["ms"]) != 2
-            or not all(0 < x < float("inf") for x in r["ms"])
-            or protocol.memory_status(r["ram"], r["vram"]) != "ok"
-            or not 0 < r["wall_s"] <= r["cost_s"] < float("inf")
-        ):
-            raise ValueError("Invalid grid measurement")
+        joint.validate_observation(
+            r, 2, f"grid.json ID {r['point']} pass {r['repeat']}"
+        )
 
 
 def load(folder=report.ROOT):

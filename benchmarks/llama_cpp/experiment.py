@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import math
 import random
 from itertools import product
 from time import perf_counter
@@ -151,6 +152,11 @@ def searches(session):
             checkpoint = session.root / f"clock-{method}-{seed}-{start}.json"
             if checkpoint.exists():
                 ask, tell = json.loads(checkpoint.read_text())
+                if any(
+                    type(x) not in (int, float) or not math.isfinite(x) or x < 0
+                    for x in (ask, tell)
+                ):
+                    raise ValueError(f"{checkpoint}: invalid optimizer clock")
             else:
                 measure.save(checkpoint, [ask, tell])
             for i, row in enumerate(batch):

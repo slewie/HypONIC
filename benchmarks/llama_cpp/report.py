@@ -10,7 +10,7 @@ from statistics import median
 from . import environment
 from . import experiment as exp
 from .measure import control_summary
-from .protocol import feasibility
+from .protocol import feasibility, positive, validate_cost
 
 ROOT = Path(__file__).parent
 INFEASIBLE = {"pp_floor", "ram_limit", "vram_limit"}
@@ -20,15 +20,15 @@ ERRORS = {"oom", "timeout", "crash", "parse_error", "unknown_memory"}
 def read_csv(path):
     with path.open(encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
-    for row in rows:
+    for lineno, row in enumerate(rows, 2):
         for key, value in row.items():
             if key in ("seed", "index", "point"):
                 row[key] = int(value)
             elif key not in ("phase", "method", "status"):
                 row[key] = float(value) if value else None
         if any(isinstance(v, float) and not math.isfinite(v) for v in row.values()):
-            raise ValueError("Nonfinite observation")
-        if not -1 <= row["point"] < len(exp.GRID) or row["cost_s"] <= 0:
+            raise ValueError(f"{path}:{lineno}: Nonfinite observation")
+        if not -1 <= row["point"] < len(exp.GRID):
             raise ValueError("Invalid candidate or cost")
         if row["status"] in INFEASIBLE | {"ok", "unknown_memory"}:
             if not row["pp"] or not row["tg"] or row["pp"] < 0 or row["tg"] < 0:
@@ -37,6 +37,7 @@ def read_csv(path):
                 raise ValueError("Inconsistent eligibility")
         if row["status"] not in INFEASIBLE | ERRORS | {"ok"}:
             raise ValueError(f"Unknown status {row['status']}")
+        validate_cost(row, f"{path}:{lineno}")
     return rows
 
 
@@ -56,15 +57,20 @@ def campaigns(rows):
             row["method"] not in exp.METHODS
             or row["seed"] not in exp.SEEDS
             or row["point"] == -1
-            or not row["elapsed_s"]
-            or row["elapsed_s"] < 0
+            or not positive(row.get("elapsed_s"))
         ):
             raise ValueError("Invalid search trajectory")
     for traj in exp.groups(rows).values():
         if [r["index"] for r in traj] != list(range(1, exp.BUDGETS[-1] + 1)):
             raise ValueError("Incomplete trajectory")
-        if any(a["elapsed_s"] >= b["elapsed_s"] for a, b in zip(traj, traj[1:])):
-            raise ValueError("Nonmonotonic search clock")
+        previous = 0.0
+        for row in traj:
+            label = f"short.csv {row['method']} seed {row['seed']} call {row['index']}"
+            validate_cost(row, label)
+            elapsed = row["elapsed_s"]
+            if elapsed <= previous or elapsed - previous + 1e-9 < row["cost_s"]:
+                raise ValueError(f"{label}: search clock misses attempt cost")
+            previous = elapsed
     return list(exp.checkpoints(rows))
 
 

@@ -53,7 +53,15 @@ def test_combined_payback_and_panels():
     assert joint.break_even(2, 100, 100) is None
     assert joint.break_even(2, 100, 120) is None
     rows = [
-        dict(point=-1, repeat=i, ms=[10 + i, 20 + i], ram=800, vram=900)
+        dict(
+            point=-1,
+            repeat=i,
+            ms=[10 + i, 20 + i],
+            wall_s=1,
+            cost_s=2,
+            ram=800,
+            vram=900,
+        )
         for i in range(3)
     ]
     assert joint.panel(rows, set(), 3, 2) == {-1: [11, 21]}

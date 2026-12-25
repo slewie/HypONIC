@@ -145,9 +145,23 @@ def verify_config(rows, log, limits, setting, machine):
         raise ValueError("Unexpected effective attention")
 
 
+def positive(value):
+    return type(value) in (int, float) and math.isfinite(value) and value > 0
+
+
+def validate_cost(record, label):
+    wall, cost = record.get("wall_s"), record.get("cost_s")
+    if not positive(wall) or not positive(cost) or wall > cost:
+        raise ValueError(f"{label}: expected 0 < wall_s <= cost_s")
+    for field in ("setup_s", "warmup_s", "steady_s"):
+        value = record.get(field)
+        if value is not None and (not positive(value) or value > wall):
+            raise ValueError(f"{label}: invalid {field}")
+
+
 def memory_status(ram, vram, *, gpu=True):
     peaks = (ram, vram) if gpu else (ram,)
-    if any(v is None or not math.isfinite(v) or v <= 0 for v in peaks):
+    if not all(map(positive, peaks)):
         return "unknown_memory"
     if ram > RAM_MIB:
         return "ram_limit"
