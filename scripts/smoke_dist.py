@@ -17,8 +17,14 @@ import hyponic as hp
 
 assert hp.__version__ == version("hyponic")
 assert Path(hp.__file__).is_relative_to(sys.prefix)
-for name in ("sklearn", "matplotlib", "optuna", "torch", "cupy"):
+for name in ("sklearn", "matplotlib", "optuna", "torch", "cupy", "threadpoolctl"):
     assert find_spec(name) is None, name
+try:
+    hp.minimize(abs, {"x": [1]}, backend="process", max_evals=1)
+except ImportError as exc:
+    assert "hyponic[parallel]" in str(exc)
+else:
+    raise AssertionError("Expected missing process dependency")
 solver = hp.IWPSO(seed=1, max_evals=5)
 solver.solve(dict(fit_func=lambda x: x @ x, lb=[-1], ub=[1], minmax="min"))
 try:
@@ -47,6 +53,9 @@ def smoke(archive, work):
     run("-c", CHECK)
     example("function_optimizing.py")
     example("source_replay.py")
+    run("-m", "pip", "install", "-q", f"hyponic[parallel] @ {archive.as_uri()}")
+    run("-m", "pip", "check")
+    example("parallel_search.py")
     run("-m", "pip", "install", "-q", f"hyponic[sklearn] @ {archive.as_uri()}")
     run("-m", "pip", "check")
     example("automatic_hyperparameters.py")

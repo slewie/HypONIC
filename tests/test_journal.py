@@ -379,7 +379,7 @@ async def missing_cost_async(trial):
 @pytest.mark.parametrize("backend", ["serial", "async", "process"])
 def test_failed_reply_validation_leaves_no_orphan(backend, tmp_path):
     with journal(tmp_path / "db", cost_bound=3, max_cost=6) as log:
-        study = hp.Study(SPACE, seed=7, max_evals=2, journal=log)
+        study = hp.Study(SPACE, seed=7, max_evals=3, journal=log)
         with pytest.raises(ValueError, match="cost"):
             if backend == "async":
                 asyncio.run(study.run_async(missing_cost_async, n_workers=2))
@@ -388,10 +388,19 @@ def test_failed_reply_validation_leaves_no_orphan(backend, tmp_path):
         assert not any(t.status == "pending" for t in study.trials), [
             (t.id, t.status, t.reserved) for t in study.trials
         ]
+        # A second process may still be starting when the first reply fails.
+        # Only dispatched requests require reconciliation.
+        pending = study.unresolved
+        assert 1 <= len(pending) <= 2
+        assert log.budget.reserved == 3 * len(pending)
+        unsent = [t for t in study.trials if t not in pending]
+        assert all(t.cost == 0 and not t.evaluated for t in unsent)
         study.reconcile(lambda t: hp.Measurement(3, 1))
-        assert not log.budget.reserved
+        assert not log.budget.reserved and log.budget.confirmed == len(pending)
         result = study.run(lambda _: hp.Measurement(4, 1))
-        assert result.best_value == 3 and log.budget.confirmed == 2
+        assert result.best_value == 3 and len(study.trials) == 3
+        assert study.trials[-1].value == 4
+        assert result.n_evals == log.budget.confirmed == 3 - len(unsent)
 
 
 def test_spawn_failure_cannot_reserve_an_unsent_request(tmp_path, monkeypatch):

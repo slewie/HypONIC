@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Added `Study.ask` and `Study.tell` for generation-based search. Feedback is
+  applied in trial ID order. Results count evaluated calls separately from
+  proposals filled from cache or cancelled before execution.
+- Added bounded process execution with the `parallel` extra and async
+  evaluation through `minimize_async`.
+- Added an optional single-writer SQLite journal for reservations, charge
+  reconciliation, deterministic caching and recovery without repeating calls.
+
 ## 0.2.0
 
 ### Function search

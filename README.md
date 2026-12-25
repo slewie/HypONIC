@@ -134,7 +134,10 @@ file exclusively. A trial and its reservation are committed before dispatch.
 Reopen a new journal with the same run ID, options, dimension order and versions.
 The study reconstructs optimizer state from its seed and ordered scores, checks
 generated points against the journal and never replays objective calls.
-Keep the same optimizer code and NumPy version. Parameters are recorded in
+Keep the same optimizer code and NumPy version. A stop due to cost records
+the final generation boundary. Later additions to the shared cache cannot
+change a completed result. A failed reservation rolls back the entire ask
+batch, including any cache hits in that batch. Parameters are recorded in
 plain text and must be finite scalar values or nested lists, tuples and dicts.
 Keep secrets out of parameters and errors.
 
@@ -335,6 +338,11 @@ optimizers use NumPy's global RNG and accept an epoch limit. For a local
 seed or an evaluation budget choose PSO, IWPSO, GA or Random.
 
 ## Examples and checks
+
+With `.[parallel]` installed, run `python -m examples.parallel_search` to
+compare two CPU workers with two simulated async requests in flight. The
+example reopens a temporary journal and checks every recorded trial. Use a
+persistent path to retain the journal after the program exits.
 
 From the repository root, run `python -m examples.source_replay` to select
 three of seven sources on a synthetic log and compare the training and
