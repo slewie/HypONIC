@@ -420,3 +420,55 @@ def test_async_error_preserves_other_completed_measurements(tmp_path):
         assert log.budget.confirmed == 2 and log.budget.reserved == 3
         study.reconcile(lambda _: hp.Measurement(2, 1))
         assert log.budget.confirmed == 3 and study.result.best_value == 2
+
+
+def connection_loss(trial):
+    if trial.id == 0:
+        raise ConnectionError
+    return hp.Measurement(2, 5)
+
+
+async def connection_loss_async(trial):
+    return connection_loss(trial)
+
+
+@pytest.mark.parametrize("backend", ["serial", "async", "process"])
+def test_reconcile_without_cost_limit(tmp_path, backend):
+    path = tmp_path / "charges"
+    opts = dict(max_evals=2, seed=2)
+    with journal(path) as log:
+        study = hp.Study(SPACE, **opts, journal=log)
+        if backend == "serial":
+            with pytest.raises(ConnectionError):
+                study.run(connection_loss, pass_trial=True)
+        else:
+            with pytest.raises(RuntimeError, match="Reconcile"):
+                if backend == "async":
+                    asyncio.run(
+                        study.run_async(
+                            connection_loss_async, n_workers=2, pass_trial=True
+                        )
+                    )
+                else:
+                    study.run(
+                        connection_loss, backend="process", n_workers=2, pass_trial=True
+                    )
+        assert [t.id for t in study.unresolved] == [0]
+        assert not study.ask()
+        assert not study.reconcile(lambda _: hp.Measurement(1, 5))
+        assert not study.tell(0, 0, cost=99)
+        result = study.run(connection_loss, pass_trial=True)
+        assert (log.budget.confirmed, result.best_value) == (10, 1)
+    with journal(path) as log:
+        restored = hp.Study(SPACE, **opts, journal=log)
+        assert restored.result == result and log.budget.confirmed == 10
+
+
+def test_confirmed_free_failure_without_limit(tmp_path):
+    with journal(tmp_path / "free") as log:
+        study = hp.Study(SPACE, max_evals=2, journal=log)
+        first, second = study.ask(2)
+        study.tell(first.id, status="failed", cost=0)
+        study.tell(second.id, 4)
+        assert not study.unresolved and study.result.n_failures == 1
+        assert log.budget.confirmed == 0

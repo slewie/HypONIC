@@ -131,8 +131,15 @@ If the executor confirms cancellation, call
 `study.tell(trial.id, status="cancelled", cost=0)`. The journal cannot guarantee
 exactly-once execution at a remote provider.
 
-Use integer units for charges. With pricing enabled, return `Measurement` or
-supply `cost=` to `tell`. A hard limit requires a reliable per-call upper bound.
+Use integer units for charges. A journal tracks confirmed costs even without
+a limit. Return `Measurement` or supply `cost=` to `tell` for paid evaluations.
+A successful scalar result without a charge means zero cost and is accepted
+only when both `max_cost` and `cost_bound` are unset. With a journal, an
+exception, timeout or cancellation without a confirmed charge leaves the
+outcome unknown in all execution modes. Resolve a confirmed free failure
+with `study.tell(trial.id, status="failed", cost=0)`.
+
+A hard limit requires a reliable per-call upper bound.
 Unknown charges retain their reservations. If an actual charge exceeds the
 bound it is recorded and new paid work stops. With only `max_cost`,
 `log.budget.soft` is true and in-flight requests can overshoot the limit.

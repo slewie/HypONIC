@@ -251,11 +251,9 @@ class Study:
         if cost is not None:
             cost = units(cost)
         if self.journal is not None and cost is None:
-            if (
-                status == "timeout"
-                or error == "WorkerExit"
-                or (self.journal.priced and status != "completed")
-            ):
+            # A missing response cannot confirm a zero charge, even without
+            # a spending limit. Only the executor can confirm a free failure.
+            if status != "completed":
                 status = "unknown"
             elif self.journal.priced:
                 raise ValueError("Supply the confirmed cost or return Measurement")
