@@ -30,3 +30,16 @@ hyponic.space module
    :members:
    :no-undoc-members:
    :show-inheritance:
+
+
+Function search
+---------------
+
+.. automodule:: hyponic.search
+   :members: minimize, SearchResult
+
+Random search
+-------------
+
+.. autoclass:: hyponic.optimizers.random_search.Random
+   :show-inheritance:

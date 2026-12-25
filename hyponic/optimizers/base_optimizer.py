@@ -284,19 +284,23 @@ class GenerationalOptimizer(BaseOptimizer):
         ):
             raise ValueError("max_evals must be a positive integer or None")
         self.rng = np.random.default_rng(self.seed)
+        self._run_limit = self._evaluation_limit(problem_dict)
         self.minmax = self._direction
         super().initialize(problem_dict)
 
+    def _evaluation_limit(self, problem_dict):
+        return None if self.max_evals is None else int(self.max_evals)
+
     def _epoch_limit(self):
-        if self.max_evals is None:
+        if self._run_limit is None:
             return self.epoch
         # The initial batch consumes the first population_size calls.
-        return min(self.epoch, (int(self.max_evals) - 1) // self.population_size)
+        return min(self.epoch, (self._run_limit - 1) // self.population_size)
 
     def _batch_size(self):
-        if self.max_evals is None:
+        if self._run_limit is None:
             return self.population_size
-        return min(self.population_size, int(self.max_evals) - self.n_evals)
+        return min(self.population_size, self._run_limit - self.n_evals)
 
     def _create_population(self):
         # Draw once in row order, independent of thread scheduling.
@@ -305,7 +309,7 @@ class GenerationalOptimizer(BaseOptimizer):
     def _evaluate(self, point):
         """Charge a call before invoking the objective, even if it raises."""
         self.n_attempts += 1
-        if self.max_evals is not None and self.n_evals >= self.max_evals:
+        if self._run_limit is not None and self.n_evals >= self._run_limit:
             raise RuntimeError("Evaluation budget exhausted")
         self.n_evals += 1
         try:

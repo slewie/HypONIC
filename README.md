@@ -6,20 +6,51 @@ the hyperparameters of machine learning models. The library provides a simple in
 
 *Documentation*: https://hyponic.readthedocs.io/en/latest/
 
-## Known limitations in 0.1.1
+## Minimize a function
 
-- HypONIC ranks models on their training data. Evaluate the selected model on
-  held-out data before drawing conclusions about generalization.
-- The built-in classification losses receive predicted labels. Binary cross-entropy
-  can return NaN, and multiclass log loss can favor incorrect predictions.
-- PSO and IWPSO can lose personal bests. GA can miss the best observed score
-  during maximization and fails on single-parameter searches.
-- Check that objective values are finite. The optimizers can propagate NaN or
-  infinity into their results.
+From a source checkout, install the library with `python -m pip install .`.
+The examples below use the development API.
+
+```python
+import hyponic as hp
+
+result = hp.minimize(
+    lambda cfg: (cfg["x"] - 0.3) ** 2,
+    space={"x": hp.Float(-1, 1)},
+    method="iwpso",
+    max_evals=60,
+    seed=42,
+)
+print(result.best_params, result.best_value, result.n_evals)
+```
+
+The objective receives a dictionary. Use a tuple or `hp.Float(low, high)`
+for a continuous interval. Use a list, a range or `hp.Choice(values)` for a
+discrete dimension. Mixed choices keep their original types, including `None`.
+Supported methods are `"iwpso"` (default), `"pso"`, `"ga"` and `"random"`.
+
+```python
+import hyponic as hp
+
+result = hp.minimize(
+    lambda cfg: (cfg["x"] - 1) ** 2 + (cfg["y"] - 2) ** 2,
+    space={"x": range(3), "y": range(3)},
+    method="random",
+    max_evals=20,
+    seed=42,
+)
+assert result.n_evals == 9
+assert result.best_params == {"x": 1, "y": 2}
+```
+
+Random search samples finite spaces without replacement and stops when the
+last combination is evaluated. Use `replace=True` to allow repeats. A space
+with any nonconstant continuous interval uses independent uniform draws.
+For model search, pass `optimizer=hp.Random` to `HypONIC`.
 
 ## Reproducible runs on the development branch
 
-PSO, IWPSO and GA accept a local random seed and a limit on objective calls.
+PSO, IWPSO, GA and Random accept a local random seed and a limit on objective calls.
 Other optimizers reject these options. For example, from a source checkout
 
 ```python
@@ -40,8 +71,7 @@ separately. The initial population counts toward `max_evals`. A small budget
 truncates the initial or final batch. The epoch limit and early stopping can
 end the search sooner. An initialization-only run has no epoch entries.
 
-These three optimizers draw the population in one vectorized operation and
-call the objective sequentially. They accept `mode="single"`, `mode="multithread"`
+These optimizers call the objective sequentially. They accept `mode="single"`, `mode="multithread"`
 and positive `n_workers` for compatibility. Neither setting starts worker threads.
 
 ### Objective and results
@@ -86,15 +116,14 @@ python -m pip install ".[sklearn]" pytest pandas
 python -m pytest -q
 ```
 
-The CPU suite runs on Linux and Windows. Use `python -m pytest -q -rx` to see
-known failures and their task IDs. Each expected failure is strict, so a fix
-will fail CI until its marker is removed. Use `--runxfail` to reproduce the
-underlying failures. The timing scripts in `experiments/` run separately.
+The CPU suite runs on Linux and Windows. The timing scripts in
+`experiments/` run separately.
 
 ## Library Structure
 ```
 |-- hyponic/
 |   |-- hyponic.py
+|   |-- search.py
 |   |-- space.py
 |   |
 |   |-- metrics/
@@ -104,6 +133,7 @@ underlying failures. The timing scripts in `experiments/` run separately.
 |   |
 |   |-- optimizers/
 |   |   |-- base_optimizer.py
+|   |   |-- random_search.py
 |   |   |
 |   |   |-- swarm_based/
 |   |   |   |-- ABC.py
@@ -124,16 +154,12 @@ underlying failures. The timing scripts in `experiments/` run separately.
 |       |-- history.py
 |       |-- problem_identifier.py
 |
-|   |--confi/
+|   |--config/
 |   |   |-- sklearn_models.py
 |-- examples/
     |-- datasets/
 ```
-## Installation
-### Install from PyPI
-```bash
-pip install hyponic
-```
+
 ## Model selection
 
 Install the model search dependencies from a source checkout with
@@ -172,7 +198,7 @@ You can also pass a splitter or an iterable of disjoint train/validation index
 pairs. All candidates use the same splits. Include preprocessing in a Pipeline.
 
 - Choose `metric=` for a HypONIC name or a function of targets and predictions.
-  Losses are minimized. Built-in cross-entropy metrics use `predict_proba`
+  Losses are minimized. RMSLE compares log1p-transformed values. Built-in cross-entropy metrics use `predict_proba`
   and the fitted class order. Use `metric="accuracy"` for label-only classifiers.
   Set `problem_type="regression"` or `"classification"` for ambiguous targets.
 - Use `scoring=` for an sklearn scorer name or a callable taking the estimator,
@@ -213,7 +239,7 @@ The following algorithms are currently implemented or are planned to be implemen
 The following features are currently implemented or are planned to be implemented:
 - - [x] Early stopping based on the number of epoch without improvement
 - - [x] History of optimization
-- - [x] Parallelization
+- - [x] Cross-validation and optional refit
 - - [x] Visualization of the history
 - - [ ] Visualization of the optimization process
 - - [ ] Customizable stopping criteria
@@ -268,7 +294,7 @@ def custom_metric(y_true, y_pred):
 hyponic = HypONIC(model, X, y, custom_metric, optimizer=IWPSO, **optimizer_kwargs)
 ```
 
-Under the hood, the decorator adds a `minimize` attribute to the function, which is later used by the optimizer to
+Under the hood, the decorator adds a `minmax` attribute to the function, which is later used by the optimizer to
 determine the optimization goal.
 
 Not only that, but the decorator also adds the function to the list of available metrics, so that it can be used

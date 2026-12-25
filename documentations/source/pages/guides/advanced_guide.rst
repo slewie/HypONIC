@@ -4,11 +4,11 @@ Advanced guide
 Installation
 ------------
 
-Install the package via pip(https://pypi.org/project/hyponic/):
+Install model search dependencies from a source checkout.
 
 ::
 
-    $ pip install hyponic
+    $ python -m pip install ".[sklearn]"
 
 Example
 -------

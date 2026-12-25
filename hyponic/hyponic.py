@@ -8,6 +8,7 @@ from hyponic import config
 from typing import Callable
 
 from hyponic.space import Space
+from hyponic.search import solve_space
 from functools import wraps
 import numpy as np
 
@@ -200,16 +201,10 @@ class HypONIC:
         for i in range(len(self.splits_)):
             self.cv_results_[f"split{i}_test_score"] = []
 
-        low, high = space.bounds
-
-        def evaluate(point):
-            return self._evaluate_candidate(space.map_to_original_space(point))
-
-        point, score = self.optimizer.solve(
-            dict(fit_func=evaluate, lb=low, ub=high, minmax=self.minmax),
-            verbose=verbose,
+        params, score = solve_space(
+            self.optimizer, space, self._evaluate_candidate, self.minmax, verbose
         )
-        self.hyperparams_optimized = space.map_to_original_space(point)
+        self.hyperparams_optimized = params
         self.metric_optimized = score
         self.best_index_ = self.cv_results_["mean_test_score"].index(score)
         if self.refit:
