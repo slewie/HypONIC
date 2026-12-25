@@ -135,4 +135,4 @@ Each family cell shows accuracy / estimated cost. The final column halves GPT-4 
 
 The diagnostic oracle achieves 88.54% accuracy at $0.5916 per 1,000. It reads hidden outcomes and cannot serve as a deployable policy.
 
-[Protocol](README.md) · [Validation selections](selections.csv) · [Per-seed test results](runs.csv)
+[Protocol](../../benchmarks/routerbench/README.md) · [Validation selections](selections.csv) · [Per-seed test results](runs.csv)

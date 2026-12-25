@@ -2,7 +2,10 @@
 
 import csv
 import json
+import os
 from collections import defaultdict
+from pathlib import Path
+from urllib.parse import quote
 
 import numpy as np
 from threadpoolctl import threadpool_limits
@@ -196,6 +199,15 @@ def pair_tables(rows, groups, hits, prices):
     return [*lines, "", *sensitivity]
 
 
+def protocol_link(directory):
+    protocol = Path(__file__).with_name("README.md").resolve()
+    try:
+        relative = Path(os.path.relpath(protocol, start=directory))
+    except ValueError:  # The output may live on another drive.
+        return protocol.as_uri()
+    return quote(relative.as_posix())
+
+
 def tables(directory, frozen, masks, times, inputs, outcomes, summary, hits, prices):
     rows = frozen["rows"]
     n = len(inputs)
@@ -364,7 +376,7 @@ def tables(directory, frozen, masks, times, inputs, outcomes, summary, hits, pri
             f"at ${1000 * ideal.cost / (UNITS * n):.4f} per 1,000. It reads hidden outcomes "
             "and cannot serve as a deployable policy.",
             "",
-            "[Protocol](README.md) · [Validation selections](selections.csv) · [Per-seed test results](runs.csv)",
+            f"[Protocol]({protocol_link(directory)}) · [Validation selections](selections.csv) · [Per-seed test results](runs.csv)",
         ]
     )
     return "\n".join(lines) + "\n"

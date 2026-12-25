@@ -205,6 +205,14 @@ trials count against each TPE budget. The validation margin measures the
 number of hits left above the required floor. The report includes all
 seeds when averaging test prices, even when individual runs miss the floor.
 
+### Offline integration test
+
+With the test dependencies installed, run
+`python -m pytest -q tests/test_routerbench_pipeline.py`. The fixture creates
+four synthetic questions per split. It hides both test files during selection
+and withholds labels until after replay. It checks both constraints by hand
+and exercises the report and links without a model service or dataset file.
+
 ### Sensitivity to search randomness
 
 After the initial analysis we checked how the comparison changes when a
