@@ -5,7 +5,8 @@
   The long profile's first pick took 136.10 ms on the second pass, compared with
   141.44 ms for default. The short profile showed little difference.
 - [Search strategies](comparison.md) compare six methods across 50 seeds on
-  two measured tables. [Budget results](budget.md) cover duplicates and batching.
+  two measured tables. [Sensitivity](sensitivity.md) examines shared starts and measurement variation.
+  [Budget results](budget.md) cover duplicates and batching.
 - [Warm serving](serving.md) tests five settings on the same 24 extraction requests
   with two clients and constraints on response time, memory and exact answers.
 
@@ -333,6 +334,21 @@ on the table. They are not independent replications of the GPU measurements.
 The last command rebuilds the checked-in report. Pass `--source build/panels
 --out build/checks` to replay a local experiment.
 
+
+### Sensitivity to initialization and measurement noise
+
+The [20-call analysis](sensitivity.md) keeps the original scores unchanged. For example,
+on the reference short workload all six TPE-5 misses involve ID 59. Its score was
+205.24 ms on pass two and the fresh median was 189.98 ms. Replacing just this
+observation would favor methods that selected it. Report both measurements.
+
+Run `python -m benchmarks.llama_cpp.sensitivity replay` with the [saved picks](sensitivity.json).
+The `search` mode recomputes them. Pass `--source build/panels --out build/checks`
+after collecting a local comparison. This exploratory analysis reverses the two
+passes and separately enqueues the same initial five points for TPE-5 as for
+GA, PSO and IWPSO. It charges the entire initial batch. The resampling unit is
+a search start on fixed tables. The long and limited tasks share process timings.
+Use the ranges across fresh processes to inspect hardware variation separately.
 
 ## Using a fixed budget
 

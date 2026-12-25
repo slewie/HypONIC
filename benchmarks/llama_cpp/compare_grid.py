@@ -24,7 +24,7 @@ def digest(value):
     return hashlib.sha256(encoded).hexdigest()
 
 
-def trace(task, train, method, seed):
+def trace(task, train, method, seed, *, start=None, limit=None):
     points = grid.ids(task)
     if set(points) != set(train):
         raise ValueError("Unexpected search domain")
@@ -40,14 +40,25 @@ def trace(task, train, method, seed):
 
     budget = max(budgets(task))
     search = experiment.Search(method, seed, axes=axes, budget=budget, decoder=decode)
+    if start is not None:
+        if method != "tpe5" or len(start) != experiment.BATCH:
+            raise ValueError("Expected one TPE startup batch")
+        for p in start:
+            i = points.index(p)
+            params = {}
+            for key, axis in reversed(axes.items()):
+                i, params[key] = divmod(i, len(axis))
+            search.study.enqueue_trial(params)
     order = []
-    while len(order) < budget:
+    while len(order) < (budget if limit is None else limit):
         batch = search.ask()
         # A failed cap check must rank behind every measured duration.
         search.tell_losses(
             [train[p] if train[p] is not None else 30000.0 for p in batch]
         )
         order.extend(batch)
+    if start is not None and order[: len(start)] != start:
+        raise ValueError("Startup batch did not match")
     return order
 
 
@@ -176,12 +187,16 @@ def checked_values(rows, points):
     }
 
 
-def render(data, plan, checks):
+def confirmed(data, plan, checks):
     if checks["spec"] != dict(
         name="seed-zero-check-v1", plan=digest(plan), grid=digest(data), order=144
     ):
         raise ValueError("Unrelated confirmation")
-    live = checked_values(checks["rows"], selected(plan))
+    return checked_values(checks["rows"], selected(plan))
+
+
+def render(data, plan, checks):
+    live = confirmed(data, plan, checks)
     lines = [
         "# Optimizer comparison",
         "",
