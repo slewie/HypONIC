@@ -224,6 +224,25 @@ partial batch and weight each question equally. Timing passes discard their
 outputs. The replay scores the original order, including the original random
 stream for the coin policy. These measurements describe batched CPU routing.
 
+### Shared contexts and subject mix
+
+The [post-hoc sensitivity analysis](contexts.md) uses the frozen quality-floor
+decisions. Run `python -m benchmarks.routerbench.contexts` after the replay
+to generate `build/routerbench/contexts.md`. This optional diagnostic leaves
+the original split and report untouched. Removing 21 flagged test questions
+leaves IWPSO and TPE-10 pass counts unchanged. Removing professional law
+reduces the length rule's estimated savings from 11.08% to 6.20%.
+
+We scan train, validation and test in stored order. For this screen we
+strip choices and the MMLU introduction, normalize Unicode, fold case and
+keep the full stem including numbers. We count shared distinct five-word
+sequences across splits, skipping sequences already seen in 100 questions.
+Pairs sharing at least 28 such sequences or 65% of the longer stem's word
+count are checked with Python's `SequenceMatcher` (autojunk disabled).
+We flag a match of at least 35 consecutive words or a similarity ratio of
+at least 0.90 with at least ten words in both stems. These are exploratory
+criteria. An independent evaluation would need grouping rules fixed in advance.
+
 ### Selection and frozen records
 
 Run `python -m benchmarks.routerbench.compare` after preparation. This reads

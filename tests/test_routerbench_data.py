@@ -3,6 +3,7 @@ from copy import deepcopy
 
 import pytest
 
+from benchmarks.routerbench.contexts import related_pairs
 from benchmarks.routerbench.data import columns, group_key, normalize, read_table, store
 
 pytestmark = pytest.mark.unit
@@ -63,3 +64,20 @@ def test_reject_invalid_values_and_unknown_source():
             normalize([("wrong", "mmlu", "What?", [0, score], [1, cost])])
     with pytest.raises(ValueError, match="SHA-256"):
         columns(b"other revision")
+
+
+def test_context_screen_uses_full_stems_across_splits():
+    passage = " ".join(f"word{i}" for i in range(40))
+
+    def row(key, text):
+        return [key, "mmlu", group_key(text), text]
+
+    tables = {
+        "train": [row("a", "One " + passage), row("b", "Two " + passage)],
+        "validation": [row("c", "Unrelated?\nA) " + passage)],
+        "test": [row("d", "Three " + passage)],
+    }
+    assert set(related_pairs(tables)) == {
+        ("train", "a", "test", "d"),
+        ("train", "b", "test", "d"),
+    }
