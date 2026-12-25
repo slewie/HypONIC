@@ -24,8 +24,8 @@ def digest(value):
     return hashlib.sha256(encoded).hexdigest()
 
 
-def trace(task, train, method, seed, *, start=None, limit=None):
-    points = grid.ids(task)
+def trace(task, train, method, seed, *, start=None, limit=None, expanded=False):
+    points = grid.ids(task, expanded=expanded)
     if set(points) != set(train):
         raise ValueError("Unexpected search domain")
     axes = dict(

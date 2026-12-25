@@ -301,7 +301,10 @@ report, or pass `--out build/panels` for local measurements.
   Each result is the median of three combined repetitions.
 - Cross two thread counts (2 and the host default, or 1 and 2 when the default is 2),
   24/25 layers, Flash Attention off/on and eight batch pairs in [grid.py](grid.py).
-  The short search uses four pairs with distinct effective sizes. Candidate 63
+  The original short search uses four equal effective batch/microbatch sizes
+  (64, 128, 256, 320). The [expanded search](sensitivity.md#short-grid-size)
+  also includes effective 256/64 and 320/256. Requested 512/512, 1024/512
+  and 2048/512 all give 320/320 here. We keep the last one. Candidate 63
   matches the observed default on both profiles. IDs here and in the throughput
   benchmark belong to different grids.
 - PG256+64 and PG2048+16 minimize duration directly. The extra limited scenario
@@ -314,6 +317,24 @@ report, or pass `--out build/panels` for local measurements.
   local record before rerunning in a new directory. No missing value is imputed.
   The second-pass minimum is an observed reference and may itself contain noise.
 
+
+### Matched profile order
+
+In the two grid passes, profile order depends on ID parity and pass number.
+Moving from 512/256 to 512/512 changes both microbatch and order in each pass.
+The last column of the matched-settings table averages over the two orders.
+
+The [separate control](control.md) holds order constant within each block.
+It compares IDs 28 and 29 with default in four shuffled blocks (seed 8261),
+running the short profile first in blocks 1 and 4. This exploratory check
+uses [12 separate processes](control.json) outside all optimizer budgets.
+
+```sh
+python -m benchmarks.llama_cpp.control live --bench BENCH --model MODEL --source build/panels --out build/control
+python -m benchmarks.llama_cpp.control replay
+```
+
+For local replay pass the same `--source` and `--out` as for collection.
 
 ## Search strategies on measured tables
 

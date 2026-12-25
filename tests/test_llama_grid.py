@@ -3,7 +3,7 @@ from dataclasses import asdict
 
 import pytest
 
-from benchmarks.llama_cpp import grid, protocol, report
+from benchmarks.llama_cpp import control, grid, protocol, report
 
 pytestmark = pytest.mark.unit
 
@@ -67,3 +67,36 @@ def test_saved_grid():
     data["spec"]["cap"] += 1
     with pytest.raises(ValueError, match="Incompatible"):
         grid.validate(data)
+
+
+def test_expanded_domain_preserves_original_and_default():
+    data = mock_grid()
+    small, base = grid.table(data, "short", 0)
+    full, other = grid.table(data, "short", 0, expanded=True)
+    assert base == other
+    assert len(small) == 32 and len(full) == 48
+    assert small.items() < full.items() and 63 in small
+    assert {p % 8 for p in full.keys() - small.keys()} == {2, 4}
+    pairs = [grid.short_pair(pair) for pair in grid.PAIRS]
+    assert pairs[5:] == [(320, 320)] * 3
+    assert len({pairs[p] for p in full if p < 8}) == 6
+    with pytest.raises(ValueError, match="short"):
+        grid.ids("long", expanded=True)
+
+
+def test_control_checks_host_and_matched_order():
+    host = grid.load()["machine"]
+    data = json.loads((grid.ROOT / "control.json").read_text())
+    assert control.render(data, host) == (grid.ROOT / "control.md").read_text(
+        encoding="utf-8"
+    )
+    assert [r for _, p, r in control.schedule() if p == 28] == [0, 1, 1, 0]
+    with pytest.raises(ValueError, match="host"):
+        control.render(data, dict(host, threads=3))
+    data["spec"]["orders"][2] = 0
+    with pytest.raises(ValueError, match="protocol"):
+        control.render(data, host)
+    data["spec"] = control.spec(host)
+    data["rows"].reverse()
+    with pytest.raises(ValueError, match="schedule"):
+        control.render(data, host)

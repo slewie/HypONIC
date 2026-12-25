@@ -51,12 +51,21 @@ def settings(threads):
     ]
 
 
-def ids(task):
+def short_pair(pair):
+    size = runner.SHORT.prompt + runner.SHORT.generation
+    return tuple(min(size, x) for x in pair)
+
+
+def ids(task, *, expanded=False):
     if task not in TASKS:
         raise ValueError("Unknown workload")
-    # Keep one representative for each selected (effective batch, microbatch).
-    # ID 63 matches automatic offload and attention on both profiles.
-    return [p for p in range(64) if task != "short" or p % 8 in (0, 1, 3, 7)]
+    if expanded and task != "short":
+        raise ValueError("Only the short grid can be expanded")
+    # Keep the last representative for each size so ID 63 remains available.
+    pairs = (0, 1, 3, 7)
+    if expanded:
+        pairs = tuple({short_pair(pair): i for i, pair in enumerate(PAIRS)}.values())
+    return [p for p in range(64) if task != "short" or p % 8 in pairs]
 
 
 def design():
@@ -128,10 +137,10 @@ def load(folder=ROOT):
     return data
 
 
-def table(data, task, k):
+def table(data, task, k, *, expanded=False):
     """Lower is better. A memory violation never earns a finite time."""
     idx = 0 if task == "short" else 1
-    allowed = set(ids(task))
+    allowed = set(ids(task, expanded=expanded))
     rows = [r for r in data["rows"] if r["repeat"] == k]
 
     def eligible(r):
@@ -194,20 +203,46 @@ def render(data):
         )
     lines += [
         "",
+        "## Short-workload pairs",
+        "",
+        "PG256+64 caps both sizes at 320 tokens in these measurements. The original search "
+        "keeps four sizes with equal effective batch and microbatch. The expanded search "
+        "keeps the last ID for each of the six effective pairs, including the default-sized pair.",
+        "",
+        "| ID modulo 8 | Requested | Effective | Original | Expanded |",
+        "|---:|---:|---:|---:|---:|",
+    ]
+    for i, (b, u) in enumerate(PAIRS):
+        x, y = short_pair((b, u))
+        included = [
+            "yes" if i in ids("short", expanded=f) else "no" for f in (False, True)
+        ]
+        lines.append(f"| {i} | {b}/{u} | {x}/{y} | {included[0]} | {included[1]} |")
+    lines += [
+        "",
         "## Matched long-workload settings",
         "",
         "Median reduction in time across eight pairs with equal threads, offload and attention. Positive values are faster.",
         "",
-        "| Batch / microbatch change | First pass | Second pass |",
-        "|---|---:|---:|",
+        "Even IDs run short first on pass one and long first on pass two. Odd IDs do the opposite. "
+        "Changing parity also changes order within a pass. Single-pass differences for these pairs "
+        "cannot isolate the effect of a batch setting. The last column averages each ID's two times "
+        "before computing the paired reductions. This descriptive average reuses both passes.",
+        "",
+        "| Batch / microbatch change | First pass | Second pass | Both orders |",
+        "|---|---:|---:|---:|",
     ]
+    first, second = [table(data, "long", k)[0] for k in (0, 1)]
+    both = {p: (t + second[p]) / 2 for p, t in first.items()}
     for a, b in [(3, 4), (4, 5), (5, 7)]:
-        gains = [changes(table(data, "long", k)[0], a, b) for k in (0, 1)]
+        gains = [changes(times, a, b) for times in (first, second, both)]
         labels = [f"{x}/{y}" for x, y in (PAIRS[a], PAIRS[b])]
         results = [
             f"{median(v):+.2f}% ({sum(x > 0 for x in v)}/8 faster)" for v in gains
         ]
-        lines.append(f"| {labels[0]} to {labels[1]} | {results[0]} | {results[1]} |")
+        lines.append(
+            f"| {labels[0]} to {labels[1]} | {results[0]} | {results[1]} | {results[2]} |"
+        )
     return "\n".join(lines) + "\n"
 
 

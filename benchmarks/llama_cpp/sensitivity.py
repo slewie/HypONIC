@@ -41,7 +41,19 @@ def generate(data, plan):
                 order = cmp.trace(task, second, method, seed, limit=CALLS)
                 reverse[method].append(cmp.best(order, second))
         results[task] = {MATCHED: common, "reverse": reverse}
-    return dict(source=cmp.digest([data, plan]), calls=CALLS, picks=results)
+    first = grid.table(data, "short", 0, expanded=True)[0]
+    expanded = {
+        m: [
+            cmp.best(
+                cmp.trace("short", first, m, seed, limit=CALLS, expanded=True), first
+            )
+            for seed in cmp.SEEDS
+        ]
+        for m in cmp.METHODS
+    }
+    return dict(
+        source=cmp.digest([data, plan]), calls=CALLS, picks=results, expanded=expanded
+    )
 
 
 def scores(picks, table):
@@ -76,6 +88,37 @@ def summary(a):
     eligible = a[np.isfinite(a)]
     gap = report.shown(eligible.mean() if len(eligible) else None)
     return f"{len(eligible)} | {np.count_nonzero(eligible <= 5)} | {gap}"
+
+
+def short_comparison(data, plan, expanded):
+    rows = by_method(plan, "short")
+    lines = [
+        "## Short grid size",
+        "",
+        "Both searches use 20 calls per start. Each scores against its own second-pass minimum. "
+        "The 48-point search adds 256/64 and 320/256 effective batch pairs. "
+        "This changes the pair index encoding as well as the reference. Both grids reuse the same two passes.",
+        "",
+        "| Points | First minimum ID (ms) | Second minimum ID (ms) |",
+        "|---:|---:|---:|",
+    ]
+    tables = []
+    for full in (False, True):
+        pair = [grid.table(data, "short", k, expanded=full)[0] for k in (0, 1)]
+        tables.append(pair[1])
+        minima = [f"{grid.winner(t)} ({t[grid.winner(t)]:.2f})" for t in pair]
+        lines.append(f"| {len(pair[0])} | {minima[0]} | {minima[1]} |")
+    lines += [
+        "",
+        "| Method | 32 eligible | Within 5% | Gap % | 48 eligible | Within 5% | Gap % |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for m in cmp.METHODS:
+        picks = [r["picks"][cmp.budgets("short").index(CALLS)] for r in rows[m]]
+        small = summary(scores(picks, tables[0]))
+        large = summary(scores(expanded[m], tables[1]))
+        lines.append(f"| {m} | {small} | {large} |")
+    return lines
 
 
 def render(data, plan, checks, extra):
@@ -150,6 +193,8 @@ def render(data, plan, checks, extra):
         "|---|---|---:|---:|",
         *paired,
         "",
+        *short_comparison(data, plan, extra["expanded"]),
+        "",
         "## Selection frequencies",
         "",
         "Multiple searches choosing the same ID share one scoring observation. Counts cover the forward run only.",
@@ -189,7 +234,7 @@ def main():
         cmp.confirmed(data, plan, checks)
         if generate(data, plan) != extra:
             raise ValueError("Sensitivity picks differ from regenerated choices")
-        print("Verified reverse and shared-start selections")
+        print("Verified reverse, shared-start and expanded-grid selections")
         return
     (args.out / "sensitivity.md").write_text(
         render(data, plan, checks, extra), encoding="utf-8", newline="\n"

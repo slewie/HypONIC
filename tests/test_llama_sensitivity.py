@@ -13,6 +13,11 @@ def test_common_start_and_reverse(monkeypatch):
     data = s.grid.load()
     plan = s.cmp.freeze(s.cmp.training(data))
     result = s.generate(data, plan)
+    first = s.grid.table(data, "short", 0, expanded=True)[0]
+    assert set(result["expanded"]) == set(s.cmp.METHODS)
+    order = s.cmp.trace("short", first, "random", 0, expanded=True)
+    assert len(set(order)) == s.CALLS
+    assert result["expanded"]["random"] == [s.cmp.best(order, first)]
     for task in s.grid.TASKS:
         assert len(result["picks"][task][s.MATCHED]) == 1
         table = s.grid.table(data, task, 1)[0]

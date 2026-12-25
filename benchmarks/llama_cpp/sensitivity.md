@@ -46,6 +46,24 @@ Difference in gap, method minus TPE-5 common, in percentage points on pass two. 
 | limited | pso | 50 | +16.21 [+7.86, +25.23] |
 | limited | iwpso | 50 | +15.70 [+7.17, +24.74] |
 
+## Short grid size
+
+Both searches use 20 calls per start. Each scores against its own second-pass minimum. The 48-point search adds 256/64 and 320/256 effective batch pairs. This changes the pair index encoding as well as the reference. Both grids reuse the same two passes.
+
+| Points | First minimum ID (ms) | Second minimum ID (ms) |
+|---:|---:|---:|
+| 32 | 31 (189.27) | 27 (189.58) |
+| 48 | 31 (189.27) | 28 (189.24) |
+
+| Method | 32 eligible | Within 5% | Gap % | 48 eligible | Within 5% | Gap % |
+|---|---:|---:|---:|---:|---:|---:|
+| random | 50 | 35 | 2.93 | 50 | 35 | 3.08 |
+| tpe1 | 50 | 44 | 1.60 | 50 | 45 | 1.59 |
+| tpe5 | 50 | 44 | 1.59 | 50 | 47 | 1.27 |
+| ga | 50 | 34 | 3.32 | 50 | 40 | 2.51 |
+| pso | 50 | 35 | 3.51 | 50 | 37 | 3.27 |
+| iwpso | 50 | 34 | 4.09 | 50 | 37 | 3.68 |
+
 ## Selection frequencies
 
 Multiple searches choosing the same ID share one scoring observation. Counts cover the forward run only.
