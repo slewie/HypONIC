@@ -31,6 +31,7 @@ class BaseOptimizer(ABC):
         self.n_workers = None
 
         self.coords = None
+        self.history = None
         self.early_stopping = None
 
     def _before_initialization(self):
@@ -83,6 +84,7 @@ class BaseOptimizer(ABC):
 
         :param problem_dict: dictionary containing the problem definition
         """
+        self._before_initialization()
         # Unpack the problem dictionary
         self.minmax = problem_dict['minmax'] if self.minmax is None else self.minmax
         self.function = problem_dict["fit_func"]
@@ -203,7 +205,6 @@ class BaseOptimizer(ABC):
         """
         if verbose:
             self.verbose = True
-        self._before_initialization()
         self.initialize(problem_dict)
         for current_epoch in range(self._run_epochs):
             start = time.time()
@@ -222,6 +223,8 @@ class BaseOptimizer(ABC):
         """
         Get the history of the optimizer
         """
+        if self.history is None:
+            raise RuntimeError("No history available for this run")
         return self.history.get_history()
 
     def visualize_history_fitness(self):
@@ -251,6 +254,8 @@ class GenerationalOptimizer(BaseOptimizer):
         self.n_attempts = self.n_evals = self.n_failures = 0
 
     def initialize(self, problem_dict):
+        self.history = None
+        self.coords = None
         self.n_attempts = self.n_evals = self.n_failures = 0
         self._score_dtype = float
         if self.seed is not None and (

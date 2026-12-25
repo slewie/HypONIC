@@ -52,13 +52,16 @@ class GA(GenerationalOptimizer):
         self.mode = mode
         self.n_workers = n_workers
         self.early_stopping = early_stopping
+        self._reset_results()
 
+    def _reset_results(self):
         self.population = None
         self.scores = None
         self.best_score = None
         self.best_solution = None
 
     def initialize(self, problem_dict):
+        self._reset_results()
         super().initialize(problem_dict)
 
         self.population = self.coords
@@ -66,6 +69,7 @@ class GA(GenerationalOptimizer):
 
         self.best_score = self.get_current_best_score()
         self.best_solution = self.get_current_best_solution()
+        self.history.record_initial_best()
 
     def _selection_probabilities(self):
         """Linear roulette weights relative to the worst finite parent."""
@@ -132,10 +136,14 @@ class GA(GenerationalOptimizer):
         return self.best_score
 
     def get_best_solution(self):
-        return self.best_solution.copy()
+        return None if self.best_solution is None else self.best_solution.copy()
 
     def get_current_best_score(self):
+        if self.scores is None:
+            return None
         return self.scores.item(self._argminmax()(self.scores))
 
     def get_current_best_solution(self):
+        if self.scores is None:
+            return None
         return self.population[self._argminmax()(self.scores)].copy()

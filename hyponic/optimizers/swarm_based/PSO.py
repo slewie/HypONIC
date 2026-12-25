@@ -59,6 +59,10 @@ class PSO(GenerationalOptimizer):
 
         self.a1 = a1
         self.a2 = a2
+        self._reset_results()
+
+    def _reset_results(self):
+        self.fitness = None
         self.velocities = None
         self.p_best = None
         self.p_best_coords = None
@@ -73,6 +77,7 @@ class PSO(GenerationalOptimizer):
             raise ValueError("a2 should be a float or an integer")
 
     def initialize(self, problem_dict):
+        self._reset_results()
         super().initialize(problem_dict)
         self.velocities = self.rng.uniform(-self.intervals, self.intervals, size=self.coords.shape)
         self.fitness = self._evaluate_population(self.coords)
@@ -80,6 +85,7 @@ class PSO(GenerationalOptimizer):
         self.p_best = self.fitness.copy()
         self.g_best = self.get_current_best_score()
         self.g_best_coords = self.get_current_best_solution()
+        self.history.record_initial_best()
 
     def evolve(self, epoch):
         size = self._batch_size()
@@ -111,12 +117,16 @@ class PSO(GenerationalOptimizer):
         return self.g_best
 
     def get_best_solution(self):
-        return self.g_best_coords.copy()
+        return None if self.g_best_coords is None else self.g_best_coords.copy()
 
     def get_current_best_score(self):
+        if self.fitness is None:
+            return None
         return self.fitness.item(self._argminmax()(self.fitness))
 
     def get_current_best_solution(self):
+        if self.fitness is None:
+            return None
         return self.coords[self._argminmax()(self.fitness)].copy()
 
 
