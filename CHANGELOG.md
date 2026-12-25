@@ -56,7 +56,12 @@
   cached for later calls. Inspect `n_fits_` for the total.
 - Choose a HypONIC `metric` or a scikit-learn `scoring` function. Scorers are
   maximized, including negative losses. For label-only classifiers use accuracy.
-  Cross-entropy requires probabilities. Set `pos_label` for string labels.
+- For binary F1 with string labels, pass
+  `scoring=make_scorer(hp.f1_score, pos_label="dog")` to `HypONIC`.
+  See the [complete example](https://github.com/slewie/HypONIC/blob/main/README.md#binary-labels).
+- Cross-entropy requires probabilities. During model search HypONIC uses
+  the fitted estimator's `classes_` to identify probability columns.
+  For direct calls to `hp.log_loss`, use `labels` to specify column order.
 - Replace `pop_size` with `population_size`. Unknown optimizer options raise
   an error. For reproducible runs pass `seed` directly to a supported optimizer
   and seed stochastic estimators separately.

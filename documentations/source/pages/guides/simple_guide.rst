@@ -55,7 +55,10 @@ on the first call to ``get_optimized_model()``. Both paths cache the winner.
 
 Use ``metric`` for a HypONIC metric or ``scoring`` for a scikit-learn scorer.
 Scorers are maximized. Use accuracy for label-only classifiers and
-``predict_proba`` for probability losses.
+an estimator with ``predict_proba`` for probability losses. HypONIC reads
+the probability column order from ``classes_``. For binary F1 with string
+labels, import ``make_scorer`` from ``sklearn.metrics`` and pass
+``scoring=make_scorer(hp.f1_score, pos_label="dog")`` to ``HypONIC``.
 
 Search controls
 ---------------
@@ -66,7 +69,8 @@ includes initialization. For model search each evaluation covers a whole
 candidate across folds. For a Study, cached proposals and cancellations
 before execution take a slot without increasing ``n_evals``.
 
-Model search and low-level ``solve`` run sequentially. For a function
+Model search and low-level ``solve`` evaluate objectives sequentially. For a function
 objective, install the ``parallel`` extra to use worker processes with
 ``minimize``, or use ``minimize_async`` for awaitable objectives.
-SA, ABC, ACO, CS and GWO are experimental and use an epoch limit.
+SA, ABC, ACO, CS and GWO are experimental and use an epoch limit. With
+``mode="multithread"`` these five use threads only to initialize coordinates.

@@ -193,8 +193,11 @@ separately. The initial population counts toward `max_evals`. A small budget
 truncates the initial or final batch. The epoch limit and early stopping can
 end the search sooner. An initialization-only run has no epoch entries.
 
-Low-level `solve` and model search evaluate sequentially. They accept `mode="single"`, `mode="multithread"`
-and positive `n_workers` for compatibility. Neither setting starts worker threads.
+Low-level `solve` and model search evaluate objectives sequentially.
+PSO, IWPSO, GA and Random accept `mode="multithread"` and positive
+`n_workers` for compatibility and create no worker threads. In this mode
+the experimental SA, ABC, ACO, CS and GWO use a thread pool only to draw
+initial coordinates.
 
 ### Objective and results
 
@@ -304,12 +307,27 @@ averaging rule such as `scoring="f1_macro"`.
 
 ```python
 import hyponic as hp
+import numpy as np
+from sklearn.dummy import DummyClassifier
 from sklearn.metrics import make_scorer
 
-score = hp.f1_score(["cat", "dog"], ["dog", "dog"], pos_label="dog")
+X = np.arange(12)[:, None]
+y = np.tile(["cat", "dog"], 6)
 dog_f1 = make_scorer(hp.f1_score, pos_label="dog")
-# Pass scoring=dog_f1 when constructing HypONIC.
+search = hp.HypONIC(
+    DummyClassifier(strategy="constant"), X, y, scoring=dog_f1,
+    optimizer=hp.Random, cv=3, seed=7, max_evals=2,
+)
+params, score = search.optimize({"constant": ["dog", "cat"]})
+assert params == {"constant": "dog"}
+assert np.isclose(score, 2 / 3)
 ```
+
+Pass `pos_label` to `make_scorer` or directly to `hp.f1_score`.
+A `functools.partial` wrapper around F1 loses its direction attribute.
+Passing that wrapper as `metric` makes HypONIC minimize it after a warning.
+For probability losses, `labels` describes the column order. Model search
+gets this order from the fitted estimator's `classes_`.
 
 `hp.confusion_matrix` is a diagnostic function. It keeps the HypONIC layout
 `[[TP, FP], [FN, TN]]` and returns a matrix. Search objectives require a scalar.
