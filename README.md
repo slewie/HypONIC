@@ -47,6 +47,12 @@ PSO and IWPSO keep a separate record for each particle. The current best
 describes the last evaluated batch, including a partial final batch. The global
 best covers the full run. Ties retain the original personal and global records.
 
+GA supports both directions and single-parameter searches. Finite parents
+with equal scores are equally likely to be selected. If a generation loses
+the best candidate, GA restores it to the parent pool without evaluating it
+again. The recorded generation score still describes the offspring evaluated
+in that step.
+
 ## Running the tests
 
 From the repository root in a fresh virtual environment, run

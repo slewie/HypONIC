@@ -1,7 +1,6 @@
 from hyponic.optimizers.base_optimizer import GenerationalOptimizer
 
 import numpy as np
-import numexpr as ne
 
 
 class GA(GenerationalOptimizer):
@@ -63,61 +62,52 @@ class GA(GenerationalOptimizer):
         self.population = self.coords
         self.scores = self._evaluate_population(self.population)
 
-        best_idx = self._argminmax()(self.scores)
-        self.best_score = self.scores[best_idx]
-        self.best_solution = self.population[best_idx]
+        self.best_score = self.get_current_best_score()
+        self.best_solution = self.get_current_best_solution()
+
+    def _selection_probabilities(self):
+        """Linear roulette weights relative to the worst finite parent."""
+        valid = np.isfinite(self.scores)
+        values = self.scores[valid]
+        # Scale before subtraction to avoid overflow across the float range.
+        scale = np.max(np.abs(values))
+        if scale:
+            values = values / scale
+        weights = np.zeros_like(self.scores, dtype=float)
+        if self.minmax == "min":
+            weights[valid] = values.max() - values
+        else:
+            weights[valid] = values - values.min()
+        total = weights.sum()
+        if total == 0:
+            return valid / valid.sum()
+        return weights / total
 
     def evolve(self, epoch):
+        # Keep the elite in the parent pool without charging another evaluation.
+        if self._is_better(self.best_score, self.get_current_best_score()):
+            worst = np.argmax(self.scores) if self.minmax == "min" else np.argmin(self.scores)
+            self.population[worst] = self.best_solution
+            self.scores[worst] = self.best_score
+
         size = self._batch_size()
-        next_population = np.empty((size, self.dimensions))
+        parents = self.rng.choice(len(self.scores), size=(size, 2), p=self._selection_probabilities())
+        offspring = np.empty((size, self.dimensions))
+        strength = 0.5 * self.intervals
+        for child, (first, second) in zip(offspring, parents):
+            # A single gene can mutate but has no internal crossover point.
+            split = self.rng.integers(1, self.dimensions) if self.dimensions > 1 else 1
+            child[:split] = self.population[first, :split]
+            child[split:] = self.population[second, split:]
+            child += self._mutation(strength)
+        np.clip(offspring, self.lb, self.ub, out=offspring)
 
-        # In a partial last batch, spend the remaining calls on offspring.
-        elite = int(size == self.population_size)
-        if elite:
-            next_population[0] = self.population[self._argminmax()(self.scores)]
-
-        # Roulette Wheel Selection
-        fitness = self.scores - np.min(self.scores) if self.minmax == 'min' else np.max(self.scores) - self.scores
-        fitness[~np.isfinite(self.scores)] = 0.0
-        total_fitness = np.sum(fitness)
-        if total_fitness == 0:
-            probs = np.isfinite(self.scores) / np.isfinite(self.scores).sum()
-        else:
-            probs = fitness / total_fitness
-        cum_probs = np.cumsum(probs)
-
-        # Crossover and mutation
-        for i in range(elite, size):
-            # Select two parents using roulette wheel selection
-            parent1_idx = np.searchsorted(cum_probs, self.rng.random())
-            parent2_idx = np.searchsorted(cum_probs, self.rng.random())
-
-            # Single point crossover
-            crossover_point = self.rng.integers(1, self.dimensions)
-
-            next_population[i, :crossover_point] = self.population[parent1_idx, :crossover_point]
-            next_population[i, crossover_point:] = self.population[parent2_idx, crossover_point:]
-
-            # Mutation
-            mutation_strength = ne.evaluate("0.5 * (ub - lb)", local_dict={"ub": self.ub, "lb": self.lb})
-
-            next_population[i] += self._mutation(mutation_strength)
-            next_population[i] = np.clip(next_population[i], self.lb, self.ub)
-
-        # evaluate the new population
-        next_scores = self._evaluate_population(next_population)
-        if not np.isfinite(next_scores).any():
-            return
-
-        # update the best solution and score
-        best_idx = self._argminmax()(next_scores)
-        if self._minmax()(next_scores) < self._minmax()(self.scores):
-            self.best_solution = next_population[best_idx]
-            self.best_score = next_scores[best_idx]
-
-        # replace the old population with the new one
-        self.population = next_population
-        self.scores = next_scores
+        self.scores = self._evaluate_population(offspring)
+        self.population = offspring
+        current = self.get_current_best_score()
+        if self._is_better(current, self.best_score):
+            self.best_score = current
+            self.best_solution = self.get_current_best_solution()
 
     def _mutation(self, strength):
         return self.rng.normal(0, strength, size=self.dimensions)
@@ -126,10 +116,10 @@ class GA(GenerationalOptimizer):
         return self.best_score
 
     def get_best_solution(self):
-        return self.best_solution
+        return self.best_solution.copy()
 
     def get_current_best_score(self):
         return self._minmax()(self.scores)
 
     def get_current_best_solution(self):
-        return self.population[self._argminmax()(self.scores)]
+        return self.population[self._argminmax()(self.scores)].copy()

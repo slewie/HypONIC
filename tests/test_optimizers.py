@@ -45,25 +45,8 @@ def test_invalid_bounds_rejected_before_first_evaluation(algorithm):
     assert not objective.points
 
 
-@pytest.mark.parametrize(
-    "algorithm, direction",
-    [
-        (PSO, "min"),
-        (PSO, "max"),
-        (IWPSO, "min"),
-        (IWPSO, "max"),
-        (GA, "min"),
-        pytest.param(
-            GA,
-            "max",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="M1-04 GA ignores improvements when maximizing",
-            ),
-        ),
-    ],
-)
+@pytest.mark.parametrize("algorithm", [PSO, IWPSO, GA])
+@pytest.mark.parametrize("direction", ["min", "max"])
 def test_returns_best_observed_point_and_score(algorithm, direction, monkeypatch):
     # Force a new maximum in the first generation, independent of the RNG stream.
     if algorithm is GA and direction == "max":
@@ -93,37 +76,92 @@ def test_reading_results_does_not_evaluate_again(algorithm):
 
 
 @pytest.mark.parametrize("direction", ["min", "max"])
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="M1-04 GA gives the best parent zero selection probability",
-)
 def test_two_parent_roulette_favors_the_better_parent(direction, monkeypatch):
     # With two distinct scores, linear roulette assigns all weight to one parent.
     # Disable mutation so that the child identifies which one was selected.
     monkeypatch.setattr(GA, "_mutation", lambda self, strength: 0.0)
     objective = RecordedObjective(np.sum)
-    solver = GA(epoch=1, population_size=2)
+    solver = GA(epoch=1, population_size=2, seed=3)
     solver.solve(objective.problem(direction))
     best = min if direction == "min" else max
     assert objective.scores[-1] == best(objective.scores[:2])
 
 
-@pytest.mark.parametrize(
-    "algorithm",
-    [
-        PSO,
-        IWPSO,
-        pytest.param(
-            GA,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=ValueError,
-                reason="M1-04 GA has no crossover point in one dimension",
-            ),
-        ),
-    ],
-)
+@pytest.mark.parametrize("direction", ["min", "max"])
+@pytest.mark.parametrize("scale", [1.0, np.finfo(float).max])
+def test_roulette_weights_are_finite_normalized_and_ordered(direction, scale):
+    solver = GA(minmax=direction)
+    solver.scores = np.array([-scale, -scale / 2, 0, scale, np.nan, np.inf, -np.inf])
+    with np.errstate(over="raise", invalid="raise"):
+        weights = solver._selection_probabilities()
+    assert np.isfinite(weights).all()
+    assert np.all(weights >= 0)
+    assert weights.sum() == pytest.approx(1.0)
+    assert np.all(weights[4:] == 0)
+    ordered = weights[:4] if direction == "max" else weights[:4][::-1]
+    assert np.all(np.diff(ordered) > 0)
+
+
+@pytest.mark.parametrize("value", [-4.0, 0.0, 7.0])
+def test_tied_finite_parents_are_equally_likely(value):
+    solver = GA(minmax="min")
+    solver.scores = np.array([value, np.inf, value])
+    np.testing.assert_array_equal(solver._selection_probabilities(), [0.5, 0.0, 0.5])
+
+
+@pytest.mark.parametrize("direction", ["min", "max"])
+@pytest.mark.parametrize("size, dimensions", [(1, 1), (2, 1), (5, 3)])
+def test_ga_retains_best_pair_across_generations(direction, size, dimensions):
+    best = min if direction == "min" else max
+    for seed in range(20):
+        objective = RecordedObjective(lambda x: x @ x - 1.0)
+        solver = GA(epoch=4, population_size=size, seed=seed, max_evals=3 * size + 1)
+        point, score = solver.solve(
+            objective.problem(direction, [-1.0] * dimensions, [1.0] * dimensions)
+        )
+        assert len(objective.scores) == solver.n_evals == 3 * size + 1
+        assert score == best(objective.scores)
+        expected = objective.points[objective.scores.index(score)]
+        np.testing.assert_array_equal(point, expected)
+        point[:] = 99
+        np.testing.assert_array_equal(solver.get_best_solution(), expected)
+        history = solver.get_history()
+        for epoch, start in enumerate(range(size, len(objective.scores), size)):
+            end = start + size
+            assert history["global_best_fitness_list"][epoch] == best(
+                objective.scores[:end]
+            )
+            assert history["current_best_fitness_list"][epoch] == best(
+                objective.scores[start:end]
+            )
+
+
+def test_ga_recovers_after_an_invalid_generation():
+    scores = iter([1.0, 2.0, np.nan, np.inf, 0.0, 3.0])
+    solver = GA(epoch=2, population_size=2, seed=10)
+    _, score = solver.solve(RecordedObjective(lambda x: next(scores)).problem("min"))
+    assert score == 0.0
+    assert solver.n_failures == 2
+    np.testing.assert_array_equal(
+        solver.get_history()["global_best_fitness_list"], [1, 0]
+    )
+
+
+@pytest.mark.parametrize("direction", ["min", "max"])
+def test_ga_reuses_elite_as_parent_after_worse_generation(direction, monkeypatch):
+    solver = GA(epoch=2, population_size=1, seed=42)
+    monkeypatch.setattr(solver, "_create_population", lambda: np.array([[0.5]]))
+    # Move away from the optimum, then mutate the selected parent by zero.
+    mutations = iter([0.25, 0.0])
+    monkeypatch.setattr(solver, "_mutation", lambda strength: next(mutations))
+    sign = 1 if direction == "min" else -1
+    objective = RecordedObjective(lambda x: sign * (x[0] - 0.5) ** 2)
+    solver.solve(objective.problem(direction, low=[0.0], high=[1.0]))
+    np.testing.assert_array_equal(objective.points, [[0.5], [0.75], [0.5]])
+    assert solver.n_evals == 3
+
+
+@pytest.mark.parametrize("algorithm", [PSO, IWPSO, GA])
 def test_single_dimension(algorithm):
     objective = RecordedObjective(lambda x: x[0] ** 2)
     point, score = algorithm(epoch=2, population_size=4).solve(
