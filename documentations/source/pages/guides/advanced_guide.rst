@@ -46,7 +46,11 @@ Example
 Models
 ------
 
-The models must be a scikit-learn, xgboost or lightgbm compatible model. It must have a fit method and a predict method. In the future, we will add support for other frameworks.
+Use estimators that support ``sklearn.base.clone``. Each fold starts from
+an independent instance. Models that cannot be cloned are rejected before
+training. A precomputed kernel must be square. Both training and validation
+inputs use training columns only.
+
 We have implemented default hyperparameters for several sklearn models. You can check them in the config/sklearn_models.py. For example, if you want to optimize the hyperparameters of the SVC model:
 
 .. code-block:: python
@@ -60,6 +64,9 @@ We have implemented default hyperparameters for several sklearn models. You can 
 Each candidate is fitted on fresh clones using the same validation splits.
 Keep a test partition outside the search. Calling get_optimized_model fits
 the winner once on all supplied training data and caches the result.
+Changing the returned parameter dictionary leaves the selected model and
+its pending refit unchanged. A generator of train and validation indices is
+saved for repeated searches. Splitter objects generate splits once per search.
 
 Metrics
 -------
@@ -68,6 +75,19 @@ Use accuracy with classifiers that only predict labels. By default, classifiers
 use binary cross-entropy or multiclass log loss and must provide class
 probabilities. Regressors default to mean squared error. The metric is
 averaged over validation folds.
+
+Precision, recall, F1 and F-beta use a positive label of 1 by default.
+For other labels, pass a scorer with the positive class specified.
+
+.. code-block:: python
+
+   from hyponic import f1_score
+   from sklearn.metrics import make_scorer
+
+   dog_f1 = make_scorer(f1_score, pos_label="dog")
+
+Use ``scoring=dog_f1`` with a binary dataset containing the label "dog".
+For multiclass data choose an averaging strategy such as ``scoring="f1_macro"``.
 
 ::
 

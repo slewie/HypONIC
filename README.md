@@ -93,7 +93,10 @@ keep that run's results when you reuse the solver, even with no completed epochs
 If a later batch has no finite score, the global record survives. Both current
 best getters return `None`, `history.get_current_best()` returns `(None, None)`,
 and the current point and score arrays contain `NaN` for that epoch.
-History contains only completed epochs. `early_stopping` counts consecutive
+History contains only completed epochs, including after an objective raises.
+A failed parameter check on a new search clears the optimizer's previous
+results. Save the previous history before starting a new search.
+`early_stopping` counts consecutive
 epochs without improvement. Use `population_size` for the batch size. The
 legacy `pop_size` alias emits a deprecation warning. Unknown options raise an error.
 
@@ -195,7 +198,14 @@ print(log_loss(y_test, search.get_optimized_model().predict_proba(X_test)))
 `(params, score)`. The score is now the mean on validation folds instead of the
 training score. The default `cv=5` uses stratified folds for classification.
 You can also pass a splitter or an iterable of disjoint train/validation index
-pairs. All candidates use the same splits. Include preprocessing in a Pipeline.
+pairs. All candidates use the same splits. A one-shot iterator is stored for
+reuse. A splitter's `split` method runs once per search. Include preprocessing
+in a Pipeline and use estimators that support `sklearn.base.clone`.
+
+Precomputed kernel and distance matrices must be square. Each validation
+fold uses only the training columns. Automatic KNN ranges cap the number of
+neighbors at the size of the smallest training fold. Explicit ranges are
+used as supplied.
 
 - Choose `metric=` for a HypONIC name or a function of targets and predictions.
   Losses are minimized. RMSLE compares log1p-transformed values. Built-in cross-entropy metrics use `predict_proba`
@@ -212,13 +222,39 @@ pairs. All candidates use the same splits. Include preprocessing in a Pipeline.
   `get_optimized_model()` fits the winner on all supplied training rows.
   Set `refit=True` to do that during `optimize`. Both paths cache the result
   in `best_estimator_` and leave the original estimator unchanged.
+  Returned parameter dictionaries are independent snapshots. Editing one
+  does not alter a future refit. Mutable choices are copied for each evaluation.
+
+### Binary labels
+
+Precision, recall, F1 and F-beta use `pos_label=1` by default. Any other
+class in a binary problem is negative. Use an explicit positive label for
+strings. Undefined ratios return zero. For multiclass scoring choose an
+averaging rule such as `scoring="f1_macro"`.
+
+```python
+import hyponic as hp
+from sklearn.metrics import make_scorer
+
+score = hp.f1_score(["cat", "dog"], ["dog", "dog"], pos_label="dog")
+dog_f1 = make_scorer(hp.f1_score, pos_label="dog")
+# Pass scoring=dog_f1 when constructing HypONIC.
+```
+
+`hp.confusion_matrix` is a diagnostic function. It keeps the HypONIC layout
+`[[TP, FP], [FN, TN]]` and returns a matrix. Search objectives require a scalar.
+
 
 ## Features
 *HypONIC* supports different nature inspired computing algorithms.
 Please note that the library is currently under development and may contain a significant number of bugs and errors.
 All algorithms are subject to further improvement.
 
-The following algorithms are currently implemented or are planned to be implemented:
+SA, ABC, ACO, CS and GWO are experimental. They track the best evaluation
+across the whole run, including initialization, and support both objective
+directions. The current record refers to the surviving population. These
+optimizers use NumPy's global RNG and accept an epoch limit. For a local
+seed or an evaluation budget choose PSO, IWPSO, GA or Random.
 
 **Swarm-based:**
 - - [x] Particle Swarm Optimization (PSO)

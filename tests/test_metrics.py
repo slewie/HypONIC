@@ -110,3 +110,24 @@ def test_binary_label_validation():
         hp.fbeta([1], [1], beta=-1)
     assert hp.recall([0, 0], [0, 0]) == 0
     assert hp.f1_score([1, 1], [0, 0]) == 0
+
+
+def test_binary_string_scorer_on_validation_folds():
+    from sklearn.dummy import DummyClassifier
+
+    X = np.arange(12.0)[:, None]
+    labels = np.tile(["cat", "dog"], 6)
+    search = hp.HypONIC(
+        DummyClassifier(strategy="constant"),
+        X,
+        labels,
+        scoring=metrics.make_scorer(hp.f1_score, pos_label="dog"),
+        cv=3,
+        optimizer=hp.Random,
+        seed=7,
+        max_evals=5,
+    )
+    params, value = search.optimize({"constant": ["dog", "cat"]})
+    assert params == {"constant": "dog"}
+    assert value == pytest.approx(2 / 3)
+    assert search.n_fits_ == 6
