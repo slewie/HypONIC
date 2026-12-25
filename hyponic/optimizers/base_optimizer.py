@@ -86,11 +86,15 @@ class BaseOptimizer(ABC):
         # Unpack the problem dictionary
         self.minmax = problem_dict['minmax'] if self.minmax is None else self.minmax
         self.function = problem_dict["fit_func"]
-        self.lb = np.array(problem_dict["lb"])
-        self.ub = np.array(problem_dict["ub"])
+        # Widen before subtraction and negation, including unsigned bounds.
+        self.lb = np.array(problem_dict["lb"], dtype=float)
+        self.ub = np.array(problem_dict["ub"], dtype=float)
         self._check_initialization()
 
-        self.intervals = self.ub - self.lb
+        with np.errstate(over="ignore", invalid="ignore"):
+            self.intervals = self.ub - self.lb
+        if not np.all(np.isfinite(self.intervals)):
+            raise ValueError("Bounds and interval widths must be finite")
         self.dimensions = len(self.lb)
 
         self._run_epochs = self._epoch_limit()
