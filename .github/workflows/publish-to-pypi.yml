@@ -1,37 +1,77 @@
-# This workflow will upload a Python Package using Twine when a release is created
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-python#publishing-to-package-registries
-
-# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
-
-name: Upload Python Package
+name: Publish verified distributions
 
 on:
-  release:
-    types: [ published ]
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Successful distributions workflow run ID for this main commit
+        required: true
+        type: string
+      build_attempt:
+        description: Successful workflow attempt, including any install retry
+        required: true
+        type: string
+      target:
+        description: Package index
+        required: true
+        type: choice
+        options: [testpypi, pypi]
+
+permissions: {}
 
 jobs:
-  deploy:
-
+  verify:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-
+    permissions:
+      actions: read
+    outputs:
+      attempt: ${{ steps.run.outputs.attempt }}
     steps:
-    - uses: actions/checkout@v3
-    - name: Set up Python
-      uses: actions/setup-python@v3
-      with:
-        python-version: '3.11'
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install build
-    - name: Build package
-      run: python -m build
-    - name: Publish package
-      uses: pypa/gh-action-pypi-publish@27b31702a0e7fc50959f5ad993c78deac1bdfc29
-      with:
-        user: __token__
-        password: ${{ secrets.PYPI_API_TOKEN }}
+      - name: Require a successful build from this repository and commit
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.build_run }}
+          ATTEMPT: ${{ inputs.build_attempt }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          [[ "$TARGET" == testpypi || "$TARGET" == pypi ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > run.json
+          jq -e '.event == "push" and .head_branch == "main" and
+            .head_sha == env.GITHUB_SHA and .conclusion == "success" and
+            (.run_attempt | tostring) == env.ATTEMPT and
+            .path == ".github/workflows/distributions.yml"' run.json
+          # Retrying install reuses the most recent build from this run.
+          gh api --paginate --slurp \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?filter=all&per_page=100" > jobs.json
+          build=$(jq -er '[.[].jobs[] | select(.name | startswith("Build distributions-"))
+            | {attempt: (.name | split("-") | last | tonumber), conclusion}]
+            | max_by(.attempt)
+            | select(.conclusion == "success" and .attempt > 0 and
+                     .attempt <= (env.ATTEMPT | tonumber))
+            | .attempt' jobs.json)
+          echo "attempt=$build" >> "$GITHUB_OUTPUT"
 
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ inputs.target }}
+    permissions:
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: distributions-${{ needs.verify.outputs.attempt }}
+          path: dist
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+      - run: sha256sum dist/*
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          repository-url: ${{ inputs.target == 'testpypi' && 'https://test.pypi.org/legacy/' || 'https://upload.pypi.org/legacy/' }}

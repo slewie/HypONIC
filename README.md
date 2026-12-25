@@ -1,15 +1,20 @@
 [![Documentation Status](https://readthedocs.org/projects/hyponic/badge/?version=latest)](https://hyponic.readthedocs.io/en/latest/?badge=latest)
 # HypONIC -- Hyperparameter Optimization with Nature Inspired Computing
 
-*HypONIC* is a hyperparameter optimization library that uses various nature inspired computing algorithms to optimize
-the hyperparameters of machine learning models. The library provides a simple interface for Sklearn, XGBoost, LightGBM models.
+HypONIC minimizes functions over mixed search spaces and tunes scikit-learn
+estimators using cross-validation. It runs on CPU with Python 3.10 or later.
 
-*Documentation*: https://hyponic.readthedocs.io/en/latest/
+## Installation
+
+The 0.2 API is available from a source checkout. Run `python -m pip install .`
+for function search or `python -m pip install ".[sklearn,plot]"` for model
+selection and history plots. The base package needs only NumPy and NumExpr.
+
+For a packaged release, use `python -m pip install "hyponic[sklearn,plot]==0.2.0"`
+once that version is available. See the [migration notes](https://github.com/slewie/HypONIC/blob/main/CHANGELOG.md)
+and [documentation](https://hyponic.readthedocs.io/en/latest/).
 
 ## Minimize a function
-
-From a source checkout, install the library with `python -m pip install .`.
-The examples below use the development API.
 
 ```python
 import hyponic as hp
@@ -48,7 +53,7 @@ last combination is evaluated. Use `replace=True` to allow repeats. A space
 with any nonconstant continuous interval uses independent uniform draws.
 For model search, pass `optimizer=hp.Random` to `HypONIC`.
 
-## Reproducible runs on the development branch
+## Reproducible runs
 
 PSO, IWPSO, GA and Random accept a local random seed and a limit on objective calls.
 Other optimizers reject these options. For example, from a source checkout
@@ -109,59 +114,6 @@ with equal scores are equally likely to be selected. If a generation loses
 the best candidate, GA restores it to the parent pool without evaluating it
 again. The recorded generation score still describes the offspring evaluated
 in that step.
-
-## Running the tests
-
-From the repository root in a fresh virtual environment, run
-
-```bash
-python -m pip install ".[sklearn]" pytest pandas
-python -m pytest -q
-```
-
-The CPU suite runs on Linux and Windows. The timing scripts in
-`experiments/` run separately.
-
-## Library Structure
-```
-|-- hyponic/
-|   |-- hyponic.py
-|   |-- search.py
-|   |-- space.py
-|   |
-|   |-- metrics/
-|   |   |-- classification.py
-|   |   |-- regression.py
-|   |   |-- decorators.py
-|   |
-|   |-- optimizers/
-|   |   |-- base_optimizer.py
-|   |   |-- random_search.py
-|   |   |
-|   |   |-- swarm_based/
-|   |   |   |-- ABC.py
-|   |   |   |-- ACO.py
-|   |   |   |-- PSO.py
-|   |   |
-|   |   |-- physics_based/
-|   |   |   |-- SA.py
-|   |   |
-|   |   |-- genetic_based/
-|   |       |-- GA.py
-|   |
-|   |-- space/
-|   |   |-- encoders.py (planned)
-|   |   |-- mappers.py  (planned)
-|   |
-|   |-- utils/
-|       |-- history.py
-|       |-- problem_identifier.py
-|
-|   |--config/
-|   |   |-- sklearn_models.py
-|-- examples/
-    |-- datasets/
-```
 
 ## Model selection
 
@@ -244,11 +196,24 @@ dog_f1 = make_scorer(hp.f1_score, pos_label="dog")
 `hp.confusion_matrix` is a diagnostic function. It keeps the HypONIC layout
 `[[TP, FP], [FN, TN]]` and returns a matrix. Search objectives require a scalar.
 
+### Custom metrics
 
-## Features
-*HypONIC* supports different nature inspired computing algorithms.
-Please note that the library is currently under development and may contain a significant number of bugs and errors.
-All algorithms are subject to further improvement.
+Use `@hp.minimize_metric` or `@hp.maximize_metric` to register a scalar
+metric and set its direction. Pass the function or its alias as `metric`.
+
+```python
+import hyponic as hp
+import numpy as np
+
+@hp.minimize_metric
+@hp.add_metric_aliases("median_error")
+def median_absolute_error(y_true, y_pred):
+    return np.median(np.abs(np.asarray(y_true) - y_pred))
+
+assert median_absolute_error([1, 4], [2, 5]) == 1
+```
+
+## Experimental optimizers
 
 SA, ABC, ACO, CS and GWO are experimental. They track the best evaluation
 across the whole run, including initialization, and support both objective
@@ -256,144 +221,22 @@ directions. The current record refers to the surviving population. These
 optimizers use NumPy's global RNG and accept an epoch limit. For a local
 seed or an evaluation budget choose PSO, IWPSO, GA or Random.
 
-**Swarm-based:**
-- - [x] Particle Swarm Optimization (PSO)
-- - [x] Inertia Weight PSO (IWPSO)
-- - [x] Ant Colony Optimization (ACO)
-- - [x] Artificial Bee Colony (ABC)
-- - [x] Grey Wolf Optimizer (GWO)
-- - [x] Cuckoo Search (CS)
-- - [ ] Firefly Algorithm (FA)
+## Examples and checks
 
-**Physics-based:**
-- - [x] Simulated Annealing (SA)
+From the repository root, run `python -m examples.source_replay` to select
+three of seven sources on a synthetic log and compare the training and
+held-out coverage of greedy, random and exhaustive search.
+Each row represents one question. A zero is an observed miss. Missing
+observations are rejected because their outcomes are unknown.
 
-**Genetic-based:**
-- - [x] Genetic Algorithm (GA)
+The [benchmark report](https://github.com/slewie/HypONIC/blob/main/benchmarks/results.md)
+compares Random, IWPSO and Optuna TPE under fixed call budgets. See the
+[protocol](https://github.com/slewie/HypONIC/tree/main/benchmarks) for the splits,
+versions and reproduction command.
 
+Run the full test suite from a checkout in a fresh virtual environment.
 
-The following features are currently implemented or are planned to be implemented:
-- - [x] Early stopping based on the number of epoch without improvement
-- - [x] History of optimization
-- - [x] Cross-validation and optional refit
-- - [x] Visualization of the history
-- - [ ] Visualization of the optimization process
-- - [ ] Customizable stopping criteria
-- - [ ] Partial fit
-- - [ ] Different population initializations
-- - [x] Identifying the problem type (regression, classification)
-- - [ ] Support for pytorch or keras models
-- - [x] Default hyperparameter space for several models
-
-## Implementation details
-*HypONIC* library follows a common high-level approach by providing a unified interface for applying an optimization algorithm
-of choice to the parameters of a machine learning model (based on the `BaseEstimator` from the `sklearn`). Evaluation of the
-optimization process is done by a metric of choice.
-
-### Metrics
-*HypONIC* provides a list of classical evaluation metrics:
-
-- Mean Squared Error
-- Mean Absolute Error
-- Root Mean Square Error
-- Huber Loss
-- Log Loss
-- Binary Cross entropy
-- Precision Score
-- Accuracy Score
-- Recall Score
-- F1 Score
-- R2 Score
-- ...and many others.
-
-*HypONIC* library provides decorators for annotating custom metrics:
-`@minimize_metric`, `@maximize_metric`, and `@add_metric_aliases`.
-
-Use case for the first two decorators is to annotate the metric function with the optimization goal, i.e. let's say
-we want to add a custom metric function `custom_metric` to the library, and we want to minimize it. To do so, we
-annotate the function with the `@minimize_metric` decorator:
-
-```python
-from hyponic.hyponic import HypONIC
-from hyponic.optimizers.swarm_based.PSO import IWPSO
-from hyponic.metrics.decorators import minimize_metric
-
-model = ...
-X, y = ..., ...
-optimizer_kwargs = ...
-
-# -- HERE IS THE DECORATOR --
-@minimize_metric
-def custom_metric(y_true, y_pred):
-    ...
-
-hyponic = HypONIC(model, X, y, custom_metric, optimizer=IWPSO, **optimizer_kwargs)
+```bash
+python -m pip install ".[test]"
+python -m pytest -q
 ```
-
-Under the hood, the decorator adds a `minmax` attribute to the function, which is later used by the optimizer to
-determine the optimization goal.
-
-Not only that, but the decorator also adds the function to the list of available metrics, so that it can be used
-as a string literal in the `HypONIC` constructor, i.e.
-
-```python
-from hyponic.hyponic import HypONIC
-from hyponic.optimizers.swarm_based.PSO import IWPSO
-from hyponic.metrics.decorators import minimize_metric
-
-model = ...
-X, y = ..., ...
-optimizer_kwargs = ...
-
-@minimize_metric
-def custom_metric(y_true, y_pred):
-    ...
-
-hyponic = HypONIC(model, X, y, "custom_metric", optimizer=IWPSO, **optimizer_kwargs)
-```
-
-For the standard metrics, the decorators are already applied, so that they can be used as string literals in the
-`HypONIC` constructor without the need to import them from the `hyponic.metrics` module.
-
-By default, function aliases are generated from the function name, however, it is possible to add custom aliases
-using the `@add_metric_aliases` decorator:
-
-```python
-from hyponic.hyponic import HypONIC
-from hyponic.optimizers.swarm_based.PSO import IWPSO
-from hyponic.metrics.decorators import minimize_metric, add_metric_aliases
-
-model = ...
-X, y = ..., ...
-optimizer_kwargs = ...
-
-hyperparams = ...
-
-@minimize_metric
-@add_metric_aliases("custom_metric", "short_alias")
-def custom_metric(y_true, y_pred):
-    ...
-
-hyponic = HypONIC(model, X, y, "short_alias", optimizer=IWPSO, **optimizer_kwargs)
-hyponic.optimize(hyperparams, verbose=True)
-```
-
-Output that this code produces will show that the `short_alias`, used as a metric alias, resolves to the `custom_metric`.
-
-
-### Hyperparameter Space
-*HypONIC* library supports mixed space of hyperparameters, meaning that one optimization space can have both
-dimensions of discrete and continuous parameters. The notation for each space is the following:
-
-```python
-hyperparams = {
-    "min_impurity_decrease": (0.0, 0.9),              # Continuous space -- (lower bound, upper bound)
-    "min_samples_split": [2, 3, 4, 5, 6],             # Discrete space   -- a list of values of any type
-    "criterion": ["absolute_error", "squared_error"]  # Discrete space   -- a list of values of any type
-}
-```
-
-For the discrete space an automatic uniform mapping* to the continuous space is provided if needed. Discrete space of
-non-numerical values is encoded first and then uniformly mapped to the continuous space.
-
-*is subject to change

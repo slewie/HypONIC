@@ -1,0 +1,7 @@
+# Reference run, CPython 3.13.13
+numpy==2.5.5
+numexpr==2.14.2
+scipy==1.18.1
+scikit-learn==1.10.0
+optuna==5.1.0
+threadpoolctl==3.8.0
