@@ -57,7 +57,7 @@ def test_barrier_and_failures():
     with pytest.raises(RuntimeError):
         _ = study.result
     first, second = study.ask(2)
-    study.tell(second.id, status="cancelled")
+    study.tell(second.id, status="cancelled", started_at=0.0)
     (third,) = study.ask(8)
     study.tell(third.id, status="failed", error="missing")
     assert not study.ask(1)
@@ -91,3 +91,44 @@ def test_all_invalid_and_early_stopping():
         _ = study.result
     result = hp.minimize(lambda _: 1, SPACE, population_size=3, early_stopping=2)
     assert result.n_evals == 9
+
+
+def test_snapshot_of_supplied_space():
+    choice = hp.Choice([{"value": 10}])
+    study = hp.Study({"x": choice}, seed=4, max_evals=1)
+    trial = study.ask()[0]
+    study.tell(trial.id, trial.params["x"]["value"])
+    choice.values[0]["value"] = 20
+    assert study.result.best_params == trial.params
+    study.space.dimensions["x"].values[0]["value"] = 30
+    study.result.best_params["x"]["value"] = 40
+    assert study.result.best_params == trial.params
+
+
+def test_cancel_before_dispatch_counts_proposals_and_calls_separately():
+    study = hp.Study(SPACE, max_evals=2, seed=7)
+    a, b = study.ask(2)
+    study.tell(a.id, status="cancelled", cost=0)
+    study.tell(b.id, 4)
+    assert len(study.trials) == 2
+    assert study.result.n_evals == 1
+    assert study.result.n_failures == 0
+
+
+def test_cancelled_and_failed_slots_with_explicit_execution_status():
+    study = hp.Study(SPACE, max_evals=4, seed=7)
+    a, b, c, d = study.ask(4)
+    study.tell(a.id, status="cancelled", evaluated=True, cost=0)
+    study.tell(b.id, status="failed", evaluated=False, cost=0)
+    with pytest.raises(ValueError, match="evaluated"):
+        study.tell(c.id, 4, evaluated=False)
+    study.tell(c.id, 4)
+    study.tell(d.id, status="cancelled", cost=2)
+    assert study.result.n_evals == 3 and study.result.n_failures == 2
+
+
+def test_space_is_snapshotted_before_first_proposal():
+    original = hp.Space({"v": [{"k": 3}]})
+    study = hp.Study(original, max_evals=1)
+    original.dimensions["v"].values[0]["k"] = 9
+    assert study.ask()[0].params == {"v": {"k": 3}}

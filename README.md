@@ -74,6 +74,17 @@ The optimizer consumes results in ID order after the last reply.
 Unknown IDs raise `KeyError`. Repeated replies return `False` and leave the
 first result intact. Inspect `study.trials` for snapshots. A fully invalid
 initial generation ends the study and reading its result raises `ValueError`.
+The study snapshots the supplied space. Editing a choice or a returned
+`study.space` copy has no effect on future proposals or the winner.
+
+For a study, `max_evals` limits proposal slots. Once finished, `len(study.trials)`
+counts those slots. `result.n_evals` counts evaluated trials, including failed
+calls. `result.n_failures` counts the unsuccessful calls among them. Cache
+hits and cancellations before dispatch count toward neither result counter.
+For external work, a cancellation with no start time or charge defaults to
+unstarted. Use `evaluated=True` for a cancelled call that ran, or
+`evaluated=False` for a failure before dispatch. A zero charge alone does
+not establish whether an evaluation ran.
 
 ## Parallel objectives
 

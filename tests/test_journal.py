@@ -472,3 +472,17 @@ def test_confirmed_free_failure_without_limit(tmp_path):
         study.tell(second.id, 4)
         assert not study.unresolved and study.result.n_failures == 1
         assert log.budget.confirmed == 0
+
+
+def test_evaluation_counts_survive_resume_and_cache(tmp_path):
+    opts = dict(max_evals=4, seed=8)
+    for replay in (False, True):
+        with journal(tmp_path / "count", deterministic=True) as log:
+            study = hp.Study({"v": [0]}, journal=log, **opts)
+            if not replay:
+                a, b = study.ask(2, repeat=True)
+                study.tell(a.id, status="cancelled", cost=0)
+                study.tell(b.id, status="cancelled", cost=0, evaluated=True)
+                study.run(lambda _: 4)
+            assert [t.evaluated for t in study.trials] == [False, True, True, False]
+            assert study.result.n_evals == 2 and study.result.n_failures == 1

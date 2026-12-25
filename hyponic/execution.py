@@ -142,7 +142,7 @@ class _ProcessSlot:
             pass
         except (EOFError, OSError):
             self.close(force=True)
-            return None, "failed", "WorkerExit", None, None
+            return None, "failed", "WorkerExit", start, None
         self.close(force=True)
         elapsed = None if start is None else perf_counter() - start
         return None, "timeout", "TimeoutError", start, elapsed
@@ -207,6 +207,7 @@ def run_processes(study, objective, n_workers, timeout, pass_trial):
                     started_at=start,
                     duration=duration,
                     cost=None if slot.dispatched else 0,
+                    evaluated=slot.dispatched,
                 )
                 del active[future]
                 idle.append(slot)

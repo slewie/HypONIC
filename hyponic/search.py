@@ -55,6 +55,7 @@ class Trial:
     cost: int | None = None
     reserved: int = 0
     repeat: bool = False
+    evaluated: bool | None = None
 
 
 _METHODS = {"iwpso": IWPSO, "pso": PSO, "ga": GA, "random": Random}
@@ -81,18 +82,18 @@ class Study:
             raise ValueError("max_evals must be a positive integer")
         if options.get("minmax") not in (None, "min"):
             raise ValueError("minimize requires minmax='min'")
-        self.space = space if isinstance(space, Space) else Space(space)
+        self._space = deepcopy(space if isinstance(space, Space) else Space(space))
         options.setdefault("epoch", int(max_evals))
         self.journal = journal
         if journal is not None:
-            seed = journal.bind(self.space, method, max_evals, seed, options)
+            seed = journal.bind(self._space, method, max_evals, seed, options)
         self._solver = method(seed=seed, max_evals=max_evals, **options)
         self._initialize()
         if journal is not None:
             self._restore()
 
     def _initialize(self):
-        low, high = self.space.bounds
+        low, high = self._space.bounds
         # The optimizer only proposes and accepts batches here. It never calls a worker.
         self._points = self._solver._start(
             {
@@ -100,7 +101,7 @@ class Study:
                 "lb": low,
                 "ub": high,
                 "minmax": "min",
-                "space": self.space,
+                "space": self._space,
             }
         )
         self._seeds = np.random.default_rng(
@@ -150,13 +151,18 @@ class Study:
         raise RuntimeError("Supply the objective value with tell()")
 
     @property
+    def space(self):
+        """Return a snapshot so callers cannot change the coordinates of a run."""
+        return deepcopy(self._space)
+
+    @property
     def trials(self):
         """Independent snapshots in trial ID order."""
         return tuple(deepcopy(t) for t in self._trials.values())
 
     def _candidate(self, i, repeat, params=None):
         if params is None:
-            params = self.space.map_to_original_space(self._points[i - self._offset])
+            params = self._space.map_to_original_space(self._points[i - self._offset])
         return Trial(i, params, int(self._seeds.integers(2**32)), repeat=repeat)
 
     def _stop_for_cost(self, *, replay=False):
@@ -203,7 +209,7 @@ class Study:
             i = len(self._trials)
             if i == self._offset + len(self._points):
                 break
-            params = self.space.map_to_original_space(self._points[i - self._offset])
+            params = self._space.map_to_original_space(self._points[i - self._offset])
             if self.journal is not None:
                 action, key, value = self.journal.plan(params, repeat)
                 if action == "wait":
@@ -215,7 +221,12 @@ class Study:
             if self.journal is not None:
                 if action == "cached":
                     trial = replace(
-                        trial, status="cached", value=value, cost=0, duration=0.0
+                        trial,
+                        status="cached",
+                        value=value,
+                        cost=0,
+                        duration=0.0,
+                        evaluated=False,
                     )
                 else:
                     trial = replace(trial, reserved=self.journal.reservation)
@@ -235,6 +246,7 @@ class Study:
         started_at=None,
         duration=None,
         cost=None,
+        evaluated=None,
     ):
         """Resolve an issued ID once. Duplicate deliveries return False."""
         if type(trial_id) is not int or trial_id not in self._trials:
@@ -271,12 +283,24 @@ class Study:
                     status, value, error = "failed", None, "non-finite objective"
         elif value is not None:
             raise ValueError("Only completed trials can have a value")
+        start = started_at if started_at is not None else trial.started_at
+        if evaluated is not None and type(evaluated) is not bool:
+            raise TypeError("evaluated must be a boolean or None")
+        if status == "unknown":
+            evaluated = None
+        elif evaluated is None:
+            evaluated = status != "cancelled" or start is not None or bool(cost)
+        elif not evaluated and (status == "completed" or cost or start is not None):
+            raise ValueError(
+                "A completed, charged or started trial counts as evaluated"
+            )
         settled = replace(
             trial,
+            evaluated=evaluated,
             value=value,
             status=status,
             error=error,
-            started_at=started_at if started_at is not None else trial.started_at,
+            started_at=start,
             duration=duration if duration is not None else trial.duration,
             cost=cost if status == "unknown" else (cost or 0),
             reserved=trial.reserved if status == "unknown" else 0,
@@ -303,6 +327,7 @@ class Study:
         batch = [self._trials[i] for i in range(self._offset, len(self._trials))]
         scores = [t.value if t.value is not None else np.inf for t in batch]
         failed = sum(t.value is None for t in batch)
+        # The optimizer advances by proposal slots, even for cached or unsent points.
         solver.n_evals += len(batch)
         solver.n_attempts += len(batch)
         solver.n_failures += failed
@@ -338,13 +363,14 @@ class Study:
         solver = self._solver
         if solver.get_best_score() is None:
             raise ValueError("No finite objective value in the initial population")
-        params = self.space.map_to_original_space(solver.get_best_solution())
-        return SearchResult(
-            params,
-            solver.get_best_score(),
-            solver.n_evals - sum(t.status == "cached" for t in self._trials.values()),
-            solver.n_failures,
-        )
+        params = self._space.map_to_original_space(solver.get_best_solution())
+        # Journals written before the evaluated flag counted every non-cache slot.
+        calls = failures = 0
+        for trial in self._trials.values():
+            if trial.evaluated is not False and trial.status != "cached":
+                calls += 1
+                failures += trial.status != "completed"
+        return SearchResult(params, solver.get_best_score(), calls, failures)
 
     async def run_async(
         self, objective, *, n_workers=4, timeout=None, pass_trial=False
