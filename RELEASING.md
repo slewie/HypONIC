@@ -56,6 +56,31 @@ with repository owner `slewie`, repository `HypONIC` and workflow filename
 reviewers before enabling publication. Only the publish job requests an OIDC
 token. The workflow does not use a stored package index token.
 
+Record the project role, publisher match and GitHub environment protections
+for each index separately. If a setting is missing or cannot be inspected,
+mark that index as blocked. Repository access alone cannot establish upload
+rights. Keep credentials and session data out of release records.
+
+## Test the workflow filters offline
+
+In a disposable environment, install the Python bindings for jq and run
+the filters on synthetic workflow runs and paginated job lists.
+
+```sh
+python -m pip install jq
+python scripts/check_release_workflow.py
+```
+
+The check reads the two jq expressions from `publish-to-pypi.yml`. It
+makes no API calls. It covers the event, branch, SHA, conclusion, workflow
+path, attempt number and artifact selection. Environment protections and
+the publisher bindings still require a separate check.
+
+For example, if attempt 1 built the files and attempt 2 only retried
+installation, record `build_attempt=2` and artifact `distributions-1`.
+If attempt 2 rebuilt the files, verify `distributions-2` instead.
+A failed or unfinished latest build blocks selection of an older artifact.
+
 ## Separate approvals
 
 1. Check that Tests and Build and verify distributions passed on the same
