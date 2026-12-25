@@ -64,9 +64,12 @@ def test_invalid_bounds_rejected_before_first_evaluation(algorithm):
         ),
     ],
 )
-def test_returns_best_observed_point_and_score(algorithm, direction):
+def test_returns_best_observed_point_and_score(algorithm, direction, monkeypatch):
+    # Force a new maximum in the first generation, independent of the RNG stream.
+    if algorithm is GA and direction == "max":
+        monkeypatch.setattr(GA, "_mutation", lambda self, strength: 2 * strength)
     objective = RecordedObjective(np.sum)
-    solver = algorithm(epoch=2, population_size=4)
+    solver = algorithm(epoch=2, population_size=4, seed=0)
     point, score = solver.solve(objective.problem(direction))
 
     best = min if direction == "min" else max
@@ -80,7 +83,7 @@ def test_returns_best_observed_point_and_score(algorithm, direction):
 @pytest.mark.parametrize("algorithm", [PSO, IWPSO, GA])
 def test_reading_results_does_not_evaluate_again(algorithm):
     objective = RecordedObjective(np.sum)
-    solver = algorithm(epoch=2, population_size=4)
+    solver = algorithm(epoch=2, population_size=4, seed=0)
     solver.solve(objective.problem("min"))
     calls = len(objective.scores)
     solver.get_best_solution()
@@ -98,7 +101,7 @@ def test_reading_results_does_not_evaluate_again(algorithm):
 def test_two_parent_roulette_favors_the_better_parent(direction, monkeypatch):
     # With two distinct scores, linear roulette assigns all weight to one parent.
     # Disable mutation so that the child identifies which one was selected.
-    monkeypatch.setattr(np.random, "normal", lambda *args, **kwargs: 0.0)
+    monkeypatch.setattr(GA, "_mutation", lambda self, strength: 0.0)
     objective = RecordedObjective(np.sum)
     solver = GA(epoch=1, population_size=2)
     solver.solve(objective.problem(direction))
@@ -160,11 +163,6 @@ def test_only_the_improving_particle_updates_its_record(
 @pytest.mark.parametrize(
     "value, direction", [(np.nan, "min"), (np.inf, "max"), (-np.inf, "min")]
 )
-@pytest.mark.xfail(
-    strict=True,
-    raises=pytest.fail.Exception,
-    reason="M1-02 the optimizer accepts a non-finite objective as its best result",
-)
 def test_no_finite_evaluations(algorithm, value, direction):
     objective = RecordedObjective(lambda x: value)
     solver = algorithm(epoch=1, population_size=1)
@@ -173,6 +171,7 @@ def test_no_finite_evaluations(algorithm, value, direction):
         pytest.raises(ValueError, match="(?i)finite|nan|inf"),
     ):
         solver.solve(objective.problem(direction))
+    assert solver.n_failures == solver.n_evals == len(objective.scores) == 1
 
 
 @pytest.mark.xfail(

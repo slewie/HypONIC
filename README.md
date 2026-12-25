@@ -17,6 +17,32 @@ the hyperparameters of machine learning models. The library provides a simple in
 - Check that objective values are finite. The optimizers can propagate NaN or
   infinity into their results.
 
+## Reproducible runs on the development branch
+
+PSO, IWPSO and GA accept a local random seed and a limit on objective calls.
+Other optimizers reject these options. For example, from a source checkout
+
+```python
+from hyponic import IWPSO
+
+solver = IWPSO(seed=42, population_size=10, epoch=5, max_evals=37)
+point, score = solver.solve({
+    "fit_func": lambda x: x @ x,
+    "lb": [-2.0, -2.0], "ub": [2.0, 2.0], "minmax": "min",
+})
+print(point, score, solver.n_evals)
+```
+
+Each solve resets the counters and generator. Seed any stochastic objective
+separately. The initial population counts toward `max_evals`. A small budget
+truncates the initial or final batch. The epoch limit and early stopping can
+end the search sooner. An initialization-only run has no epoch entries.
+
+`n_attempts` counts evaluation requests, `n_evals` counts actual calls including
+failures, and `n_failures` counts exceptions and non-finite scores. Exceptions
+propagate. Non-finite scores cannot win, and a fully invalid initial batch
+raises `ValueError`. Reading results does not call the objective.
+
 ## Running the tests
 
 From the repository root in a fresh virtual environment, run

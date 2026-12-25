@@ -47,12 +47,16 @@ class History:
         """
         This method returns the global best
         """
+        if self.epoch == 0:  # Budget exhausted during initialization.
+            return self.optimizer.get_best_solution(), self.optimizer.get_best_score()
         return self.global_best_list[-1], self.global_best_fitness_list[-1]
 
     def get_current_best(self) -> tuple:
         """
         This method returns the current best
         """
+        if self.epoch == 0:
+            return self.get_global_best()
         return self.current_best_list[-1], self.current_best_fitness_list[-1]
 
     @staticmethod

@@ -11,6 +11,8 @@ class BaseOptimizer(ABC):
     """
 
     def __init__(self, **kwargs):
+        if kwargs.get("seed") is not None or kwargs.get("max_evals") is not None:
+            raise ValueError(f"{type(self).__name__} does not support seed or max_evals")
         self.epoch = None
         self.population_size = None
 
@@ -88,11 +90,14 @@ class BaseOptimizer(ABC):
         self.intervals = self.ub - self.lb
         self.dimensions = len(self.lb)
 
-        # TODO: add flag that tracks history or not
-        self.history = History(optimizer=self, epoch=self.epoch, population_size=self.population_size)
+        self._run_epochs = self._epoch_limit()
+        self.history = History(optimizer=self, epoch=self._run_epochs, population_size=self.population_size)
 
         # Create the population
         self.coords = self._create_population()
+
+    def _epoch_limit(self):
+        return self.epoch
 
     def _create_individual(self):
         """
@@ -187,13 +192,13 @@ class BaseOptimizer(ABC):
         :param problem_dict: dictionary containing the problem definition
         :param verbose: if True, prints the best score at each epoch
 
-        :return: None
+        :return: best coordinates and score
         """
         if verbose:
             self.verbose = True
         self._before_initialization()
         self.initialize(problem_dict)
-        for current_epoch in range(self.epoch):
+        for current_epoch in range(self._run_epochs):
             start = time.time()
             self.evolve(current_epoch)
             end = time.time()
@@ -223,3 +228,70 @@ class BaseOptimizer(ABC):
         Visualize the time history
         """
         self.history.visualize_time()
+
+
+class GenerationalOptimizer(BaseOptimizer):
+    """Run one initial population followed by at most one batch per epoch."""
+
+    def __init__(self, *, minmax, seed, max_evals, **kwargs):
+        super().__init__(**kwargs)
+        self._direction = minmax
+        self.minmax = minmax
+        self.seed = seed
+        self.max_evals = max_evals
+        self.n_attempts = self.n_evals = self.n_failures = 0
+
+    def initialize(self, problem_dict):
+        self.n_attempts = self.n_evals = self.n_failures = 0
+        if self.seed is not None and (
+            isinstance(self.seed, bool)
+            or not isinstance(self.seed, (int, np.integer))
+            or self.seed < 0
+        ):
+            raise ValueError("seed must be a non-negative integer or None")
+        if self.max_evals is not None and (
+            isinstance(self.max_evals, bool)
+            or not isinstance(self.max_evals, (int, np.integer))
+            or self.max_evals < 1
+        ):
+            raise ValueError("max_evals must be a positive integer or None")
+        self.rng = np.random.default_rng(self.seed)
+        self.minmax = self._direction
+        super().initialize(problem_dict)
+
+    def _epoch_limit(self):
+        if self.max_evals is None:
+            return self.epoch
+        # The initial batch consumes the first population_size calls.
+        return min(self.epoch, (int(self.max_evals) - 1) // self.population_size)
+
+    def _batch_size(self):
+        if self.max_evals is None:
+            return self.population_size
+        return min(self.population_size, int(self.max_evals) - self.n_evals)
+
+    def _create_population(self):
+        # Draw once in row order, independent of thread scheduling.
+        return self.rng.uniform(self.lb, self.ub, size=(self._batch_size(), self.dimensions))
+
+    def _evaluate(self, point):
+        """Charge a call before invoking the objective, even if it raises."""
+        self.n_attempts += 1
+        if self.max_evals is not None and self.n_evals >= self.max_evals:
+            raise RuntimeError("Evaluation budget exhausted")
+        self.n_evals += 1
+        try:
+            score = float(self.function(point))
+        except Exception:
+            self.n_failures += 1
+            raise
+        if not np.isfinite(score):
+            self.n_failures += 1
+            return np.inf if self.minmax == "min" else -np.inf
+        return score
+
+    def _evaluate_population(self, population):
+        scores = np.array([self._evaluate(point) for point in population])
+        if self.n_failures == self.n_evals:
+            raise ValueError("No finite objective value in the initial population")
+        return scores
