@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from sklearn.base import BaseEstimator
 
 from hyponic import Discrete, HypONIC, binary_crossentropy, log_loss, rmsle
 
@@ -32,12 +33,12 @@ def test_mixed_categories_keep_their_types():
 
 
 def test_model_selection_scores_unseen_rows():
-    class Memorizer:
-        def set_params(self, **params):
-            return self
+    class Memorizer(BaseEstimator):
+        def __init__(self, dummy=None):
+            self.dummy = dummy
 
         def fit(self, X, y):
-            self.seen = set(X[:, 0])
+            self.seen = getattr(self, "seen", set()).union(X[:, 0])
             return self
 
         def predict(self, X):
@@ -45,6 +46,7 @@ def test_model_selection_scores_unseen_rows():
 
     # All labels are zero. Only a row seen during fit gets a prediction of one.
     X = np.arange(10).reshape(-1, 1)
-    search = HypONIC(Memorizer(), X, np.zeros(10), "mse", epoch=1, population_size=2)
+    original = Memorizer().fit(X, np.zeros(10))
+    search = HypONIC(original, X, np.zeros(10), "mse", epoch=1, population_size=2)
     _, score = search.optimize({"dummy": [0]})
     assert score == 0.0

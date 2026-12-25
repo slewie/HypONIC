@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from warnings import warn
 
 from hyponic.optimizers.swarm_based.PSO import IWPSO
@@ -107,6 +108,12 @@ class HypONIC:
     def _splits(self):
         from sklearn.model_selection import check_cv
 
+        # Snapshot one-shot splits once, including generators that reuse buffers.
+        # Splitter objects still get a fresh split() call on every optimize().
+        if isinstance(self.cv, Iterator) and not hasattr(self.cv, "split"):
+            self.cv = tuple(
+                (self._indices(train), self._indices(valid)) for train, valid in self.cv
+            )
         splitter = check_cv(
             self.cv, self.y, classifier=self.problem_type != ProblemType.REGRESSION
         )
@@ -142,7 +149,10 @@ class HypONIC:
     def _fit(self, params, X, y):
         from sklearn.base import clone
 
-        estimator = clone(self.model, safe=False)
+        # A deepcopy of a non-estimator can carry pre-fitted state into a fold.
+        estimator = clone(self.model)
+        if estimator is self.model:
+            raise TypeError("The estimator must clone to an independent instance")
         estimator.set_params(**clone(params, safe=False))
         self.n_fits_ += 1
         estimator.fit(X, y)

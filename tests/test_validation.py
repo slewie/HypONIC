@@ -88,3 +88,44 @@ def test_invalid_splits_rejected_before_fit(cv):
     with pytest.raises(ValueError):
         search.optimize({"alpha": [1]})
     assert search.n_fits_ == 0
+
+
+def test_noncloneable_model_is_rejected_before_training():
+    class RememberRows:
+        def set_params(self, **params):
+            return self
+
+        def fit(self, X, y):
+            pytest.fail("A deepcopy of the original model cannot be used for CV")
+
+    X = np.arange(12)[:, None]
+    search = HypONIC(RememberRows(), X, np.ones(12), "mse", cv=3, max_evals=1)
+    with pytest.raises(TypeError, match="clone"):
+        search.optimize({"dummy": [0]})
+    assert search.n_fits_ == 0
+
+
+def test_repeated_search_reuses_materialized_indices():
+    X = np.arange(12)[:, None]
+    search = HypONIC(Ridge(), X, X.ravel(), cv=KFold(3).split(X), max_evals=1)
+    first = search.optimize({"alpha": [1.0]})
+    search.splits_[0][0][:] = 0
+    assert search.optimize({"alpha": [1.0]}) == first
+    assert search.n_fits_ == 3
+
+
+def test_splitter_called_once_per_search():
+    class CountingFolds(KFold):
+        calls = 0
+
+        def split(self, X, y=None, groups=None):
+            self.calls += 1
+            return super().split(X, y, groups)
+
+    cv = CountingFolds(2)
+    X = np.arange(10)[:, None]
+    search = HypONIC(Ridge(), X, X.ravel(), cv=cv, max_evals=3)
+    for count in (1, 2):
+        search.optimize({"alpha": [1.0]})
+        assert cv.calls == count
+        assert search.n_fits_ == 6
