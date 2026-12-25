@@ -19,13 +19,27 @@ jobs:
         python: ["3.11", "3.13"]
     env:
       MPLBACKEND: Agg
+      WITH_COVERAGE: ${{ matrix.os == 'ubuntu-latest' && matrix.python == '3.11' }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install ".[test]"
-      - run: python -m pytest -q -rx
+      - name: Run tests
+        if: env.WITH_COVERAGE != 'true'
+        run: python -m pytest -q -rx
+      - name: Run tests with branch coverage
+        if: env.WITH_COVERAGE == 'true'
+        shell: bash
+        run: |
+          python -m pip install "coverage>=7.6,<8"
+          python -m coverage run -m pytest -q -rx
+          python -m coverage combine
+          python -m coverage report
+          python -m coverage json -o - | jq -r '
+            .totals | "HypONIC coverage | Statements \(.covered_lines)/\(.num_statements) | Branches \(.covered_branches)/\(.num_branches)"
+          ' >> "$GITHUB_STEP_SUMMARY"
       - run: python examples/function_optimizing.py
       - run: python examples/automatic_hyperparameters.py
       - run: python examples/source_replay.py

@@ -381,3 +381,15 @@ Run the full test suite from a checkout in a fresh virtual environment.
 python -m pip install ".[test]"
 python -m pytest -q
 ```
+
+The Ubuntu job on Python 3.11 measures statement and branch coverage of
+`hyponic`. To reproduce the report in a fresh checkout, use the test
+environment above and run the following commands from the repository root.
+The combine step includes results from multiprocessing workers.
+
+```bash
+python -m pip install "coverage>=7.6,<8"
+python -m coverage run -m pytest -q
+python -m coverage combine
+python -m coverage report
+```
