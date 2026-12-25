@@ -45,36 +45,41 @@ def decode(indices):
 
 
 class Search:
-    def __init__(self, method, seed):
-        self.tpe = method == "tpe"
+    def __init__(self, method, seed, *, axes=AXES, budget=BUDGETS[-1], decoder=decode):
+        self.axes = axes
+        self.decoder = decoder
+        self.batch = 1 if method == "tpe1" else BATCH
+        self.tpe = method in ("tpe", "tpe1", "tpe5")
         if self.tpe:
             sampler = optuna.samplers.TPESampler(seed=seed, n_startup_trials=BATCH)
             self.study = optuna.create_study(sampler=sampler, direction="minimize")
         else:
-            space = {k: list(range(len(v))) for k, v in AXES.items()}
+            space = {k: list(range(len(v))) for k, v in axes.items()}
             self.study = hp.Study(
                 space,
                 method=method,
                 seed=seed,
                 population_size=BATCH,
-                max_evals=BUDGETS[-1],
+                max_evals=budget,
             )
 
     def ask(self):
         if self.tpe:
-            self.trials = [self.study.ask() for _ in range(BATCH)]
+            self.trials = [self.study.ask() for _ in range(self.batch)]
             for trial in self.trials:
-                for k, v in AXES.items():
+                for k, v in self.axes.items():
                     trial.suggest_int(k, 0, len(v) - 1)
         else:
-            self.trials = self.study.ask(BATCH, repeat=True)
-        if len(self.trials) != BATCH:
+            self.trials = self.study.ask(self.batch, repeat=True)
+        if len(self.trials) != self.batch:
             raise RuntimeError("Unexpected partial generation")
-        return [decode(t.params) for t in self.trials]
+        return [self.decoder(t.params) for t in self.trials]
 
     def tell(self, rows):
-        for trial, row in zip(self.trials, rows, strict=True):
-            loss = -row["tg"] if row["status"] == "ok" else 0.0
+        self.tell_losses([-row["tg"] if row["status"] == "ok" else 0.0 for row in rows])
+
+    def tell_losses(self, losses):
+        for trial, loss in zip(self.trials, losses, strict=True):
             self.study.tell(trial if self.tpe else trial.id, loss)
 
 

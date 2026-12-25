@@ -288,3 +288,36 @@ report, or pass `--out build/panels` for local measurements.
 - A missing peak or failed subprocess invalidates a complete table. Inspect the
   local record before rerunning in a new directory. No missing value is imputed.
   The second-pass minimum is an observed reference and may itself contain noise.
+
+
+## Search strategies on measured tables
+
+The [strategy comparison](comparison.md) uses HypONIC Random, GA, PSO, IWPSO
+and Optuna TPE. TPE-1 gets feedback immediately and TPE-5 after five calls.
+Both use five startup trials. Population size is five. The four search coordinates
+are indices for threads, layer count, attention and the ordered batch pairs.
+The encoding can influence performance.
+
+Run these commands after collecting the two workload passes.
+
+```sh
+python -m benchmarks.llama_cpp.compare_grid search --source build/panels
+python -m benchmarks.llama_cpp.compare_grid live --bench BENCH --model MODEL --source build/panels --out build/checks
+python -m benchmarks.llama_cpp.compare_grid replay
+```
+
+Search uses only the first-pass table. The [choices](choices.jsonl) record seeds
+0–49, proposals and selected IDs at 10 and 20 calls, plus 50 on the larger grid.
+Select the first minimum eligible duration. Charge repeated accesses even though
+the lookup returns a fixed value. A memory violation receives a 30,000 ms penalty
+in the optimizer and cannot win. Each eligible process completes within 30 s.
+
+Score those IDs on pass two. The [live checks](checks.json) cover only the
+prespecified seed 0 at 20 calls. They use three shuffled rounds and a new default
+control per round. Each workload uses a separate selection. Eligible points for
+the limited task must satisfy its cap in all three checks. Shared picks use the
+same fresh measurements. Search seeds measure algorithm variability conditional
+on the table. They are not independent replications of the GPU measurements.
+
+The last command rebuilds the checked-in report. Pass `--source build/panels
+--out build/checks` to replay a local experiment.
