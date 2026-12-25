@@ -1,0 +1,38 @@
+# Search benchmark
+
+From the repository root with CPython 3.13.13 in a fresh environment, install
+the [reference versions](requirements.txt) with
+`python -m pip install . -r benchmarks/requirements.txt`.
+Run **`python -m benchmarks.compare`** to replace [runs.csv](runs.csv) and
+[results.md](results.md). To rebuild just the tables from the saved measurements,
+use `python -m benchmarks.report`. No downloads of datasets or credentials are needed.
+
+## Protocol
+
+* Each method starts from its own seeded generator. Seeds pair runs, not initial points.
+  Both libraries search the unit cube. Random uses independent uniform draws.
+  IWPSO uses a population of ten. Optuna TPE uses ten startup trials and its
+  default independent sampler settings. Batch 1 gives immediate feedback.
+  Batch 10 delays all feedback until the ten candidates have been scored.
+  Compare IWPSO with batch TPE and Random with sequential TPE. Random needs no feedback.
+* Sphere and Rastrigin use five coordinates mapped linearly to [-5.12, 5.12].
+  Both minima are zero. Seeds 0–19 each produce one 200-call trajectory.
+  Values at 20 and 60 are prefixes of that same trajectory.
+* The bundled scikit-learn diabetes dataset uses an 80/20 split (seed 42).
+  Minimize unweighted mean validation RMSE over three shared shuffled folds
+  (KFold seed 42). DecisionTreeRegressor has random_state=42. Map x0 to depth
+  min(12, 1 + floor(12 x0)) and x1 to leaf fraction 0.01 + 0.24 x1.
+  Use seeds 0–4 with 20 calls each. Evaluate the deterministic default tree once.
+  Refit the first best configuration on all training rows and score the test set
+  once per run. Fits include this refit. Repeated seeds share the data split.
+* One worker, native thread pools limited to one. Search time runs from optimizer
+  setup through each checkpoint's objective return, excluding final bookkeeping,
+  data preparation and refit. Refit and test time are recorded separately.
+  Timings depend on the machine. Each attempted evaluation counts, including
+  initialization, duplicates and failed objectives. Unique counts use exact
+  decoded parameters. Distinct leaf fractions may induce identical trees.
+  Failed objectives receive infinite loss and their exception types appear in
+  the CSV. An incomplete search or failed refit aborts the run.
+* Quartiles describe variation between search seeds, including for paired
+  differences. They do not measure uncertainty across datasets. These small
+  fixed-budget experiments cannot establish a general ranking.
