@@ -407,13 +407,14 @@ individual processes for memory checks. The [data](budget.json) include both
 the repeated finalists and grouped observations.
 
 ```sh
-python -m benchmarks.llama_cpp.budget live --bench BENCH --model MODEL --source build/panels --out build/budget
+python -m benchmarks.llama_cpp.budget live --bench BENCH --model MODEL --source build/panels --out build/budget --comparison build/checks/comparison.md
 python -m benchmarks.llama_cpp.budget replay
 ```
 
-The replay uses checked-in inputs by default. Supply `--source build/panels`
-and `--out build/budget` to use your own measurements.
-
+For local replay, use the same `--source`, `--out` and optional `--comparison`
+as in the live run. By default the budget report looks for `comparison.md`
+in its output directory. Reports use relative paths to the protocol and local
+files. Missing targets and files on another drive appear as plain text.
 
 ## Warm server workload
 

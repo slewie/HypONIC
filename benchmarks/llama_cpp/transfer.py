@@ -6,6 +6,7 @@ from pathlib import Path
 
 from . import environment, measure, protocol, report, runner
 from . import experiment as exp
+from .links import link
 
 
 def final_choices(short):
@@ -29,7 +30,7 @@ def payback(cost, baseline, candidate, profile):
     return saving, math.ceil(cost / saving) if saving > 0 else None
 
 
-def transfer_report(short, long, machine=None):
+def transfer_report(short, long, machine=None, *, directory=report.ROOT):
     runs, checks = final_choices(short)
     points = {p for *_, p in runs if p is not None}
     transfer = report.panels(long, "transfer", points | {-1})
@@ -38,7 +39,15 @@ def transfer_report(short, long, machine=None):
         "",
         environment.caption(machine or environment.machine()),
         "",
-        "[Protocol](README.md) · [Short results and setting IDs](results.md) · [Long observations](transfer.csv)",
+        " · ".join(
+            [
+                link(directory, "Protocol", report.ROOT / "README.md"),
+                link(
+                    directory, "Short results and setting IDs", directory / "results.md"
+                ),
+                link(directory, "Long observations", directory / "transfer.csv"),
+            ]
+        ),
         "",
         "After 20 calls, keep every selected configuration, including failed confirmations.",
         "The default is measured again. PP1024 and TG128 are independent tests.",
@@ -109,7 +118,7 @@ def main():
             exp.write_csv(folder / "transfer.csv", long)
     long = report.read_csv(folder / "transfer.csv")
     (folder / "transfer.md").write_text(
-        transfer_report(short, long, environment.machine(folder)),
+        transfer_report(short, long, environment.machine(folder), directory=folder),
         encoding="utf-8",
         newline="\n",
     )

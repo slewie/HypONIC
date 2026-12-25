@@ -31,9 +31,9 @@ def test_cli_without_gpu_or_site_packages(tmp_path):
         check=True,
         timeout=15,
     )
-    assert (tmp_path / "serving.md").read_text(encoding="utf-8") == (
-        report.ROOT / "serving.md"
-    ).read_text(encoding="utf-8")
+    assert (tmp_path / "serving.md").read_text(encoding="utf-8") == serving.render(
+        reference(), directory=tmp_path
+    )
 
 
 def test_replay_checks_each_round_and_all_answers():

@@ -18,6 +18,7 @@ from pathlib import Path
 from statistics import median
 
 from . import environment, grid, measure, protocol, runner
+from .links import link
 
 HOST = "127.0.0.1"
 ROOT = Path(__file__).parent
@@ -371,7 +372,7 @@ def summarize(data):
     return results
 
 
-def render(data):
+def render(data, *, directory=ROOT):
     results = summarize(data)
     scores = {p: median(r["rates"]) for p, r in results.items() if r["eligible"]}
     winner = max(scores, key=scores.get) if scores else None
@@ -409,7 +410,13 @@ def render(data):
         "The same short notes recur in every round. These ranges describe this run on one host. "
         "Three rounds cannot establish a stable speedup.",
         "",
-        "[Protocol](README.md#warm-server-workload) · [Texts](dispatch.jsonl) · [Measurements](serving.json)",
+        " · ".join(
+            [
+                link(directory, "Protocol", ROOT / "README.md", "warm-server-workload"),
+                link(directory, "Texts", DATA),
+                link(directory, "Measurements", directory / "serving.json"),
+            ]
+        ),
     ]
     return "\n".join(lines) + "\n"
 
@@ -425,7 +432,9 @@ def main():
     if args.mode == "live":
         collect(args)
     data = json.loads((args.out / "serving.json").read_text(encoding="utf-8"))
-    (args.out / "serving.md").write_text(render(data), encoding="utf-8", newline="\n")
+    (args.out / "serving.md").write_text(
+        render(data, directory=args.out), encoding="utf-8", newline="\n"
+    )
 
 
 if __name__ == "__main__":

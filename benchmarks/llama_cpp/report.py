@@ -9,6 +9,7 @@ from statistics import median
 
 from . import environment
 from . import experiment as exp
+from .links import link
 from .measure import control_summary
 from .protocol import feasibility, positive, validate_cost
 
@@ -127,7 +128,7 @@ def selection(rows):
     return cases, checks
 
 
-def report(rows, machine=None):
+def report(rows, machine=None, *, directory=ROOT):
     cases, checks = selection(rows)
     controls = [r for r in rows if r["phase"] == "control"]
     noise = control_summary(controls)
@@ -139,7 +140,12 @@ def report(rows, machine=None):
         "",
         environment.caption(machine or environment.machine()),
         "",
-        "[Protocol and reproduction](README.md) · [Per-process observations](short.csv)",
+        " · ".join(
+            [
+                link(directory, "Protocol and reproduction", ROOT / "README.md"),
+                link(directory, "Per-process observations", directory / "short.csv"),
+            ]
+        ),
         "",
         f"PP256 and TG64, separate tests. The common search horizon is {horizon:.3f} s.",
         f"Default controls ({len(controls)}) have TG {shown(noise.get('tg'))} [{shown(noise.get('low'))}, {shown(noise.get('high'))}] tokens/s.",
@@ -258,7 +264,7 @@ def main():
     if args.verify:
         verify_trajectories(rows)
     (folder / "results.md").write_text(
-        report(rows, environment.machine(folder)),
+        report(rows, environment.machine(folder), directory=folder),
         encoding="utf-8",
         newline="\n",
     )

@@ -9,6 +9,7 @@ from statistics import mean, median
 
 from . import compare_grid as compare
 from . import environment, grid, joint, measure, protocol, report, runner
+from .links import link
 
 DEFAULT = 63
 CALLS = 20
@@ -209,17 +210,20 @@ def validate_groups(groups):
                 raise ValueError(f"{label} ID {p}: invalid grouped times")
 
 
-def render(data, plan, checks):
+def render(data, plan, checks, *, directory=report.ROOT, comparison=None):
     grid.validate(data)
     validate_groups(checks.get("grouped"))
     if checks["spec"] != spec(data, plan):
         raise ValueError("Changed shortlist or source")
+    original = link(
+        directory, "original trajectories", comparison or directory / "comparison.md"
+    )
     lines = [
         "# Budget and repeat measurements",
         "",
         environment.caption(data["machine"]),
         "",
-        "Post-process the [original trajectories](comparison.md) by prepending the default-equivalent ID to the first 19 proposals. "
+        f"Post-process the {original} by prepending the default-equivalent ID to the first 19 proposals. "
         "This does not change the feedback those optimizers received.",
         "The table is fixed. Each method gets 20 distinct IDs including uniformly sampled replacements for duplicates.",
         "Gaps are means among eligible picks against the observed second-pass minimum.",
@@ -295,6 +299,11 @@ def main():
     for name in ("live", "replay"):
         sub = modes.add_parser(name)
         sub.add_argument("--source", type=Path, default=report.ROOT)
+        sub.add_argument(
+            "--comparison",
+            type=Path,
+            help="Path to the matching comparison.md for the report link",
+        )
         if name == "live":
             runner.inputs(sub)
         else:
@@ -305,7 +314,9 @@ def main():
         collect(args, data, plan)
     checks = json.loads((args.out / "budget.json").read_text(encoding="utf-8"))
     (args.out / "budget.md").write_text(
-        render(data, plan, checks), encoding="utf-8", newline="\n"
+        render(data, plan, checks, directory=args.out, comparison=args.comparison),
+        encoding="utf-8",
+        newline="\n",
     )
 
 
