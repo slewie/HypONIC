@@ -259,3 +259,32 @@ positive savings per request and round up. A selected point must pass all three
 short checks and all checks for the profile being priced. The research-only controls,
 grid and transfer measurements are accounted for separately. The formula assumes
 zero queueing and independent PP/TG rates. It cannot predict actual serving latency.
+
+
+## Independent latency searches
+
+The [workload comparison](grid.md) uses [two measured passes](grid.json).
+This experiment starts new searches on each length. It is separate from the
+transfer test in which only the original finalists were eligible.
+
+Run `python -m benchmarks.llama_cpp.grid live --bench BENCH --model MODEL --out build/panels`.
+Use `python -m benchmarks.llama_cpp.grid replay` to regenerate the checked-in
+report, or pass `--out build/panels` for local measurements.
+
+- Each pass has 64 candidates in shuffled order and nine default controls.
+  Two workloads share each process, with their order reversed between passes.
+  Each result is the median of three combined repetitions.
+- Cross two thread counts (2 and the host default, or 1 and 2 when the default is 2),
+  24/25 layers, Flash Attention off/on and eight batch pairs in [grid.py](grid.py).
+  The short search uses four pairs with distinct effective sizes. Candidate 63
+  matches the observed default on both profiles. IDs here and in the throughput
+  benchmark belong to different grids.
+- PG256+64 and PG2048+16 minimize duration directly. The extra limited scenario
+  applies a 900 MiB device-wide observed cap to the same long-workload rows.
+  This cap was set from pilot measurements before the two passes. It applies to
+  the peak across **both** workloads in a process. It simulates a smaller budget,
+  so it cannot establish that the model fits on a 900 MiB device. All nine default
+  observations must meet the cap for a default comparison.
+- A missing peak or failed subprocess invalidates a complete table. Inspect the
+  local record before rerunning in a new directory. No missing value is imputed.
+  The second-pass minimum is an observed reference and may itself contain noise.
