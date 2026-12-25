@@ -10,7 +10,6 @@ from hyponic.metrics.decorators import (
 )
 
 import numpy as np
-import numba as nb
 
 
 @maximize_metric
@@ -22,60 +21,66 @@ def accuracy(y_true, y_pred) -> float:
     return float(np.mean(actual == predicted))
 
 
+def _binary_counts(y_true, y_pred, pos_label):
+    actual, predicted = np.asarray(y_true), np.asarray(y_pred)
+    if actual.ndim != 1 or actual.shape != predicted.shape or not len(actual):
+        raise ValueError("Expected equally sized nonempty label vectors")
+    for labels in (actual, predicted):
+        if labels.dtype.kind == "f" and not np.isfinite(labels).all():
+            raise ValueError("Class labels must be finite")
+    classes = set(actual.tolist()) | set(predicted.tolist())
+    if len(classes) > 2:
+        raise ValueError("Binary metrics require at most two classes")
+    if len(classes) == 2 and pos_label not in classes:
+        raise ValueError("Specify pos_label as one of the two class labels")
+    if pos_label not in classes:
+        return 0, 0, 0, len(actual)
+    positive = actual == pos_label
+    selected = predicted == pos_label
+    tp = np.count_nonzero(positive & selected)
+    fp = np.count_nonzero(selected) - tp
+    fn = np.count_nonzero(positive) - tp
+    return tp, fp, fn, len(actual) - tp - fp - fn
+
+
 @maximize_metric
-@add_metric_info("Precision is the fraction of positive predictions that are correct.")
-@nb.njit
-def precision(y_true: np.array, y_pred: np.array) -> np.ndarray | float:
-    tp = np.sum(np.logical_and(y_true == 1, y_pred == 1))
-    fp = np.sum(np.logical_and(y_true == 0, y_pred == 1))
-    if tp + fp == 0:
+@add_metric_info("Fraction of positive predictions that are correct.")
+def precision(y_true, y_pred, *, pos_label=1) -> float:
+    tp, fp, _, _ = _binary_counts(y_true, y_pred, pos_label)
+    return tp / (tp + fp) if tp + fp else 0.0
+
+
+@maximize_metric
+@add_metric_info("Fraction of actual positives that are detected.")
+def recall(y_true, y_pred, *, pos_label=1) -> float:
+    tp, _, fn, _ = _binary_counts(y_true, y_pred, pos_label)
+    return tp / (tp + fn) if tp + fn else 0.0
+
+
+@maximize_metric
+@add_metric_info("Harmonic mean of precision and recall.")
+def f1_score(y_true, y_pred, *, pos_label=1) -> float:
+    return fbeta(y_true, y_pred, pos_label=pos_label)
+
+
+@maximize_metric
+@add_metric_info("Weighted harmonic mean of precision and recall.")
+def fbeta(y_true, y_pred, beta: float = 1.0, *, pos_label=1) -> float:
+    if np.isnan(beta) or beta < 0:
+        raise ValueError("beta must be nonnegative")
+    tp, fp, fn, _ = _binary_counts(y_true, y_pred, pos_label)
+    if not tp:
         return 0.0
-    return tp / (tp + fp)
+    # Invert large weights to avoid overflow and include beta=inf (recall).
+    if beta > 1:
+        beta, fp, fn = 1 / beta, fn, fp
+    numerator = (1 + beta**2) * tp
+    return numerator / (numerator + fp + beta**2 * fn)
 
 
-@maximize_metric
-@add_metric_info("Recall is the fraction of positive predictions that are correct")
-@nb.njit
-def recall(y_true: np.array, y_pred: np.array) -> np.ndarray | float:
-    tp = np.sum(np.logical_and(y_true == 1, y_pred == 1))
-    fn = np.sum(np.logical_and(y_true == 1, y_pred == 0))
-    if tp + fn == 0:
-        return 0.0
-    return tp / (tp + fn)
-
-
-@maximize_metric
-@add_metric_info("F1 score is the harmonic mean of precision and recall.")
-@nb.njit
-def f1_score(y_true: np.array, y_pred: np.array) -> np.ndarray | float:
-    p = precision(y_true, y_pred)
-    r = recall(y_true, y_pred)
-    if p + r == 0:
-        return 0.0
-    return 2 * p * r / (p + r)
-
-
-@maximize_metric
-@add_metric_info("F-beta score is the weighted harmonic mean of precision and recall.")
-@nb.njit
-def fbeta(y_true: np.array, y_pred: np.array, beta: float = 1.0) -> np.ndarray | float:
-    p = precision(y_true, y_pred)
-    r = recall(y_true, y_pred)
-    if p + r == 0:
-        return 0.0
-    return (1 + beta**2) * p * r / (beta**2 * p + r)
-
-
-@maximize_metric
-@add_metric_info(
-    "Matthews correlation coefficient is a correlation coefficient between the observed and predicted binary classifications."
-)
-@nb.njit
-def confusion_matrix(y_true: np.array, y_pred: np.array) -> np.ndarray:
-    tp = np.sum(np.logical_and(y_true == 1, y_pred == 1))
-    fp = np.sum(np.logical_and(y_true == 0, y_pred == 1))
-    fn = np.sum(np.logical_and(y_true == 1, y_pred == 0))
-    tn = np.sum(np.logical_and(y_true == 0, y_pred == 0))
+@add_metric_info("Binary counts in HypONIC order [[TP, FP], [FN, TN]].")
+def confusion_matrix(y_true, y_pred, *, pos_label=1) -> np.ndarray:
+    tp, fp, fn, tn = _binary_counts(y_true, y_pred, pos_label)
     return np.array([[tp, fp], [fn, tn]])
 
 

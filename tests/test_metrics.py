@@ -80,3 +80,33 @@ def test_regression_scores_match_sklearn_on_integer_targets(y):
         (hp.r2, metrics.r2_score),
     ]:
         assert metric(y, predictions) == pytest.approx(reference(y, predictions))
+
+
+@pytest.mark.parametrize("negative,positive", [(0, 1), (-1, 1), (2, 1), ("cat", "dog")])
+def test_binary_metrics_follow_positive_label(negative, positive):
+    y = [negative, negative, positive, positive, positive]
+    pred = [positive, positive, positive, negative, positive]
+    for metric, reference in [
+        (hp.precision, metrics.precision_score),
+        (hp.recall, metrics.recall_score),
+        (hp.f1_score, metrics.f1_score),
+    ]:
+        expected = reference(y, pred, pos_label=positive)
+        assert metric(y, pred, pos_label=positive) == pytest.approx(expected)
+    for beta in (0, 0.5, 1, 2, np.inf):
+        expected = metrics.fbeta_score(y, pred, beta=beta, pos_label=positive)
+        assert hp.fbeta(y, pred, beta, pos_label=positive) == pytest.approx(expected)
+    np.testing.assert_array_equal(
+        hp.confusion_matrix(y, pred, pos_label=positive), [[2, 2], [1, 0]]
+    )
+
+
+def test_binary_label_validation():
+    with pytest.raises(ValueError, match="pos_label"):
+        hp.f1_score(["cat", "dog"], ["cat", "dog"])
+    with pytest.raises(ValueError, match="two classes"):
+        hp.precision([1, 2, 3], [1, 1, 1])
+    with pytest.raises(ValueError, match="beta"):
+        hp.fbeta([1], [1], beta=-1)
+    assert hp.recall([0, 0], [0, 0]) == 0
+    assert hp.f1_score([1, 1], [0, 0]) == 0
