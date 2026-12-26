@@ -7,6 +7,7 @@ from time import perf_counter
 
 import numpy as np
 
+from hyponic.finite import Domain
 from hyponic.journal import Measurement, encode, units
 from hyponic.optimizers.genetic_based.GA import GA
 from hyponic.optimizers.random_search import Random
@@ -56,6 +57,7 @@ class Trial:
     reserved: int = 0
     repeat: bool = False
     evaluated: bool | None = None
+    source: str = "optimizer"
 
 
 _METHODS = {"iwpso": IWPSO, "pso": PSO, "ga": GA, "random": Random}
@@ -72,6 +74,8 @@ class Study:
         max_evals=100,
         seed=None,
         journal=None,
+        unique=False,
+        initial=(),
         **options,
     ):
         if isinstance(method, str):
@@ -84,9 +88,19 @@ class Study:
             raise ValueError("minimize requires minmax='min'")
         self._space = deepcopy(space if isinstance(space, Space) else Space(space))
         options.setdefault("epoch", int(max_evals))
+        if type(unique) is not bool:
+            raise TypeError("unique must be a boolean")
+        self.unique = unique
+        self._initial = deepcopy(tuple(initial))
         self.journal = journal
         if journal is not None:
-            seed = journal.bind(self._space, method, max_evals, seed, options)
+            config = options.copy()
+            if unique or self._initial:
+                config.update(unique=unique, initial=self._initial)
+            seed = journal.bind(self._space, method, max_evals, seed, config)
+        if unique and method is Random:
+            # Domain owns the remaining slots, including explicit repeats.
+            options["replace"] = True
         self._solver = method(seed=seed, max_evals=max_evals, **options)
         self._initialize()
         if journal is not None:
@@ -94,6 +108,14 @@ class Study:
 
     def _initialize(self):
         low, high = self._space.bounds
+        self._domain = (
+            Domain(self._space, self._solver.seed)
+            if self.unique or self._initial
+            else None
+        )
+        if self._domain:
+            for params in self._initial:
+                self._domain.point(params)
         # The optimizer only proposes and accepts batches here. It never calls a worker.
         self._points = self._solver._start(
             {
@@ -112,6 +134,20 @@ class Study:
         self._started = perf_counter()
         self.done = False
         self._unknown = set()
+        self._prepare()
+
+    def _prepare(self):
+        if self._domain:
+            self._points, self._sources = self._domain.prepare(
+                self._points,
+                self._initial[self._offset : self._offset + len(self._points)],
+                self.unique,
+            )
+
+    def _params(self, i, repeat):
+        if self.unique and repeat and i:
+            return deepcopy(self._trials[i - 1].params)
+        return self._space.map_to_original_space(self._points[i - self._offset])
 
     def _restore(self):
         # Reconstruct the RNG, population and history from ordered replies.
@@ -162,8 +198,19 @@ class Study:
 
     def _candidate(self, i, repeat, params=None):
         if params is None:
-            params = self._space.map_to_original_space(self._points[i - self._offset])
-        return Trial(i, params, int(self._seeds.integers(2**32)), repeat=repeat)
+            params = self._params(i, repeat)
+        source = "optimizer"
+        if self._domain:
+            index = i - self._offset
+            point = self._domain.point(params)
+            source = self._sources[index]
+            if self.unique and repeat and i:
+                self._points[index] = point
+                source = "repeat"
+            self._domain.seen.add(point)
+        return Trial(
+            i, params, int(self._seeds.integers(2**32)), repeat=repeat, source=source
+        )
 
     def _stop_for_cost(self, *, replay=False):
         count = len(self._trials) - self._offset
@@ -199,7 +246,7 @@ class Study:
             trials = self._trials
             self._initialize()
             for i in range(before):
-                self._seeds.integers(2**32)
+                self._candidate(i, trials[i].repeat)
                 self._apply(trials[i])
             raise
 
@@ -209,7 +256,7 @@ class Study:
             i = len(self._trials)
             if i == self._offset + len(self._points):
                 break
-            params = self._space.map_to_original_space(self._points[i - self._offset])
+            params = self._params(i, repeat)
             if self.journal is not None:
                 action, key, value = self.journal.plan(params, repeat)
                 if action == "wait":
@@ -347,6 +394,8 @@ class Study:
                 self.done |= solver.history.is_early_stopping(
                     epoch, solver.early_stopping
                 )
+        if self.unique and len(self._domain.seen) == self._domain.size:
+            self.done = True
         if self.done:
             solver.history.trim()
             return
@@ -355,6 +404,7 @@ class Study:
         self._received = 0
         self._started = perf_counter()
         self._points = solver._propose()
+        self._prepare()
 
     @property
     def result(self):
