@@ -1,0 +1,192 @@
+"""Rebuild the GEMM tables without importing a GPU runtime."""
+
+import argparse
+import json
+from dataclasses import asdict
+from itertools import product
+from math import isfinite
+from pathlib import Path
+from statistics import median
+
+from .protocol import (
+    BUDGET,
+    METHODS,
+    SAMPLES,
+    SEEDS,
+    SHARED_BYTES,
+    SLOWDOWN,
+    SOURCES,
+    grid,
+)
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def verify(row):
+    if row["error"] is not None:
+        require(row["us"] is None, "Ranked a failed measurement")
+        return
+    for name in ("host_us", "device_us"):
+        samples = row[name]
+        require(
+            len(samples) == SAMPLES and all(isfinite(x) and x > 0 for x in samples),
+            "Invalid samples",
+        )
+    require(row["us"] == median(row["device_us"]), "Invalid score")
+
+
+def references(rows, eligible):
+    keys = set(product(SEEDS, [*eligible, None]))
+    require(
+        len(rows) == len(keys) and {(r["seed"], r["tile"]) for r in rows} == keys,
+        "Incomplete verification",
+    )
+    for row in rows:
+        verify(row)
+    result = {}
+    for i in [*eligible, None]:
+        samples = [r["us"] for r in rows if r["tile"] == i]
+        if None not in samples:
+            result[i] = median(samples)
+    require(None in result and len(result) > 1, "Missing reference")
+    return result
+
+
+def inspect_run(run, times, eligible, scale):
+    trials = run["trials"]
+    count = len(eligible) if run["method"] == "autotune" else BUDGET[scale]
+    ids = {t["tile"] for t in trials}
+    require(
+        len(ids) == len(trials) == count and ids <= eligible,
+        "Bad search budget or tile",
+    )
+    valid = [r for r in trials if r["us"] is not None]
+    winner = min(valid, key=lambda r: r["us"])["tile"] if valid else None
+    require(run["winner"] == winner, "Inconsistent selection")
+    limit = min(v for k, v in times.items() if k is not None) * SLOWDOWN
+    first = None
+    last = builds = 0
+    for i, r in enumerate(trials, 1):
+        verify(r)
+        require(last <= r["elapsed_ms"] <= run["ms"], "Invalid clock")
+        last = r["elapsed_ms"]
+        builds += r["builds"]
+        if (
+            first is None
+            and r["us"] is not None
+            and times.get(r["tile"], float("inf")) <= limit
+        ):
+            first = (i, builds, last)
+    us = times.get(winner) if winner is not None else None
+    return dict(
+        first=first,
+        success=us is not None and us <= limit,
+        us=us,
+        builds=builds,
+        failed=len(trials) - len(valid),
+        ms=run["ms"],
+        winner=winner,
+    )
+
+
+def summary(data, scale):
+    expected = [
+        dict(
+            **asdict(t),
+            excluded="shared_memory" if t.shared_bytes > SHARED_BYTES else None,
+        )
+        for t in grid(scale)
+    ]
+    require(
+        data["grid"] == expected and tuple(data["shape"]) == SOURCES[scale],
+        "Wrong grid or shape",
+    )
+    eligible = {i for i, t in enumerate(expected) if not t["excluded"]}
+    times = references(data["checks"], eligible)
+    runs = data["runs"]
+    keys = set(product(("cold", "warm"), METHODS, SEEDS))
+    require(
+        len(runs) == len(keys)
+        and {(r["mode"], r["method"], r["seed"]) for r in runs} == keys,
+        "Incomplete runs",
+    )
+    require(len(data["preheat"]) == len(eligible), "Missing warmup")
+    for row in data["preheat"]:
+        verify(row)
+    table = {}
+    for r in runs:
+        table[r["mode"], r["method"], r["seed"]] = inspect_run(
+            r, times, eligible, scale
+        )
+    return times, table
+
+
+def spread(xs):
+    return f"{median(xs):.2f} [{min(xs):.2f}, {max(xs):.2f}]" if xs else "—"
+
+
+def render(folder):
+    lines = [
+        "# Matrix product tuning",
+        "",
+        "Times are medians [min, max] over five seeds. IDs index the zero-based",
+        "grid in each log. Independent verification uses the median of five new",
+        "operand draws per tile. The target is within 5% of the fastest verified",
+        "tile. First hit lists median evaluations / builds / elapsed ms among hits.",
+        "Hits are retrospective. Searches ran to budget. Selected counts returned",
+        "winners reaching the target. An invalid winner counts as a miss.",
+        "Builds and failures are totals over the five searches. Selection time",
+        "includes setup, validation and search. Kernel time excludes those costs.",
+        "",
+    ]
+    for scale in SOURCES:
+        data = json.loads((folder / f"{scale}.json").read_text(encoding="utf-8"))
+        times, table = summary(data, scale)
+        best = min((i for i in times if i is not None), key=times.get)
+        n = sum(not t["excluded"] for t in data["grid"])
+        label = (
+            "Measured grid minimum"
+            if scale == "small" and len(times) == n + 1
+            else "Best observed"
+        )
+        lines.extend(
+            [
+                f"## {scale.title()} · {n}/{len(data['grid'])} eligible",
+                "",
+                f"{label} {times[best]:.3f} µs (tile {best}), torch.mm {times[None]:.3f} µs. "
+                f"Verified {len(times) - 1}/{n} tiles.",
+                "",
+                "| Cache | Method | Calls/run | Builds | Failures | Hits | First hit | Selected | Winner IDs | Search ms | Kernel µs |",
+                "|---|---|---:|---:|---:|---:|---|---:|---|---|---|",
+            ]
+        )
+        for mode, method in product(("cold", "warm"), METHODS):
+            rows = [table[mode, method, s] for s in SEEDS]
+            hits = [r["first"] for r in rows if r["first"]]
+            first = " / ".join(f"{median(x):.2f}" for x in zip(*hits)) or "—"
+            cols = [
+                mode,
+                method,
+                n if method == "autotune" else BUDGET[scale],
+                sum(r["builds"] for r in rows),
+                sum(r["failed"] for r in rows),
+                len(hits),
+                first,
+                sum(r["success"] for r in rows),
+                ", ".join(str(r["winner"]) for r in rows),
+                spread([r["ms"] for r in rows]),
+                spread([r["us"] for r in rows if r["us"] is not None]),
+            ]
+            lines.append("| " + " | ".join(map(str, cols)) + " |")
+        lines.append("")
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    folder = parser.parse_args().directory
+    (folder / "tuning.md").write_text(render(folder), encoding="utf-8")

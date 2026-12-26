@@ -1,0 +1,203 @@
+"""Search one immutable product. Log each unique evaluation before aggregating."""
+
+import json
+from dataclasses import asdict
+from pathlib import Path
+from random import Random
+from time import perf_counter
+
+import optuna
+
+from hyponic import Study
+
+from .protocol import BUDGET, METHODS, SEEDS, SHARED_BYTES, SOURCES, Tile, grid, space
+
+
+def allowed(scale):
+    return [t for t in grid(scale) if t.shared_bytes <= SHARED_BYTES]
+
+
+def search(method, scale, seed, evaluate):
+    """Call evaluate(tile, origin) once per proposal and feed back the actual tile."""
+    axes = space(scale)
+    budget = BUDGET[scale]
+    if method in ("random", "iwpso"):
+        study = Study(
+            axes,
+            method=method,
+            unique=True,
+            population_size=4,
+            seed=seed,
+            max_evals=budget,
+            forbidden=[asdict(t) for t in grid(scale) if t.shared_bytes > SHARED_BYTES],
+        )
+        while not study.done:
+            for trial in study.ask(4):
+                value = evaluate(Tile(**trial.params), trial.source)
+                study.tell(
+                    trial.id, value, status="failed" if value is None else "completed"
+                )
+        return
+    if method != "tpe":
+        raise ValueError(method)
+    # Discard the unevaluated suggestion and teach TPE the repaired parameters.
+    sampler = optuna.samplers.TPESampler(seed=seed, n_startup_trials=4)
+    study = optuna.create_study(sampler=sampler)
+    remaining = allowed(scale)
+    rng = Random(seed)
+    failed = optuna.trial.TrialState.FAIL
+    for _ in range(budget):
+        trial = study.ask()
+        proposal = Tile(**{k: trial.suggest_categorical(k, v) for k, v in axes.items()})
+        tile = proposal if proposal in remaining else rng.choice(remaining)
+        remaining.remove(tile)
+        origin = (
+            "optimizer"
+            if tile == proposal
+            else ("forbidden" if proposal.shared_bytes > SHARED_BYTES else "duplicate")
+        )
+        value = evaluate(tile, origin)
+        if tile == proposal and value is not None:
+            study.tell(trial, value)
+        else:
+            study.tell(trial, state=failed)
+            if value is not None:
+                study.add_trial(
+                    optuna.trial.create_trial(
+                        params=asdict(tile),
+                        distributions=trial.distributions,
+                        value=value,
+                    )
+                )
+
+
+def native(op, kernel, tiles, record):
+    import triton
+
+    from .kernel import config
+
+    configs = [config(tile) for tile in tiles]
+    order = iter(tiles)
+
+    def timer(call, quantiles):
+        tile = next(order)
+        value = record(tile, "grid", op.measure(call))
+        return [float("inf") if value is None else value] * len(quantiles)
+
+    tuner = triton.autotune(configs=configs, key=["M", "N", "K"], do_bench=timer)(
+        kernel
+    )
+    op.launch(tuner)
+    if list(tuner.configs_timings) != configs:
+        raise RuntimeError("Unexpected autotuner order")
+    return tiles[configs.index(tuner.best_config)]
+
+
+def tune(op, kernel, scale, method, seed, mode):
+    import torch
+
+    tiles = allowed(scale)
+    indices = {tile: i for i, tile in enumerate(grid(scale))}
+    trials = []
+
+    def record(tile, origin, result):
+        trials.append(
+            dict(tile=indices[tile], origin=origin, elapsed_ms=ms(start), **result)
+        )
+        return result["us"]
+
+    def evaluate(tile, origin):
+        return record(tile, origin, op.evaluate(kernel, tile))
+
+    Random(seed).shuffle(tiles)
+    torch.cuda.synchronize()
+    start = perf_counter()
+    if method == "autotune":
+        selected = native(op, kernel, tiles, record)
+    else:
+        search(method, scale, seed, evaluate)
+    torch.cuda.synchronize()
+    elapsed = ms(start)
+    valid = [r for r in trials if r["us"] is not None]
+    winner = min(valid, key=lambda r: r["us"])["tile"] if valid else None
+    if method == "autotune" and valid and winner != indices[selected]:
+        raise RuntimeError("Unexpected native winner")
+    return dict(
+        method=method, seed=seed, mode=mode, ms=elapsed, winner=winner, trials=trials
+    )
+
+
+def ms(start):
+    return round((perf_counter() - start) * 1000, 4)
+
+
+def check_grid(shape, scale, kernel):
+    """Remeasure every eligible tile (and torch.mm) with new operands per seed."""
+    from .kernel import Product, inputs
+
+    rows = []
+    for seed in SEEDS:
+        op = Product(*inputs(shape, 1000 + seed))
+        indices = [i for i, t in enumerate(grid(scale)) if t in allowed(scale)] + [None]
+        Random(1000 + seed).shuffle(indices)
+        for i in indices:
+            result = op.baseline() if i is None else op.evaluate(kernel, grid(scale)[i])
+            rows.append(dict(seed=seed, tile=i, **result))
+    return rows
+
+
+def run(scale):
+    from .kernel import Product, inputs, isolated_kernel
+
+    shape = SOURCES[scale]
+    op = Product(*inputs(shape, 42))
+    data = dict(
+        shape=shape,
+        grid=[
+            dict(
+                **asdict(t),
+                excluded="shared_memory" if t.shared_bytes > SHARED_BYTES else None,
+            )
+            for t in grid(scale)
+        ],
+        runs=[],
+    )
+    # Warm the runtime and graph machinery without populating a method's cache.
+    with isolated_kernel() as prime:
+        if op.evaluate(prime, allowed(scale)[0])["error"] or op.baseline()["error"]:
+            raise RuntimeError("GPU preflight failed")
+    with isolated_kernel() as warm:
+        data["preheat"] = [op.evaluate(warm, t) for t in allowed(scale)]
+        for seed in SEEDS:
+            modes = ["cold", "warm"] if seed % 2 == 0 else ["warm", "cold"]
+            for mode in modes:
+                offset = seed % len(METHODS)
+                for method in METHODS[offset:] + METHODS[:offset]:
+                    if mode == "cold":
+                        with isolated_kernel() as fresh:
+                            result = tune(op, fresh, scale, method, seed, mode)
+                    else:
+                        result = tune(op, warm, scale, method, seed, mode)
+                    data["runs"].append(result)
+                print(scale, seed, mode, flush=True)
+        data["checks"] = check_grid(shape, scale, warm)
+    return data
+
+
+def save(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(data, allow_nan=False, separators=(",", ":")) + "\n",
+        encoding="utf-8",
+    )
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    args = parser.parse_args()
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    for scale in SOURCES:
+        save(args.directory / f"{scale}.json", run(scale))
