@@ -100,11 +100,15 @@ for device ownership, numerical precision, failure handling and RNG replay.
 The installed optimizer continues to use its existing implementation.
 
 Record updates took 31–33% of the instrumented compiled search on the
-first three Sphere sizes in both sessions. That clears the profiling
-threshold for a fusion experiment. An isolated 30% share would have to
+first three Sphere sizes in both sessions. The [profiling diagnostic](diagnostics/activity.md)
+compares those intervals with host submission time and device activity.
+The intervals include gaps between launches and the instrumentation
+changes elapsed time. The 30% threshold on the full search remains
+unconfirmed. An isolated 30% share would have to
 become about three times faster to cut full time by 20%, even assuming
 zero extra overhead. The largest Sphere case spent 52% on motion in the
 first session and 33% in the repeat. The ensemble was dominated by the
 objective. There is no measured 20% full-cycle improvement from a custom
-optimizer kernel on two sizes, so this evidence supports keeping it
-outside the library.
+optimizer kernel on two sizes. Fusion remains a hypothesis. A decision
+requires end-to-end trials with matched inputs and quality against the
+fastest PyTorch implementation.

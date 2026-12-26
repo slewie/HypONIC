@@ -27,6 +27,8 @@ out=build/gpu
 python -m benchmarks.gpu.environment "$out"
 python -m benchmarks.gpu.tune "$out"
 python -m benchmarks.gpu.profile "$out"
+# Optional, requires CUDA activity tracing
+python -m benchmarks.gpu.activity "$out" --collect
 python -m benchmarks.gpu.transfer "$out" --collect
 
 # Separate timing session with frozen choices
@@ -51,6 +53,7 @@ python -m benchmarks.gpu.policies "$out"
 python -m benchmarks.gpu.profile_report "$out"
 python -m benchmarks.gpu.transfer "$out"
 python -m benchmarks.gpu.figures "$out"
+python -m benchmarks.gpu.activity benchmarks/gpu/diagnostics
 python -m benchmarks.gpu.profile_report "$out/repeat"
 python -m benchmarks.gpu.repeat "$out"
 ```

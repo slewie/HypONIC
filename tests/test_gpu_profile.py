@@ -35,3 +35,10 @@ def test_offline_population_accounting():
     row["hit_ms"] = -1
     with pytest.raises(ValueError, match="target"):
         checked(rows)
+
+
+def test_activity_report_uses_separate_device_events():
+    from benchmarks.gpu.activity import render as activity
+
+    folder = DATA.parent / "diagnostics"
+    assert activity(folder) == (folder / "activity.md").read_text(encoding="utf-8")

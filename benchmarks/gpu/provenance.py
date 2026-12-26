@@ -58,8 +58,8 @@ def begin(folder, environment, *, repeat=False):
 
 
 def location(folder, role, scale):
-    if role == "population":
-        return folder / "population.json"
+    if role in ("population", "activity"):
+        return folder / f"{role}.json"
     if role not in ("source", "transfer") or scale not in SOURCES:
         raise ValueError("Unknown workload")
     prefix = "" if role == "source" and folder.name != "repeat" else role + "-"
@@ -85,6 +85,14 @@ def identity(folder, role, scale):
         repeat=repeat,
         seeds=list(SEEDS),
     )
+    if role == "activity":
+        return dict(
+            meta,
+            sizes=[list(size) for size in SIZES],
+            generations=GENERATIONS,
+            objective="sphere",
+            backend="compiled",
+        )
     if role == "population":
         return dict(
             meta,
