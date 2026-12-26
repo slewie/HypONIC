@@ -197,3 +197,30 @@ def test_development_panels_are_paired_and_independently_priced():
     # Three starts still have just one first measurement of the baseline.
     for (log, _), _ in pairs:
         assert sum(r["config"] == BASE and r["role"] == "first" for r in log.rows) == 1
+
+
+def test_locked_series_rejects_replaced_block_and_changed_id(tmp_path):
+    import shutil
+
+    from benchmarks.noisy.analysis import read_series
+    from benchmarks.noisy.run import digest
+
+    root = tmp_path / "copy"
+    shutil.copytree(ROOT / "development", root)
+    validation = root / "validation.jsonl"
+    blocks = validation.read_text().splitlines()
+    validation.write_text("\n".join(reversed(blocks)) + "\n")
+    with pytest.raises(ValueError, match="Changed validation"):
+        read_series(root, "development")
+    # Even a recomputed file checksum cannot turn this into the expected schedule.
+    data = json.loads(blocks[0])
+    data["ledger"]["rows"][1]["config"] = BASE
+    validation.write_text(json.dumps(data) + "\n" + blocks[1] + "\n")
+    manifest = root / "manifest.json"
+    manifest.write_text(
+        json.dumps(
+            dict(json.loads(manifest.read_text()), validation=digest(validation))
+        )
+    )
+    with pytest.raises(ValueError, match="schedule|tile"):
+        read_series(root, "development")
