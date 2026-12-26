@@ -18,8 +18,8 @@ from hyponic.space import Space
 
 @dataclass(frozen=True)
 class SearchResult:
-    best_params: dict
-    best_value: int | float
+    best_params: dict | None
+    best_value: int | float | None
     n_evals: int
     n_failures: int
 
@@ -60,6 +60,33 @@ class Trial:
     evaluated: bool | None = None
     source: str = "optimizer"
     parents: tuple[int, ...] = ()
+    constraints: tuple[float, ...] = ()
+    violation: float | None = None
+
+    @property
+    def feasible(self):
+        return self.value is not None and not self.violation
+
+    @property
+    def rank(self):
+        if self.value is None:
+            return (2, 0)
+        if self.violation:
+            return (1, self.violation)
+        return (0, self.value)
+
+    @property
+    def feedback(self):
+        if self.value is None:
+            return np.inf
+        if not self.constraints:
+            return self.value
+        # A fixed monotone mapping keeps feasible scores below all violations
+        # for optimizers that retain numerical scores across generations.
+        if self.violation:
+            return self.violation
+        x = self.value
+        return -1 / (1 + x) if x >= 0 else -2 + 1 / (1 - x)
 
 
 _METHODS = {"iwpso": IWPSO, "pso": PSO, "ga": GA, "random": Random, "local": Local}
@@ -78,6 +105,9 @@ class Study:
         journal=None,
         unique=None,
         initial=(),
+        forbidden=(),
+        limits=(),
+        scales=None,
         **options,
     ):
         if isinstance(method, str):
@@ -97,11 +127,28 @@ class Study:
             raise TypeError("unique must be a boolean")
         self.unique = unique
         self._initial = deepcopy(tuple(initial))
+        self._forbidden = deepcopy(tuple(forbidden))
+        self.limits = tuple(map(float, limits))
+        self.scales = (
+            (1.0,) * len(self.limits) if scales is None else tuple(map(float, scales))
+        )
+        if (
+            len(self.limits) != len(self.scales)
+            or not np.isfinite(self.limits).all()
+            or not all(np.isfinite(v) and v > 0 for v in self.scales)
+        ):
+            raise ValueError(
+                "Expected finite limits and one positive scale per constraint"
+            )
         self.journal = journal
         if journal is not None:
             config = options.copy()
             if unique or self._initial:
                 config.update(unique=unique, initial=self._initial)
+            if self._forbidden:
+                config.update(forbidden=self._forbidden)
+            if self.limits:
+                config.update(limits=self.limits, scales=self.scales)
             seed = journal.bind(self._space, method, max_evals, seed, config)
         if unique and method is Random:
             # Domain owns the remaining slots, including explicit repeats.
@@ -115,10 +162,11 @@ class Study:
         low, high = self._space.bounds
         self._domain = (
             Domain(self._space, self._solver.seed)
-            if self.unique or self._initial or self._discrete
+            if self.unique or self._initial or self._discrete or self._forbidden
             else None
         )
         if self._domain:
+            self._domain.forbidden = {self._domain.point(p) for p in self._forbidden}
             for params in self._initial:
                 self._domain.point(params)
         # The optimizer only proposes and accepts batches here. It never calls a worker.
@@ -142,7 +190,14 @@ class Study:
         self._started = perf_counter()
         self.done = False
         self._unknown = set()
+        if self._domain and self.excluded == self._domain.size:
+            self.done = True
+            return
         self._prepare()
+
+    @property
+    def excluded(self):
+        return len(self._domain.forbidden) if self._domain else 0
 
     def _prepare(self):
         if self._domain:
@@ -166,6 +221,8 @@ class Study:
             trial = self._candidate(i, repeat)
             if trial.seed != seed or encode(trial.params) != params:
                 raise ValueError("Replayed trial differs from journal")
+            if "constraints" in fields:
+                fields["constraints"] = tuple(fields["constraints"])
             if "parents" in fields:
                 fields["parents"] = tuple(fields["parents"])
             self._apply(replace(trial, **fields))
@@ -288,7 +345,9 @@ class Study:
                     trial = replace(
                         trial,
                         status="cached",
-                        value=value,
+                        value=value["value"],
+                        constraints=tuple(value.get("constraints", ())),
+                        violation=value.get("violation"),
                         cost=0,
                         duration=0.0,
                         evaluated=False,
@@ -312,6 +371,7 @@ class Study:
         duration=None,
         cost=None,
         evaluated=None,
+        constraints=(),
     ):
         """Resolve an issued ID once. Duplicate deliveries return False."""
         if type(trial_id) is not int or trial_id not in self._trials:
@@ -324,6 +384,9 @@ class Study:
         if isinstance(value, Measurement):
             if cost is not None:
                 raise ValueError("Cost supplied twice")
+            if len(constraints):
+                raise ValueError("Constraints supplied twice")
+            constraints = value.constraints
             value, cost = value.value, value.cost
         if cost is not None:
             cost = units(cost)
@@ -339,6 +402,28 @@ class Study:
                 return False
             if cost is not None:
                 raise ValueError("An unknown outcome cannot confirm a cost")
+        violation = None
+        raw = ()
+        if status == "completed" and self.limits:
+            try:
+                raw = tuple(map(float, constraints))
+                violation = sum(
+                    max(0.0, (x - limit) / scale)
+                    for x, limit, scale in zip(
+                        raw, self.limits, self.scales, strict=True
+                    )
+                )
+                if not np.isfinite(raw).all() or not np.isfinite(violation):
+                    raise ValueError
+            except (TypeError, ValueError, OverflowError):
+                status, value, error = (
+                    "failed",
+                    None,
+                    "missing or invalid constraint measurement",
+                )
+                raw, violation = (), None
+        elif status == "completed" and len(constraints):
+            raise ValueError("Declare limits before providing constraints")
         if status == "completed":
             if isinstance(value, (int, np.integer)):
                 value = int(value)
@@ -362,6 +447,8 @@ class Study:
         settled = replace(
             trial,
             evaluated=evaluated,
+            constraints=raw,
+            violation=violation if status == "completed" else None,
             value=value,
             status=status,
             error=error,
@@ -390,7 +477,7 @@ class Study:
     def _advance(self):
         solver = self._solver
         batch = [self._trials[i] for i in range(self._offset, len(self._trials))]
-        scores = [t.value if t.value is not None else np.inf for t in batch]
+        scores = [t.feedback for t in batch]
         failed = sum(t.value is None for t in batch)
         # The optimizer advances by proposal slots, even for cached or unsent points.
         solver.n_evals += len(batch)
@@ -414,7 +501,7 @@ class Study:
                 self.done |= solver.history.is_early_stopping(
                     epoch, solver.early_stopping
                 )
-        if self.unique and len(self._domain.seen) == self._domain.size:
+        if self.unique and len(self._domain.seen) + self.excluded == self._domain.size:
             self.done = True
         if self.done:
             solver.history.trim()
@@ -431,16 +518,27 @@ class Study:
         if not self.done:
             raise RuntimeError("Search is not finished")
         solver = self._solver
-        if solver.get_best_score() is None:
-            raise ValueError("No finite objective value in the initial population")
-        params = self._space.map_to_original_space(solver.get_best_solution())
+        if self.limits or self._discrete or self._forbidden:
+            best = min(
+                (t for t in self._trials.values() if t.feasible),
+                key=lambda t: (t.value, t.id),
+                default=None,
+            )
+            params, value = (
+                (deepcopy(best.params), best.value) if best else (None, None)
+            )
+        else:
+            if solver.get_best_score() is None:
+                raise ValueError("No finite objective value in the initial population")
+            params = self._space.map_to_original_space(solver.get_best_solution())
+            value = solver.get_best_score()
         # Journals written before the evaluated flag counted every non-cache slot.
         calls = failures = 0
         for trial in self._trials.values():
             if trial.evaluated is not False and trial.status != "cached":
                 calls += 1
                 failures += trial.status != "completed"
-        return SearchResult(params, solver.get_best_score(), calls, failures)
+        return SearchResult(params, value, calls, failures)
 
     async def run_async(
         self, objective, *, n_workers=4, timeout=None, pass_trial=False

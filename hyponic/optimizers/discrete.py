@@ -42,7 +42,7 @@ class Local(Random):
             if trial.value is None:
                 continue
             point = self.domain.point(trial.params)
-            record = (trial.value, trial.id)
+            record = (trial.rank, trial.id)
             if point not in self.archive or record < self.archive[point]:
                 self.archive[point] = record
 
@@ -65,14 +65,14 @@ class Local(Random):
 
     def _propose(self):
         size = self._batch_size()
-        blocked = self.domain.seen.copy()
+        blocked = self.domain.seen | self.domain.forbidden
         ranked = sorted(self.archive, key=self.archive.get)
         group = self._select(ranked, blocked, size)
         while len(group) < size:
             if len(blocked) == self.domain.size:
                 if self.unique:
                     break
-                blocked.clear()
+                blocked = self.domain.forbidden.copy()
             p = self.domain.draw(blocked)
             blocked.add(p)
             group.append((p, "fallback", ()))

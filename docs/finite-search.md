@@ -48,3 +48,32 @@ these are the best values with seed 18 and five proposals per batch.
 Balanced startup shuffles each axis independently and cycles through its
 categories before repeating. Duplicate repair still applies. These two examples
 illustrate the search mechanics and do not estimate average performance.
+
+
+## Constraints and costs
+
+```python
+from hyponic import Measurement, Study
+
+study = Study({"depth": range(1, 8)}, method="local", limits=(900, -0.95),
+              scales=(100, 0.01), forbidden=[{"depth": 7}], seed=4)
+result = study.run(lambda p: Measurement(10 - p["depth"], cost=2,
+                       constraints=(700 + 50 * p["depth"], -0.96)))
+assert result.best_params == {"depth": 4}
+```
+
+Each reading must be at most its limit. Negate both reading and threshold for
+a lower bound. Equivalently pass signed residuals with limits of zero. Rank feasible
+points by objective and other completed points by the sum of positive excesses
+divided by the corresponding scales (default 1). Legacy numerical optimizers
+receive a monotone negative score for feasible points and positive excess for
+violations. Selection uses the original objective and breaks ties by trial ID.
+Use `tell(id, value, constraints=(...), cost=...)` for external evaluation.
+
+Forbidden complete assignments are filtered before issuance. `study.excluded`
+counts distinct banned points. A measured violation consumes its slot and charge.
+A missing or non-finite reading fails the trial. Report timeouts and OOM via
+`status="timeout"` or `status="failed"`, with the known cost, or reconcile unknown
+outcomes later. Failures have no violation score. With constraints, best_params
+and best_value are both None when there is no feasible result. The journal binds
+limits and scales, and caches the raw readings with the objective.

@@ -134,3 +134,92 @@ def test_local_restart_mid_generation(tmp_path):
             return [(t.params, t.parents, t.source) for t in study.trials]
 
         assert path(s) == path(full)
+
+
+def constrained(params):
+    x = params["x"]
+    return Measurement(x, 2, (100 - x, 1.0))
+
+
+def test_feasible_boundary_and_replay(tmp_path):
+    opts = dict(
+        method="local",
+        population_size=2,
+        seed=12,
+        limits=(98, 1),
+        scales=(10, 0.01),
+        forbidden=[{"x": 3}],
+        max_evals=8,
+    )
+
+    def search(journal=None):
+        return Study({"x": range(5)}, journal=journal, **opts)
+
+    with Journal(
+        tmp_path / "cost", versions=VERSIONS, deterministic=True, cost_bound=2
+    ) as j:
+        s = search(j)
+        result = s.run(constrained)
+        assert s.excluded == 1 and result.n_evals == 4 and result.best_value == 2
+        assert j.budget.confirmed == 8 and result.n_failures == 0
+    with Journal(
+        tmp_path / "cost", versions=VERSIONS, deterministic=True, cost_bound=2
+    ) as j:
+        assert search(j).trials == s.trials
+    with Journal(
+        tmp_path / "cost",
+        versions=VERSIONS,
+        deterministic=True,
+        cost_bound=2,
+        run_id="cache",
+    ) as j:
+        cached = search(j)
+        outcome = cached.run(constrained)
+        assert outcome.n_evals == 0 and outcome.best_value == 2
+        assert [t.constraints for t in s.trials] == [
+            t.constraints for t in cached.trials
+        ]
+    with Journal(
+        tmp_path / "cost", versions=VERSIONS, deterministic=True, cost_bound=2
+    ) as j:
+        with pytest.raises(ValueError, match="Incompatible"):
+            Study({"x": range(5)}, journal=j, **dict(opts, limits=(97, 1)))
+    direct = search()
+    assert direct.run(constrained) == result
+    process = search()
+    assert process.run(constrained, backend="process", n_workers=2) == result
+    assert [t.violation for t in process.trials] == [t.violation for t in s.trials]
+
+
+def test_no_feasible_and_missing_telemetry():
+    opts = dict(method="local", max_evals=4, population_size=2)
+    s = Study({"x": range(4)}, limits=(0, 0), scales=(1, 10), **opts)
+    a, b = s.ask(2)
+    s.tell(a.id, 0, constraints=(2, 0))
+    s.tell(b.id, 100, constraints=(0, 10))
+    c, d = s.ask(2)
+    assert c.parents == (b.id,) and s.trials[b.id].violation == 1
+    s.tell(c.id, 1, constraints=(float("nan"), 1), cost=3)
+    s.tell(d.id, 2, cost=1)
+    assert s.result.best_params is None and s.result.n_failures == 2
+    assert s.trials[c.id].violation is None and s.trials[c.id].cost == 3
+    assert Study({"x": [1]}, forbidden=[{"x": 1}], **opts).run(lambda _: 0).n_evals == 0
+    with pytest.raises(ValueError, match="scale"):
+        Study(SPACE, limits=(0,), scales=(0,), **opts)
+
+
+def test_constraint_unit_changes_preserve_search():
+    paths = []
+    for factor in (1, 1024):
+        s = Study(
+            {"x": range(5)},
+            method="local",
+            seed=3,
+            limits=(factor,),
+            scales=(factor,),
+            population_size=2,
+            initial=[{"x": 4}, {"x": 3}],
+        )
+        s.run(lambda p: Measurement(5 - p["x"], 1, (p["x"] * factor,)))
+        paths.append([(t.params, t.violation, t.parents) for t in s.trials])
+    assert paths[0] == paths[1]

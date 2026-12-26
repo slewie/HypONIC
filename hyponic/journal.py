@@ -17,6 +17,7 @@ class Measurement:
 
     value: int | float
     cost: int
+    constraints: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -151,6 +152,10 @@ class Journal:
             or seed < 0
         ):
             raise ValueError("seed must be a non-negative integer or None")
+        if options.get("limits"):
+            self._context = encode(
+                (self._context, options["limits"], options["scales"])
+            )
         axes = [
             (k, "choice", d.values)
             if isinstance(d, Discrete)
@@ -245,7 +250,7 @@ class Journal:
                 (key,),
             ).fetchone()
             if row:
-                return "cached", key, json.loads(row[0])["value"]
+                return "cached", key, json.loads(row[0])
             if self.db.execute(
                 "SELECT 1 FROM trials WHERE cache_key=? AND run_id=? AND status='pending'",
                 (key, self.run_id),

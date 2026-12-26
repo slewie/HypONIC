@@ -25,6 +25,7 @@ class Domain:
         self.axes = tuple(tuple(d.values()) for d in self.indices)
         self.size = prod(map(len, self.axes))
         self.seen = set()
+        self.forbidden = set()
         self.rng = Random(None if seed is None else int(seed) + 9817)
 
     def point(self, params):
@@ -72,7 +73,7 @@ class Domain:
 
     def prepare(self, points, initial, unique):
         """Repair the actual solver population, including pending siblings."""
-        blocked = self.seen.copy()
+        blocked = self.seen | self.forbidden
         origins = []
         for i, row in enumerate(points):
             if unique and len(blocked) == self.size:
@@ -82,10 +83,10 @@ class Domain:
                 row[:] = self.point(initial[i])
                 source = "initial"
             p = self.decode(row)
-            if unique and p in blocked:
-                p = self.draw(blocked)
+            if p in self.forbidden or (unique and p in blocked):
+                source = "forbidden" if p in self.forbidden else "duplicate"
+                p = self.draw(blocked if unique else self.forbidden)
                 row[:] = p
-                source = "duplicate"
             origins.append(source)
             blocked.add(p)
         return points[: len(origins)], origins
