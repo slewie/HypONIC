@@ -18,6 +18,42 @@ is the feedback. Both constrained rankings use the original tie rules. The
 short/long grids use indices into the original eligible ID lists. The reverse
 direction is a sensitivity check on shared measurements.
 
+## Findings
+
+[Paired comparisons and ablations](analysis.md) · [Success rates](success.svg)
+
+- The primary comparison saturated. With 20 unique calls on a 24-point grid,
+  local and TPE-5 each succeeded on all 50 starts on both capped workloads.
+  Even Random reached 50/50 and 49/50. The observed difference of zero gives
+  no evidence of the required improvement. Retain the existing GPU baselines.
+- At ten calls on uncapped long prompts, local reached 47/50 on SmolLM2 and
+  49/50 on Qwen, versus 38/50 for TPE-5 on each. This secondary advantage
+  did not extend to SmolLM2 decode, where local scored 13/50 versus 37/50.
+  After 20 calls every local start selected ID 23 for that decode workload.
+  Its single score changed from 232.94 to 244.47 ms between passes. This
+  one timing accounts for all 50 misses. ID 23 matches the effective default.
+- In the live capped run, Random and TPE-1 shared the fastest confirmed
+  SmolLM2 finalist (214.63 ms). Local and TPE-5 shared the fastest Qwen
+  finalist (346.36 ms). Default was faster in both cases but exceeded both
+  memory limits. The three fresh blocks show considerable timing variation.
+- Qwen returned the correct code for 108 of 108 measured requests across
+  three settings. SmolLM2 returned 14 of 144 across four. A higher completion
+  rate alone is a poor criterion for this extraction workload.
+- On the development grid, discrete GA gained three capped hits out of ten
+  with duplicate repair at 20 calls. Adding local slots lost two relative
+  to both components. The hybrid has no consistent advantage in these data.
+  For the 11 tree depths, a full sweep already reaches the exact optimum.
+
+All runs used the planned models, caps, profiles, starts and budgets. The
+318 measured processes took 1,335.95 seconds combined, excluding compatibility
+checks and offline search. The 2,400 table searches reuse two panels per
+model. Only seed 1000 incurred live search costs. Results apply to these
+specific models, workloads and one GPU. Local, discrete GA and memetic
+remain opt-in methods. To rebuild the statistical tables and chart after
+replaying the transfer report, run `python -m benchmarks.discrete.analysis`.
+Run `python -m examples.memetic` to see the hybrid and both components
+on a small two-basin function.
+
 ## Search protocol
 
 Seeds 0 through 9 each get one common uniform start without replacement
@@ -48,8 +84,9 @@ a constant penalty. They are kept separately.
   failed measurements. PG total time estimates serial cost from the stored
   first-pass attempts plus measured coordinator time. At each budget the
   shortest matched time includes whole batches, even when a faster method
-  can finish more proposals. RouterBench replay measures coordinator overhead
-  only. The recorded time is specific to this run.
+  can finish more proposals. The RouterBench development table reports coordinator overhead alone.
+  The matched-time analysis also prices each call from the corresponding
+  validation sweep increment. The recorded times are specific to this run.
 
 ## Selection and independent check
 

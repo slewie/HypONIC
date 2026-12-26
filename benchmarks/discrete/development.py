@@ -23,13 +23,21 @@ def export(directory):
     logs = json.loads((directory / "validation.json").read_bytes())
     (sweep,) = [s for s in logs if s["run"]["method"] == "grid"]
     scores = {}
+    seconds = {}
+    previous = 0.0
     for event in sweep["events"]:
         p = event["policy"]
         i = (p["vocab"] * 4 + p["alpha"]) * 43 + p["cut"]
         scores[i] = event["score"]
+        seconds[i] = event["seconds"] - previous
+        previous = event["seconds"]
     if set(scores) != set(range(688)):
         raise ValueError("Incomplete RouterBench sweep")
-    data = dict(limits=frozen["limits"], scores=[scores[i] for i in range(688)])
+    data = dict(
+        limits=frozen["limits"],
+        scores=[scores[i] for i in range(688)],
+        attempt_s=[seconds[i] for i in range(688)],
+    )
     (ROOT / "validation.json").write_text(
         json.dumps(data) + "\n", encoding="utf-8", newline="\n"
     )
@@ -142,7 +150,7 @@ def prefix(r, table, horizon):
 
 
 def hit(p, test):
-    valid = [v for v, x, _ in test if x <= 0 and v is not None]
+    valid = [v for v, x, _ in test if v is not None and x <= 0]
     return bool(
         valid
         and p is not None

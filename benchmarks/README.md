@@ -15,6 +15,10 @@ experiment on model selection under cost and accuracy constraints.
 The [llama.cpp experiment](llama_cpp/README.md) measures local inference settings
 under memory limits and checks the cost of search on a second workload.
 
+The [finite search comparison](discrete/README.md) uses shared starting points,
+charges repeated proposals, and measures the effect of duplicate repair and
+categorical operators on routing and local inference.
+
 ## Protocol
 
 * Each method starts from its own seeded generator. Seeds pair runs, not initial points.

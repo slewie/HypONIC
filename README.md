@@ -33,7 +33,7 @@ print(result.best_params, result.best_value, result.n_evals)
 The objective receives a dictionary. Use a tuple or `hp.Float(low, high)`
 for a continuous interval. Use a list, a range or `hp.Choice(values)` for a
 discrete dimension. Mixed choices keep their original types, including `None`.
-Supported methods are `"iwpso"` (default), `"pso"`, `"ga"` and `"random"`.
+Mixed-space methods include `"iwpso"` (default), `"pso"`, `"ga"` and `"random"`.
 
 ```python
 import hyponic as hp
@@ -53,6 +53,34 @@ Random search samples finite spaces without replacement and stops when the
 last combination is evaluated. Use `replace=True` to allow repeats. A space
 with any nonconstant continuous interval uses independent uniform draws.
 For model search, pass `optimizer=hp.Random` to `HypONIC`.
+
+## Search a finite grid
+
+For a space of discrete choices, `"local"` changes one category at a time,
+`"discrete_ga"` recombines whole categories, and `"memetic"` combines both moves.
+These methods default to `unique=True`. The same flag enables duplicate repair
+on the existing optimizers when every axis is discrete.
+
+```python
+import hyponic as hp
+
+result = hp.minimize(
+    lambda cfg: hp.Measurement(10 - cfg["depth"], cost=1,
+                               constraints=(cfg["depth"] * 50,)),
+    {"depth": range(1, 8)},
+    method="local",
+    population_size=3,
+    max_evals=7,
+    limits=(200,),
+    seed=42,
+)
+assert result.best_params == {"depth": 4}
+```
+
+A measurement is feasible when each reading is at most its limit. If no
+selection meets the limits, both best fields are `None`. See the
+[finite search guide](https://github.com/slewie/HypONIC/blob/main/docs/finite-search.md)
+and [paired comparisons](https://github.com/slewie/HypONIC/tree/main/benchmarks/discrete).
 
 ## External evaluation
 
@@ -74,7 +102,9 @@ The optimizer consumes results in ID order after the last reply.
 `tell(id, status="failed")`, `"timeout"` and `"cancelled"` consume a trial slot.
 Unknown IDs raise `KeyError`. Repeated replies return `False` and leave the
 first result intact. Inspect `study.trials` for snapshots. A fully invalid
-initial generation ends the study and reading its result raises `ValueError`.
+initial generation ends the original scalar methods with a `ValueError` on
+result access. The categorical policies can restart from unused points and
+return empty best fields if every trial fails.
 The study snapshots the supplied space. Editing a choice or a returned
 `study.space` copy has no effect on future proposals or the winner.
 
@@ -167,13 +197,14 @@ Set `deterministic=True` only for objectives fully determined by parameters
 and the version context, independent of trial seed. Include any prompt and
 other inputs in `versions`. Use a new `run_id` for changed settings. Cache
 hits consume a proposal slot but no evaluation or charge. To measure a new
-proposal explicitly even on a cache hit, use `ask(n, repeat=True)`. For repeated
-draws on a finite Random space also set `replace=True`.
+proposal explicitly even on a cache hit, use `ask(n, repeat=True)`. With
+`unique=True`, this remeasures the last issued configuration while the study
+is active. For repeated random draws set `replace=True` and `unique=False`.
 
 ## Reproducible runs
 
 PSO, IWPSO, GA and Random accept a local random seed and a limit on objective calls.
-Other optimizers reject these options.
+The finite search policies accept both options through `Study` and `minimize`.
 
 ```python
 from hyponic import IWPSO
