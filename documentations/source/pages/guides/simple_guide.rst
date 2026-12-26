@@ -37,7 +37,8 @@ pass chooses from 20 visited settings. A second pass checks the winner.
    python -I examples/memory_budget.py
    python -I examples/memory_budget.py --memory 800 --requests 20000
 
-At the default 737 MiB cap the original configuration exceeds the limit.
+The cap filters measured settings. Individual trials can exceed it.
+At 737 MiB the original configuration and four other trials exceed the cap.
 At 800 MiB both settings fit, so the example can estimate break-even
 from the recorded process costs and the per-request time saved.
 See the `walkthrough <https://github.com/slewie/HypONIC/blob/main/docs/finite-search.md#memory-budget-walkthrough>`_

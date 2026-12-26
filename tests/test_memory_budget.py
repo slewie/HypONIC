@@ -37,8 +37,11 @@ def test_replay_data_matches_recorded_passes():
             assert table[row["id"]] == expected
 
 
-@pytest.mark.parametrize(("cap", "winner"), [(737, 9), (800, 11), (600, None)])
-def test_select_only_visited_feasible_rows(cap, winner, capsys):
+@pytest.mark.parametrize(
+    ("cap", "winner", "above", "peak"),
+    [(737, 9, 5, 809), (800, 11, 4, 813), (600, None, 20, 809)],
+)
+def test_select_only_visited_feasible_rows(cap, winner, above, peak, capsys):
     study = demo.search(cap)
     ids = [demo.GRID.index(t.params) for t in study.trials]
     assert ids[0] == demo.BASE == 23
@@ -51,6 +54,7 @@ def test_select_only_visited_feasible_rows(cap, winner, capsys):
     demo.report(study, 20000)
     out = capsys.readouterr().out
     assert f"{cost / 1000:.3f} s" in out
+    assert f"above cap {above}/20 | highest observed peak {peak} MiB" in out
     if winner is None:
         assert "No feasible setting" in out and "Selected" not in out
     elif cap == 737:
@@ -64,10 +68,12 @@ def test_select_only_visited_feasible_rows(cap, winner, capsys):
 
 
 def test_independent_check_never_changes_selection(monkeypatch, capsys):
+    expected = [t.params for t in demo.search(800).trials]
     rows = demo.CHECK.copy()
     monkeypatch.setattr(demo, "CHECK", rows)
     rows[11] = (rows[23][0] + 1, 767)
     study = demo.search(800)
+    assert [t.params for t in study.trials] == expected
     assert study.result.best_params == demo.GRID[11]
     demo.report(study, 20000)
     assert "No finite break-even" in capsys.readouterr().out

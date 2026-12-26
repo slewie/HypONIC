@@ -6,6 +6,11 @@ which setting you can use and whether the search would pay for itself.
 The [script](../examples/memory_budget.py) replays recorded measurements
 on CPU. No model weights, GPU or service account are required.
 
+Each peak is the highest sampled memory use across the whole device
+during a process running two workloads. A trial can exceed the cap.
+It still consumes a slot and its recorded cost. Only settings within
+the cap qualify for selection.
+
 ## First run
 
 Start at the root of a clean checkout. If you have been given a commit,

@@ -33,6 +33,8 @@ contains all 24 rows. It needs no model download, GPU or network after
 installation. The first of 20 trials evaluates the original configuration.
 On the reference run the search selected ID 9. A separate pass checked
 it at 691 MiB against a 737 MiB cap. The original setting used 767 MiB.
+The cap filters the final choice. Five of the 20 trials exceeded it,
+reaching 809 MiB. A live search would need room for those trials too.
 
 Try a higher cap, then pause and resume the original search. Use a fresh
 journal filename for the pause demonstration.

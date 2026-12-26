@@ -57,8 +57,10 @@ can replace the source installation when using the matching script.
 The [archived measurements](../benchmarks/discrete/smol.json) come from
 [24 llama.cpp settings](../benchmarks/discrete/transfer.md) for SmolLM2.
 The search minimizes the recorded time for a 1,536-token prompt and 24
-generated tokens. Memory is the device-wide peak during a process that
-also ran a second profile. The example rounds peaks up to whole MiB,
+generated tokens. The memory reading is the highest observed device-wide
+usage while the process ran both profiles. The [sampler](../benchmarks/llama_cpp/measure.py)
+waited 10 ms between readings, so it could miss shorter spikes.
+The example rounds peaks up to whole MiB,
 latencies to the nearest microsecond and process costs to milliseconds.
 
 - The original setting, ID 23, consumes the first slot. A local search tries
@@ -70,11 +72,15 @@ latencies to the nearest microsecond and process costs to milliseconds.
   These include both profiles. The check is an offline audit excluded from
   that cost. Reading a table on CPU takes a different amount of time.
 
-| Cap | Reference result for seed 42 | Interpretation |
-|---|---|---|
-| 737 MiB | ID 9, 196.757 ms and 691 MiB on the second pass | The baseline needs 767 MiB. A speed payback comparison is undefined. |
-| 800 MiB | ID 11, 129.981 ms versus 134.625 ms for ID 23 | Both fit. Compare the projected savings with the cost of search. |
-| 600 MiB | No feasible setting visited | No winner or break-even estimate is reported. |
+The cap determines eligibility after measurement. Every trial consumes
+a slot, including settings that exceed the cap. A live search on a device
+with only the stated capacity could run out of memory during a trial.
+
+| Cap | Trials over cap | Highest observed peak in search | Check for seed 42 | Interpretation |
+|---|---|---|---|---|
+| 737 MiB | 5/20 | 809 MiB | ID 9, 196.757 ms and 691 MiB on the second pass | The baseline needs 767 MiB. A speed payback comparison is undefined. |
+| 800 MiB | 4/20 | 813 MiB | ID 11, 129.981 ms versus 134.625 ms for ID 23 | Both fit. Compare the projected savings with the cost of search. |
+| 600 MiB | 20/20 | 809 MiB | No feasible setting visited | No winner or break-even estimate is reported. |
 
 ```sh
 python -I examples/memory_budget.py --memory 800 --requests 20000

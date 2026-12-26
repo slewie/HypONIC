@@ -4,6 +4,7 @@ The rows come from benchmarks/discrete/smol.json, in grid ID order.
 Each recorded process ran PG1536+24 and PG128+96. We minimize the long
 request latency and charge the full original evaluation, including both
 profiles. Reading this table incurs no real GPU time or service charges.
+The cap filters results after each trial. A trial can exceed the cap.
 A full sweep needs 24 slots. If the grid fits your budget, comparing every
 row avoids missing a feasible setting.
 """
@@ -161,6 +162,12 @@ def report(study, requests):
         f"SmolLM2 replay | {memory} MiB cap | {len(trials)}/{SLOTS} slots | "
         f"{result.n_evals} evaluations | recorded search cost {cost / 1000:.3f} s"
     )
+    peaks = [t.constraints[0] for t in trials if t.constraints]
+    if peaks:
+        print(
+            f"Selection only | above cap {sum(p > memory for p in peaks)}/{len(peaks)} | "
+            f"highest observed peak {max(peaks)} MiB"
+        )
     if result.best_params is None:
         print("No feasible setting among the evaluated points.")
         return
@@ -190,7 +197,12 @@ def report(study, requests):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--memory", type=int, default=737, help="peak device MiB")
+    parser.add_argument(
+        "--memory",
+        type=int,
+        default=737,
+        help="maximum observed device MiB for selection",
+    )
     parser.add_argument("--requests", type=int, default=20000, help="serial requests")
     parser.add_argument("--journal", help="SQLite file to create or reopen")
     parser.add_argument("--run-id", help="new name to reuse deterministic cached rows")
