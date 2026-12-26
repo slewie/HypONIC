@@ -4,6 +4,30 @@ This experiment prices a tuning decision for 1,000 sequential requests on one wa
 CPU. Each request retrieves the exact highest inner product document per query.
 The data are generated locally. No model or service is required.
 
+**[Results](results.md) · [Paired paths](pairs.csv) · [Control log](evaluation/README.md)**
+
+Keep ordinary selection for this workload. At 20 calls local reached the
+held-out target in 57/84 paths with either choice. All 57 paths that tried
+a good ID selected one already. Changing how candidates are proposed could
+affect the other 27 paths. Repeating the same finalists cannot reach an
+unseen ID. The 17.66% cutoff fired on every path across all methods.
+The experiment mainly compares fixed repeats with two additional proposals.
+
+At full budget ordinary TPE reached the target on 84/84 paths and had a
+lower mean total bill than ordinary local for 1,000 requests. Its average
+search cost was 79.79 ms versus 42.03 ms. At 55 ms the target counts were
+56/84 for TPE and 57/84 for local. Each method's misses at that deadline
+came from a single shared starting pair (seed 17, IDs 14 and 34). The same
+three starts are reused across blocks. A one-path margin gives little
+evidence about other starts. The full grid also fits this small problem
+and costs less to search than ordinary TPE here.
+
+A direct test of the adaptive switch needs independent calibration under
+the same warm-up schedule, evidence on development data that both branches
+occur, and a fresh locked evaluation. At this scale another two development
+and 28 evaluation blocks have a combined cap of five CPU wall-clock minutes
+plus calibration. No claim extends to other processors, llama.cpp or GPU kernels.
+
 ## Registered design
 
 [Protocol v1](protocol.json) fixes the choices below before the evaluation.
@@ -95,6 +119,16 @@ data. Choose an unused output path for a new run.
 python -m benchmarks.noisy.run --series development --output scratch-dev
 python -m benchmarks.noisy.analysis development scratch-dev --audit --csv dev.csv
 python -m benchmarks.noisy.analysis development benchmarks/noisy/development --audit
+```
+
+Rebuild the checked-in evaluation with the first two commands below.
+The last two commands collect and summarize new measurements in separate directories.
+
+```sh
+python -m benchmarks.noisy.analysis evaluation benchmarks/noisy/evaluation --audit --csv paths.csv
+python -m benchmarks.noisy.report benchmarks/noisy/evaluation benchmarks/noisy
+python -m benchmarks.noisy.run --series evaluation --output scratch-eval
+python -m benchmarks.noisy.analysis evaluation scratch-eval --csv fresh.csv
 ```
 
 [Development table](development/table.md) uses two blocks. Each JSONL line

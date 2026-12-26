@@ -8,7 +8,7 @@ from threadpoolctl import threadpool_limits
 from benchmarks.noisy.calibrate import estimate
 from benchmarks.noisy.workload import BASE, CAP, GRID, Workload, retrieve
 
-pytestmark = pytest.mark.unit
+pytestmark = pytest.mark.integration
 ROOT = Path(__file__).parents[1] / "benchmarks" / "noisy"
 
 
@@ -224,3 +224,52 @@ def test_locked_series_rejects_replaced_block_and_changed_id(tmp_path):
     )
     with pytest.raises(ValueError, match="schedule|tile"):
         read_series(root, "development")
+
+
+@pytest.mark.slow
+def test_evaluation_report_rebuilds_and_primary_includes_failed_transfers(tmp_path):
+    import csv
+    from xml.etree import ElementTree
+
+    from benchmarks.noisy.report import build, primary
+
+    directory = ROOT / "evaluation"
+    rows = build(directory, tmp_path)
+    for name in ("blocks.svg", "results.md", "pairs.csv"):
+        assert (tmp_path / name).read_text(encoding="utf-8") == (ROOT / name).read_text(
+            encoding="utf-8"
+        )
+    ElementTree.parse(tmp_path / "blocks.svg")
+    with (tmp_path / "pairs.csv").open() as file:
+        paired = list(csv.DictReader(file))
+    assert len(paired) == 84
+    # Block 0, seed 17. The chosen ID is unchanged, so only C differs.
+    assert int(paired[0]["benefit_ns"]) == (36_668_600 + 4_112_900) - (
+        35_110_000 + 3_941_100
+    )
+    arm = next(
+        r
+        for r in rows
+        if (r["method"], r["rule"], r["mode"]) == ("local", "adaptive", "calls")
+    )
+    arm.update(winner=None, saving=-arm["cost"], fallback=True)
+    pairs, blocks, _ = primary(rows)
+    assert len(blocks) == 28 and pairs[0]["benefit_ns"] == -arm["cost"] - 342_218_500
+    rows.remove(arm)
+    with pytest.raises(ValueError, match="Incomplete primary"):
+        primary(rows)
+
+
+def test_time_cap_stops_before_validation_and_prevents_partial_report(
+    tmp_path, monkeypatch
+):
+    from benchmarks.noisy.analysis import read_series
+    from benchmarks.noisy.run import PLAN, collect
+
+    monkeypatch.setitem(PLAN["development"], "seconds", 0)
+    output = tmp_path / "stopped"
+    with pytest.raises(SystemExit, match="Time cap"):
+        collect("development", output)
+    assert not (output / "validation.jsonl").exists()
+    with pytest.raises(ValueError, match="Incomplete search after 0/2"):
+        read_series(output, "development")

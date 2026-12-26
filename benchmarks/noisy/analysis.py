@@ -46,6 +46,12 @@ def strip_times(obj):
 
 
 def read_series(directory, series, audit=False):
+    stopped = directory / "incomplete.json"
+    if stopped.exists():
+        state = json.loads(stopped.read_text())
+        raise ValueError(
+            f"Incomplete {state['phase']} after {state['completed']}/{PLAN[series]['blocks']} blocks"
+        )
     meta = json.loads((directory / "manifest.json").read_text())
     frozen = directory / "frozen.json"
     plan = PLAN[series]
