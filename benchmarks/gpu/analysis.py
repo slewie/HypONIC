@@ -17,7 +17,7 @@ from .protocol import (
     grid,
 )
 from .provenance import load_series
-from .validation import check_path, number, require, verify
+from .validation import check_device, check_monitor, check_path, number, require, verify
 
 
 def references(rows, eligible):
@@ -34,6 +34,11 @@ def references(rows, eligible):
     require(
         [(r["seed"], r["tile"]) for r in rows] == order, "Unexpected verification order"
     )
+    for seed in SEEDS:
+        block = [r for r in rows if r["seed"] == seed]
+        if "device" in block[0]:
+            check_device(block[0]["device"])
+        check_monitor(block, required="device" in block[0])
     for row in rows:
         require(
             type(row["seed"]) is int
@@ -64,6 +69,9 @@ def inspect_run(run, times, eligible, scale):
     )
     require(number(run["ms"]) and run["ms"] > 0, "Invalid search time")
     trials = run["trials"]
+    if "device" in run:
+        check_device(run["device"])
+    check_monitor(trials, required="device" in run)
     require(
         all(type(t["tile"]) is int for t in trials)
         and (run["winner"] is None or type(run["winner"]) is int),

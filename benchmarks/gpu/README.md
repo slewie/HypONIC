@@ -56,6 +56,7 @@ python -m benchmarks.gpu.figures "$out"
 python -m benchmarks.gpu.activity benchmarks/gpu/diagnostics
 python -m benchmarks.gpu.profile_report "$out/repeat"
 python -m benchmarks.gpu.repeat "$out"
+python -m benchmarks.gpu.sensitivity "$out"
 ```
 
 ### Log identity
@@ -126,6 +127,15 @@ Treat seeds as descriptive repeats on one device. Use torch.mm as a separate
 speed reference. Freeze winners before transfer, then retune exhaustively.
 Break-even calls = ceil(extra setup time / positive time saved per call).
 No saving means no finite break-even.
+
+For new measurements the monitor samples GPU temperature, clock and
+utilization before each search, transfer evaluation and verification block.
+Unsupported readings carry an explicit reason. Ordered positions and a
+torch.mm reference after each group of four evaluations and the remaining
+tail expose drift. Those reference calls inside search count toward elapsed
+setup time. They never enter optimizer feedback. Fresh logs therefore have
+different overhead from the archived timing series. Score verification
+after selection is diagnostic and never changes the winner.
 
 ## B. When does running the swarm on the device help?
 

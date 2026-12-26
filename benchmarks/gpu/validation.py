@@ -58,10 +58,18 @@ def verify(row, *, cold=False, elapsed=None):
             number(row["us"]) and row["us"] == median(row["device_us"]), "Invalid score"
         )
         minimum += max(sum(row["host_us"]), sum(row["device_us"])) * REPLAYS / 1000
+    if "reference" in row:
+        ref = row["reference"]
+        minimum += (
+            ref.get("first_ms", 0)
+            + max(sum(ref.get("host_us", ())), sum(ref.get("device_us", ())))
+            * REPLAYS
+            / 1000
+        )
     if elapsed is not None:
         # Rounded cumulative endpoints, first launch and seven averaged samples.
         require(
-            number(elapsed) and elapsed > 0 and elapsed + 0.0002 >= minimum,
+            number(elapsed) and elapsed > 0 and elapsed + 0.0003 >= minimum,
             "Impossible trial duration",
         )
 
@@ -92,3 +100,36 @@ def check_path(scale, method, seed, path):
 
     search(method, scale, seed, answer)
     require(cursor == len(path), "Unexpected extra proposals")
+
+
+def check_monitor(rows, *, required=False):
+    """Previous archives have no adjacent reference. Never invent one."""
+    if not required and all(
+        "position" not in row and "reference" not in row for row in rows
+    ):
+        return
+    for i, row in enumerate(rows, 1):
+        require(
+            type(row.get("position")) is int and row["position"] == i,
+            "Unexpected execution order",
+        )
+        due = i % 4 == 0 or i == len(rows)
+        require(("reference" in row) == due, "Missing or misplaced reference")
+        if due:
+            verify(row["reference"])
+
+
+def check_device(state):
+    require(
+        type(state.get("utc_ns")) is int and state["utc_ns"] > 0,
+        "Invalid device timestamp",
+    )
+    if "unavailable" in state:
+        require(bool(state["unavailable"]), "Missing telemetry reason")
+        return
+    require(
+        all(type(state.get(k)) is int for k in ("temperature_c", "sm_mhz", "busy_pct"))
+        and state["sm_mhz"] >= 0
+        and 0 <= state["busy_pct"] <= 100,
+        "Invalid device state",
+    )

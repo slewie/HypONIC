@@ -9,6 +9,7 @@ import optuna
 
 from hyponic import Study
 
+from .monitor import device_state, observe
 from .protocol import BUDGET, METHODS, SEEDS, SHARED_BYTES, SOURCES, Tile, grid, space
 from .provenance import store_series
 
@@ -128,16 +129,20 @@ def tune(op, kernel, scale, method, seed, mode):
     indices = {tile: i for i, tile in enumerate(grid(scale))}
     trials = []
 
+    total = len(tiles) if method == "autotune" else BUDGET[scale]
+
     def record(tile, origin, result):
-        trials.append(
-            dict(tile=indices[tile], origin=origin, elapsed_ms=ms(start), **result)
-        )
+        row = dict(tile=indices[tile], origin=origin, **result)
+        observe(op, row, len(trials) + 1, total)
+        row["elapsed_ms"] = ms(start)
+        trials.append(row)
         return result["us"]
 
     def evaluate(tile, origin):
         return record(tile, origin, op.evaluate(kernel, tile))
 
     Random(seed).shuffle(tiles)
+    state = device_state()
     torch.cuda.synchronize()
     start = perf_counter()
     if method == "autotune":
@@ -161,6 +166,7 @@ def tune(op, kernel, scale, method, seed, mode):
         winner=winner,
         trials=trials,
         reason=reason,
+        device=state,
     )
 
 
@@ -177,9 +183,14 @@ def check_grid(shape, scale, kernel):
         op = Product(*inputs(shape, 1000 + seed))
         indices = [i for i, t in enumerate(grid(scale)) if t in allowed(scale)] + [None]
         Random(1000 + seed).shuffle(indices)
-        for i in indices:
+        state = device_state()
+        for index, i in enumerate(indices, 1):
             result = op.baseline() if i is None else op.evaluate(kernel, grid(scale)[i])
-            rows.append(dict(seed=seed, tile=i, **result))
+            row = dict(seed=seed, tile=i, **result)
+            if index == 1:
+                row["device"] = state
+            observe(op, row, index, len(indices))
+            rows.append(row)
     return rows
 
 

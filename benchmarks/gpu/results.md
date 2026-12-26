@@ -56,6 +56,10 @@ vs 54.592 µs). The small source was much faster for both implementations
 the 5% target. The two sets of timings measure sensitivity to session
 conditions on a laptop with uncontrolled clocks. They do not give ten
 independent search seeds. Absolute break-even counts are illustrative.
+The [two-session sensitivity tables](data/sensitivity.md) reuse the original
+setup costs. For example, cold TPE on the small source goes from 3.26
+to 7.87 million calls. Three of five cold IWPSO choices save time in
+the repeat, compared with zero in the original session.
 
 ## 2. Running IWPSO in batches
 

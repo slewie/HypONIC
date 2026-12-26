@@ -9,7 +9,7 @@ from time import perf_counter
 from .analysis import inspect_run, references, summary
 from .protocol import HOLDOUT, METHODS, SEEDS, grid
 from .provenance import frozen_selection, load_series, store_series
-from .validation import require, verify
+from .validation import check_device, check_monitor, require, verify
 
 
 def break_even(setup_ms, baseline_us, selected_us):
@@ -33,6 +33,7 @@ def frozen(folder, scale):
 
 def transfer(folder, scale):
     from .kernel import Product, inputs, isolated_kernel
+    from .monitor import device_state, observe
     from .tune import check_grid, ms, tune
 
     _, _, ids, _ = frozen(folder, scale)
@@ -43,8 +44,11 @@ def transfer(folder, scale):
     carried = []
     for i in ids:
         with isolated_kernel() as fresh:
+            state = device_state()
             start = perf_counter()
             measurement = op.evaluate(fresh, tiles[i])
+            measurement["device"] = state
+            observe(op, measurement, 1, 1)
             carried.append(dict(tile=i, ms=ms(start), **measurement))
     with isolated_kernel() as fresh:
         retuned = tune(op, fresh, scale, "autotune", 0, "cold")
@@ -57,6 +61,34 @@ def payback(values, expected=None):
         return f"unavailable ({len(values)}/{expected} valid)"
     finite = [v for v in values if v is not None]
     return f"{median(finite):,.0f} ({len(finite)}/{len(values)})" if finite else "never"
+
+
+def verified_transfer(folder, scale, ids, eligible):
+    shape = HOLDOUT[scale]
+    log = load_series(folder, "transfer", scale)
+    require(
+        tuple(log["shape"]) == shape and [r["tile"] for r in log["carried"]] == ids,
+        "Wrong transfer cohort",
+    )
+    costs = {}
+    for row in log["carried"]:
+        if "device" in row:
+            check_device(row["device"])
+            check_monitor([row], required=True)
+        verify(row, cold=True, elapsed=row["ms"])
+        require(
+            0 < row["ms"] < float("inf"),
+            "Invalid transferred tile",
+        )
+        if row["us"] is not None:
+            costs[row["tile"]] = row["ms"]
+    times = references(log["checks"], eligible)
+    require(
+        log["retuned"]["method"] == "autotune" and log["retuned"]["mode"] == "cold",
+        "Wrong baseline",
+    )
+    baseline = inspect_run(log["retuned"], times, eligible, scale)
+    return times, costs, baseline, log["checks"]
 
 
 def render(folder):
@@ -81,26 +113,7 @@ def render(folder):
     ]
     for scale, shape in HOLDOUT.items():
         source, table, ids, eligible = frozen(folder, scale)
-        log = load_series(folder, "transfer", scale)
-        require(
-            tuple(log["shape"]) == shape and [r["tile"] for r in log["carried"]] == ids,
-            "Wrong transfer cohort",
-        )
-        costs = {}
-        for row in log["carried"]:
-            verify(row, cold=True, elapsed=row["ms"])
-            require(
-                0 < row["ms"] < float("inf"),
-                "Invalid transferred tile",
-            )
-            if row["us"] is not None:
-                costs[row["tile"]] = row["ms"]
-        times = references(log["checks"], eligible)
-        require(
-            log["retuned"]["method"] == "autotune" and log["retuned"]["mode"] == "cold",
-            "Wrong baseline",
-        )
-        baseline = inspect_run(log["retuned"], times, eligible, scale)
+        times, costs, baseline, checks = verified_transfer(folder, scale, ids, eligible)
         valid = set(costs) & set(times)
         outcome = (
             f"Exhaustive winner {baseline['winner']} took {baseline['us']:.3f} µs"
