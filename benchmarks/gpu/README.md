@@ -80,7 +80,13 @@ in torch.mm. Uniform [-1,1] inputs, fixed seed for tuning, new draws for
 verification. Also test zero, signed extremes, NaN and infinity rejection
 and incomplete tiles. Reject nonfinite or missing output and any element
 outside atol=0.02, rtol=0.01 against torch.mm with identical operands.
-Check every candidate before timing. A failed trial consumes a slot.
+Check the eager output and replay the captured graph into a poisoned
+buffer before and after timing. Validation is outside CUDA event pairs
+and inside the search clock. Failed calls consume slots. If all first four
+calls fail, every budgeted method stops with invalid_start and four paid
+misses. Exhaustive search completes the grid and reports empty_grid if
+no tile qualifies. Missing winners count as misses and make payback
+unavailable. The offline control skips incomplete timing grids.
 
 | Grid | Source M,N,K | Transfer M,N,K | Proposals | Exhaustive |
 |---|---|---|---:|---:|

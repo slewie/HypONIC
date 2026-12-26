@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 from statistics import median
 
-from .analysis import references
+from .analysis import fastest, references
 from .protocol import HOLDOUT, METHODS, SEEDS, SLOWDOWN, SOURCES
 from .provenance import frozen_selection, load_series, store_series
 from .transfer import frozen
@@ -20,8 +20,7 @@ def collect(folder):
             with isolated_kernel() as kernel:
                 op = Product(*inputs(shape, 42))
                 for tile in allowed(scale):
-                    if op.evaluate(kernel, tile)["error"]:
-                        raise RuntimeError("Repeat verification failed")
+                    op.evaluate(kernel, tile)
                 checks = check_grid(shape, scale, kernel)
             store_series(folder / "repeat", name, checks, scale)
             print(name, scale, flush=True)
@@ -44,15 +43,18 @@ def render(folder):
             _, table, _, eligible = frozen(folder, scale)
             data = load_series(folder / "repeat", name, scale)
             times = references(data, eligible)
-            best = min(v for i, v in times.items() if i is not None)
-            cols = [name + " " + scale, f"{times[None]:.3f}", f"{best:.3f}"]
+            best = fastest(times)
+            cols = [
+                name + " " + scale,
+                f"{times[None]:.3f}",
+                f"{best:.3f}" if best else "—",
+            ]
             for method in METHODS:
                 ids = [table["cold", method, s]["winner"] for s in SEEDS]
-                if None in ids or any(i not in times for i in ids):
-                    raise ValueError("Missing or invalid frozen winner")
-                winners = [times[i] for i in ids]
+                winners = [times[i] for i in ids if i is not None and i in times]
                 count = sum(v <= SLOWDOWN * best for v in winners)
-                cols.append(f"{median(winners):.3f} ({count}/5)")
+                value = f"{median(winners):.3f}" if len(winners) == len(SEEDS) else "—"
+                cols.append(f"{value} ({count}/5)")
             lines.append("| " + " | ".join(cols) + " |")
     return "\n".join(lines) + "\n"
 

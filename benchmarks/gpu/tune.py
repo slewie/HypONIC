@@ -49,6 +49,7 @@ def search(method, scale, seed, evaluate, *, initial=(), repair=True, width=1):
     remaining = allowed(scale)
     rng = Random(seed)
     failed = optuna.trial.TrialState.FAIL
+    valid = False
     for start in range(0, budget, width):
         pending = []
         for i in range(start, min(start + width, budget)):
@@ -67,6 +68,7 @@ def search(method, scale, seed, evaluate, *, initial=(), repair=True, width=1):
             pending.append((trial, tile, origin, proposal))
         for trial, tile, origin, proposal in pending:
             value = evaluate(tile, origin)
+            valid |= value is not None
             if tile == proposal and value is not None:
                 study.tell(trial, value)
             else:
@@ -80,7 +82,13 @@ def search(method, scale, seed, evaluate, *, initial=(), repair=True, width=1):
                             value=value,
                         )
                     )
+        if start + width == 4 and not valid:
+            break
     return study
+
+
+class _EmptyGrid(Exception):
+    """Stop the native tuner before it relaunches an invalid winner."""
 
 
 def native(op, kernel, tiles, record):
@@ -89,17 +97,25 @@ def native(op, kernel, tiles, record):
     from .kernel import config
 
     configs = [config(tile) for tile in tiles]
-    order = iter(tiles)
+    order = iter(enumerate(tiles, 1))
+    valid = False
 
     def timer(call, quantiles):
-        tile = next(order)
+        nonlocal valid
+        index, tile = next(order)
         value = record(tile, "grid", op.measure(call))
+        valid |= value is not None
+        if index == len(tiles) and not valid:
+            raise _EmptyGrid
         return [float("inf") if value is None else value] * len(quantiles)
 
     tuner = triton.autotune(configs=configs, key=["M", "N", "K"], do_bench=timer)(
         kernel
     )
-    op.launch(tuner)
+    try:
+        op.launch(tuner)
+    except _EmptyGrid:
+        return None
     if list(tuner.configs_timings) != configs:
         raise RuntimeError("Unexpected autotuner order")
     return tiles[configs.index(tuner.best_config)]
@@ -134,8 +150,17 @@ def tune(op, kernel, scale, method, seed, mode):
     winner = min(valid, key=lambda r: r["us"])["tile"] if valid else None
     if method == "autotune" and valid and winner != indices[selected]:
         raise RuntimeError("Unexpected native winner")
+    reason = (
+        None if valid else ("empty_grid" if method == "autotune" else "invalid_start")
+    )
     return dict(
-        method=method, seed=seed, mode=mode, ms=elapsed, winner=winner, trials=trials
+        method=method,
+        seed=seed,
+        mode=mode,
+        ms=elapsed,
+        winner=winner,
+        trials=trials,
+        reason=reason,
     )
 
 
@@ -176,7 +201,8 @@ def run(scale):
     )
     # Warm the runtime and graph machinery without populating a method's cache.
     with isolated_kernel() as prime:
-        if op.evaluate(prime, allowed(scale)[0])["error"] or op.baseline()["error"]:
+        op.evaluate(prime, allowed(scale)[0])
+        if op.baseline()["error"]:
             raise RuntimeError("GPU preflight failed")
     with isolated_kernel() as warm:
         data["preheat"] = [op.evaluate(warm, t) for t in allowed(scale)]

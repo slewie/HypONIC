@@ -51,13 +51,24 @@ def references(rows, eligible):
         samples = [r["us"] for r in rows if r["tile"] == i]
         if None not in samples:
             result[i] = median(samples)
-    require(None in result and len(result) > 1, "Missing reference")
+    require(None in result, "Missing torch reference")
     return result
+
+
+def fastest(times):
+    return min((v for k, v in times.items() if k is not None), default=0)
 
 
 def inspect_run(run, times, eligible, scale):
     trials = run["trials"]
     count = len(eligible) if run["method"] == "autotune" else BUDGET[scale]
+    reason = None
+    if run["method"] != "autotune" and not any(r["us"] is not None for r in trials[:4]):
+        count = 4
+        reason = "invalid_start"
+    elif not any(r["us"] is not None for r in trials):
+        reason = "empty_grid"
+    require(run.get("reason") == reason, "Wrong stopping reason")
     ids = {t["tile"] for t in trials}
     require(
         len(ids) == len(trials) == count and ids <= eligible,
@@ -66,7 +77,7 @@ def inspect_run(run, times, eligible, scale):
     valid = [r for r in trials if r["us"] is not None]
     winner = min(valid, key=lambda r: r["us"])["tile"] if valid else None
     require(run["winner"] == winner, "Inconsistent selection")
-    limit = min(v for k, v in times.items() if k is not None) * SLOWDOWN
+    limit = fastest(times) * SLOWDOWN
     first = None
     last = builds = 0
     for i, r in enumerate(trials, 1):
@@ -83,6 +94,8 @@ def inspect_run(run, times, eligible, scale):
     us = times.get(winner) if winner is not None else None
     return dict(
         first=first,
+        calls=len(trials),
+        reason=reason,
         success=us is not None and us <= limit,
         us=us,
         builds=builds,
@@ -145,7 +158,7 @@ def render(folder):
     for scale in SOURCES:
         data = load_series(folder, "source", scale)
         times, table = summary(data, scale)
-        best = min((i for i in times if i is not None), key=times.get)
+        best = min((i for i in times if i is not None), key=times.get, default=None)
         n = sum(not t["excluded"] for t in data["grid"])
         label = (
             "Measured grid minimum"
@@ -156,7 +169,12 @@ def render(folder):
             [
                 f"## {scale.title()} · {n}/{len(data['grid'])} eligible",
                 "",
-                f"{label} {times[best]:.3f} µs (tile {best}), torch.mm {times[None]:.3f} µs. "
+                (
+                    f"{label} {times[best]:.3f} µs (tile {best}), "
+                    if best is not None
+                    else "No valid tile, "
+                )
+                + f"torch.mm {times[None]:.3f} µs. "
                 f"Verified {len(times) - 1}/{n} tiles.",
                 "",
                 "| Cache | Method | Calls/run | Builds | Failures | Hits | First hit | Selected | Winner IDs | Search ms | Kernel µs |",
@@ -170,7 +188,7 @@ def render(folder):
             cols = [
                 mode,
                 method,
-                n if method == "autotune" else BUDGET[scale],
+                ", ".join(str(v) for v in sorted({r["calls"] for r in rows})),
                 sum(r["builds"] for r in rows),
                 sum(r["failed"] for r in rows),
                 len(hits),

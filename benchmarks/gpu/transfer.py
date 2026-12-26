@@ -51,7 +51,9 @@ def transfer(folder, scale):
     return dict(shape=shape, carried=carried, retuned=retuned, checks=checks)
 
 
-def payback(values):
+def payback(values, expected=None):
+    if expected is not None and len(values) < expected:
+        return f"unavailable ({len(values)}/{expected} valid)"
     finite = [v for v in values if v is not None]
     return f"{median(finite):,.0f} ({len(finite)}/{len(values)})" if finite else "never"
 
@@ -89,27 +91,33 @@ def render(folder):
         for row in log["carried"]:
             verify(row)
             require(
-                row["us"] is not None and 0 < row["ms"] < float("inf"),
+                0 < row["ms"] < float("inf"),
                 "Invalid transferred tile",
             )
-            costs[row["tile"]] = row["ms"]
+            if row["us"] is not None:
+                costs[row["tile"]] = row["ms"]
         times = references(log["checks"], eligible)
         require(
             log["retuned"]["method"] == "autotune" and log["retuned"]["mode"] == "cold",
             "Wrong baseline",
         )
         baseline = inspect_run(log["retuned"], times, eligible, scale)
-        require(
-            baseline["us"] is not None and all(i in times for i in ids),
-            "Failed verification",
+        valid = set(costs) & set(times)
+        outcome = (
+            f"Exhaustive winner {baseline['winner']} took {baseline['us']:.3f} µs"
+            if baseline["us"] is not None
+            else "No verified exhaustive winner"
+        )
+        status = (
+            f"All {len(ids)} unique source winners passed the holdout checks."
+            if ids and len(valid) == len(ids)
+            else f"{len(valid)}/{len(ids)} transferred tiles verified. Missing comparisons are unavailable."
         )
         lines.extend(
             [
                 f"## {scale.title()} · {shape}",
                 "",
-                f"Holdout torch.mm {times[None]:.3f} µs. Exhaustive winner {baseline['winner']} "
-                f"took {baseline['us']:.3f} µs after {baseline['ms']:.1f} ms of search. "
-                f"All {len(ids)} unique source winners passed the holdout checks.",
+                f"Holdout torch.mm {times[None]:.3f} µs. {outcome} after {baseline['ms']:.1f} ms of search. {status}",
                 "",
                 "| Source | Source vs torch calls | Transfer µs | Setup ms | Transfer vs torch calls | Retune vs transfer calls |",
                 "|---|---:|---:|---:|---:|---:|",
@@ -117,17 +125,26 @@ def render(folder):
         )
         for method in METHODS:
             rows = [table["cold", method, s] for s in SEEDS]
-            require(all(r["us"] is not None for r in rows), "Missing source winner")
-            wins = [r["winner"] for r in rows]
-            src = [break_even(r["ms"], source[None], r["us"]) for r in rows]
-            carry = [break_even(costs[i], times[None], times[i]) for i in wins]
-            retune = [
-                break_even(baseline["ms"] - costs[i], times[i], baseline["us"])
-                for i in wins
+            wins = [r["winner"] for r in rows if r["winner"] in valid]
+            src = [
+                break_even(r["ms"], source[None], r["us"])
+                for r in rows
+                if r["us"] is not None
             ]
+            carry = [break_even(costs[i], times[None], times[i]) for i in wins]
+            retune = (
+                []
+                if baseline["us"] is None
+                else [
+                    break_even(baseline["ms"] - costs[i], times[i], baseline["us"])
+                    for i in wins
+                ]
+            )
+            latency = f"{median(times[i] for i in wins):.3f}" if wins else "—"
+            setup = f"{median(costs[i] for i in wins):.2f}" if wins else "—"
             lines.append(
-                f"| {method} | {payback(src)} | {median(times[i] for i in wins):.3f} | "
-                f"{median(costs[i] for i in wins):.2f} | {payback(carry)} | {payback(retune)} |"
+                f"| {method} | {payback(src, len(SEEDS))} | {latency} | "
+                f"{setup} | {payback(carry, len(SEEDS))} | {payback(retune, len(SEEDS))} |"
             )
         lines.append("")
     return "\n".join(lines)
