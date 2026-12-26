@@ -387,6 +387,15 @@ fell by 0.90 percentage points. The uncertainty interval crossed the allowed
 one-point drop. See the [full results](https://github.com/slewie/HypONIC/blob/main/benchmarks/routerbench/results.md)
 for the comparison with IWPSO, Random, Optuna TPE and exhaustive search.
 
+### Local inference tuning
+
+Run `python -m examples.llama_bench` from the repository root to read a synthetic
+throughput sample with the standard library. The separate
+[llama.cpp experiment](https://github.com/slewie/HypONIC/tree/main/benchmarks/llama_cpp)
+compares Random, Optuna TPE, GA, PSO and IWPSO on measured latency tables.
+It includes fresh checks on the GPU and a separate two-client server workload
+with limits on time to first content and memory.
+
 ### Running tests
 
 Install the test dependencies in a fresh virtual environment. From the

@@ -12,6 +12,8 @@ use `python -m benchmarks.report`. No downloads of datasets or credentials are n
 
 See [Offline routing on RouterBench](routerbench/README.md) for a separate
 experiment on model selection under cost and accuracy constraints.
+The [llama.cpp experiment](llama_cpp/README.md) measures local inference settings
+under memory limits and checks the cost of search on a second workload.
 
 ## Protocol
 
