@@ -1,5 +1,6 @@
 """Install each archive into its own disposable environment outside the checkout."""
 
+import os
 import platform
 import shutil
 import subprocess
@@ -120,7 +121,8 @@ def smoke(archive, work):
         f"Testing {archive.name} on {sys.platform} {platform.python_version()}",
         flush=True,
     )
-    env = venv.EnvBuilder(with_pip=True)
+    # Match python -m venv. Some POSIX builds locate libpython relative to the executable.
+    env = venv.EnvBuilder(with_pip=True, symlinks=os.name != "nt")
     env.create(work)
     python = env.ensure_directories(work).env_exe
 
