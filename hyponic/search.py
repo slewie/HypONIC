@@ -3,6 +3,8 @@
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, replace
+from fractions import Fraction
+from math import isfinite, ulp
 from time import perf_counter
 
 import numpy as np
@@ -14,6 +16,30 @@ from hyponic.optimizers.genetic_based.GA import GA
 from hyponic.optimizers.random_search import Random
 from hyponic.optimizers.swarm_based.PSO import IWPSO, PSO
 from hyponic.space import Space
+
+
+def _readings(values):
+    """Preserve integers and reject ambiguous or lossy telemetry."""
+    if not isinstance(values, (tuple, list, np.ndarray)):
+        raise ValueError("Expected a sequence of numeric readings")
+    result = []
+    for x in values:
+        if isinstance(x, (int, np.integer)) and not isinstance(x, bool):
+            result.append(int(x))
+        elif isinstance(x, (float, np.floating)) and isfinite(x) and float(x) == x:
+            result.append(float(x))
+        else:
+            raise ValueError("Expected finite integer or floating-point readings")
+    return tuple(result)
+
+
+def _excess(value, limit, scale):
+    # Compare before division. Rounding a positive excess to zero would make
+    # an ineligible point selectable and cache that mistake across searches.
+    if value <= limit:
+        return 0.0
+    delta = (Fraction(value) - Fraction(limit)) / Fraction(scale)
+    return max(ulp(0.0), float(delta))
 
 
 @dataclass(frozen=True)
@@ -60,7 +86,7 @@ class Trial:
     evaluated: bool | None = None
     source: str = "optimizer"
     parents: tuple[int, ...] = ()
-    constraints: tuple[float, ...] = ()
+    constraints: tuple[int | float, ...] = ()
     violation: float | None = None
 
     @property
@@ -146,15 +172,9 @@ class Study:
             and bool(self._initial or self._forbidden)
             and not options.get("replace", False)
         )
-        self.limits = tuple(map(float, limits))
-        self.scales = (
-            (1.0,) * len(self.limits) if scales is None else tuple(map(float, scales))
-        )
-        if (
-            len(self.limits) != len(self.scales)
-            or not np.isfinite(self.limits).all()
-            or not all(np.isfinite(v) and v > 0 for v in self.scales)
-        ):
+        self.limits = _readings(limits)
+        self.scales = (1.0,) * len(self.limits) if scales is None else _readings(scales)
+        if len(self.limits) != len(self.scales) or not all(v > 0 for v in self.scales):
             raise ValueError(
                 "Expected finite limits and one positive scale per constraint"
             )
@@ -441,14 +461,14 @@ class Study:
         raw = ()
         if status == "completed" and self.limits:
             try:
-                raw = tuple(map(float, constraints))
+                raw = _readings(constraints)
                 violation = sum(
-                    max(0.0, (x - limit) / scale)
+                    _excess(x, limit, scale)
                     for x, limit, scale in zip(
                         raw, self.limits, self.scales, strict=True
                     )
                 )
-                if not np.isfinite(raw).all() or not np.isfinite(violation):
+                if not isfinite(violation):
                     raise ValueError
             except (TypeError, ValueError, OverflowError):
                 status, value, error = (

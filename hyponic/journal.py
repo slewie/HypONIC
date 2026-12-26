@@ -17,7 +17,7 @@ class Measurement:
 
     value: int | float
     cost: int
-    constraints: tuple[float, ...] = ()
+    constraints: tuple[int | float, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -154,7 +154,7 @@ class Journal:
             raise ValueError("seed must be a non-negative integer or None")
         if options.get("limits"):
             self._context = encode(
-                (self._context, options["limits"], options["scales"])
+                ("constraints-v2", self._context, options["limits"], options["scales"])
             )
         axes = [
             (k, "choice", d.values)

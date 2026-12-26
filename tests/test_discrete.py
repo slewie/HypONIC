@@ -432,3 +432,32 @@ def test_random_starts_and_exclusions_preserve_permutation(tmp_path):
     legacy = Study({"x": range(4)}, **opts)
     legacy.run(lambda p: 0)
     assert [t.params["x"] for t in legacy.trials] == [1, 2, 3, 0]
+
+
+def test_exact_limits_cache_and_scaled_excess(tmp_path):
+    import numpy as np
+
+    big = 2**53
+    opts = dict(method="local", seed=6, limits=(big, 0), scales=(1, 1e200), max_evals=3)
+
+    def loss(p):
+        return Measurement(
+            p["x"], 1, [(np.uint64(big + 1), 0), (big, 1e-200), (big, 0)][p["x"]]
+        )
+
+    for run, calls in (("original", 3), ("original", 3), ("cache", 0)):
+        with Journal(
+            tmp_path / "exact", versions=VERSIONS, run_id=run, deterministic=True
+        ) as j:
+            s = Study({"x": range(3)}, journal=j, **opts)
+            result = s.run(loss)
+            assert result.best_value == 2 and result.n_evals == calls
+            by_x = {t.params["x"]: t for t in s.trials}
+            assert by_x[0].constraints == (big + 1, 0) and by_x[0].violation == 1
+            assert not by_x[1].feasible and by_x[1].feedback > 0
+    for invalid in ("12", [True, 1], [1, "0"], {1: 2, 2: 3}):
+        s = Study({"x": [1]}, **opts)
+        assert s.run(lambda p: Measurement(0, 1, invalid)).n_failures == 1
+        assert s.trials[0].cost == 1
+    with pytest.raises(ValueError):
+        Study({"x": [0]}, limits="12")

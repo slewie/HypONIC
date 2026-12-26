@@ -68,7 +68,13 @@ result = study.run(lambda p: Measurement(10 - p["depth"], cost=2,
 assert result.best_params == {"depth": 4}
 ```
 
-Each reading must be at most its limit. Negate both reading and threshold for
+Each reading must be at most its limit. Pass a tuple, list or one-dimensional
+NumPy array of integers or finite binary64-compatible floats. Python integers
+retain their precision. Strings and booleans are invalid. Feasibility is decided
+before scaling. A positive excess too small for binary64 gets the smallest
+positive float for ranking. Overflow fails the measurement. Use a new run ID
+for constrained journals created before this change. Older constrained cache
+entries cannot establish the exact readings and are excluded. Negate both reading and threshold for
 a lower bound. Equivalently pass signed residuals with limits of zero. Rank feasible
 points by objective and other completed points by the sum of positive excesses
 divided by the corresponding scales (default 1). Legacy numerical optimizers
