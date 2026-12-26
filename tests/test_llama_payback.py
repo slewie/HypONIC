@@ -171,3 +171,63 @@ def test_frozen_search_and_duplicate_repair():
     tpe["proposal"]["tpe"][0][1] = 2
     with pytest.raises(ValueError, match="Optuna"):
         search.selections(data)
+
+
+def test_acceptance_blocks_are_paired_and_bound_to_selection(tmp_path):
+    import json
+    from shutil import copyfile
+
+    from benchmarks.llama_cpp.payback import acceptance as a
+    from benchmarks.llama_cpp.payback import holdout
+    from benchmarks.llama_cpp.payback import observations as o
+
+    locked, data = holdout.load(o.DATA)
+    keys = [r["key"] for r in data["runs"]]
+    blocks = [[k for k in keys if k["block"] == b] for b in range(s.BLOCKS)]
+    for b, group in enumerate(blocks):
+        assert len({k["inputs"] for k in group}) == 1
+        ids = [k["point"] for k in group]
+        assert ids.count(s.BASE) == 2 and len(set(ids)) == len(ids) - 1
+        if b % 2:
+            assert [k["label"] for k in group] == [
+                k["label"] for k in reversed(blocks[b - 1])
+            ]
+    assert len({k["inputs"] for k in keys}) == s.BLOCKS
+    paths = dict(locked["choices"], another=locked["choices"]["local-calls"])
+    assert len(list(holdout.schedule(paths))) == len(keys) == 30
+    rows = list(a.rows(data))
+    a.write_csv(tmp_path / "acceptance.csv", rows)
+    assert (tmp_path / "acceptance.csv").read_text() == (
+        o.DATA / "acceptance.csv"
+    ).read_text()
+    assert "22.37" in a.table(a.groups(rows))
+    with pytest.raises(ValueError, match="Missing acceptance block"):
+        a.groups(rows[1:])
+    for name in ("calibration.json", "search.json"):
+        copyfile(o.DATA / name, tmp_path / name)
+    data["parent"] = "stale"
+    (tmp_path / "holdout.json").write_text(
+        json.dumps(dict(data=data, digest=s.digest(data)))
+    )
+    with pytest.raises(ValueError, match="Wrong predecessor"):
+        holdout.load(tmp_path)
+
+
+def test_failed_acceptance_processes_keep_their_costs():
+    from benchmarks.llama_cpp.payback import acceptance as a
+    from benchmarks.llama_cpp.payback import holdout
+    from benchmarks.llama_cpp.payback import observations as o
+
+    _, data = holdout.load(o.DATA)
+    bad, over, missing = data["runs"][:3]
+    bad["wave"]["rows"][0]["answer"] = ""
+    over["vram"] = s.VRAM_MIB + 1
+    missing.update(status="memory", ram=None, vram=None)
+    records = list(a.rows(data))
+    assert [r["result"] for r in records[:3]] == ["answer", "memory", "memory"]
+    assert records[0]["correct"] == 31 and records[0]["end_p95_ms"] is None
+    assert (
+        records[2]["correct_per_second"] == 0
+        and records[2]["wall_ms"] == missing["wall"]
+    )
+    assert "5/6" in a.table(a.groups(records))

@@ -143,3 +143,22 @@ search collection used 154.987 s of 240 s. This adds 120.398 s on the first
 pass to 123.020 s on recovery, subtracting the first 18 process and journal
 charges that recovery reused. The eight-call comparison prices a standalone
 search with one preflight. It excludes the superseded pair for each method.
+
+
+## Fresh processes and documents
+
+The [acceptance trace](data/holdout.json) contains 30 launches in 101.367 s.
+Each of six blocks uses 32 new documents shared by all settings. Reverse
+the randomized launch order in the second block of each pair. A setting
+chosen more than once is measured once per block. The two default labels
+always get separate processes. The [process table](data/acceptance.csv)
+includes each launch position, p95s, peak memory and clock components.
+Rebuild it with the offline report below.
+
+All 960 measured responses matched the reference. All processes met both
+latency and memory limits. The local pick delivered 1.36 more correct
+orders/s on average than the primary default, ranging from −0.24 to +2.46.
+The second default itself ranged from −1.80 to +1.79 relative to the first.
+The six paired blocks are the units of comparison. The documents within
+a wave share one server. This tests a fresh template at the same concurrency
+and mix. It does not establish transfer to a different load or device.
