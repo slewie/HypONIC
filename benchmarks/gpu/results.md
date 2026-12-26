@@ -19,6 +19,16 @@ The unit of replication for selection is a search seed. Winners often
 repeat and share verification measurements. The counts describe these
 runs and do not establish a general ranking.
 
+The [selection audit](data/policies.md) traces the 14 successful TPE
+selections. Four were startup proposals and ten were uniform replacements
+for duplicates. The sampler still affects which tiles remain. In the large
+warm series, one of two IWPSO successes also came from repair. These counts
+compare complete policies. On shared exhaustive timing tables with the
+same four initial tiles and batch feedback, large warm IWPSO returned
+4/5 qualifying winners, Random 3/5 and TPE 2/5, both with paid duplicates
+and with repair. This offline control reuses measurements and contributes
+no new hardware runs.
+
 * **256 × 256 × 256.** With eight cold evaluations, IWPSO visited a
   qualifying tile in every run yet returned one in 0/5. TPE selected
   tile 3 in all five runs. At 8.736 µs against 9.664 µs for torch.mm,

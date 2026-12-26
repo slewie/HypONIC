@@ -46,6 +46,7 @@ Use `out=build/gpu` to analyze your own logs.
 ```bash
 out=benchmarks/gpu/data
 python -m benchmarks.gpu.analysis "$out"
+python -m benchmarks.gpu.policies "$out"
 python -m benchmarks.gpu.profile_report "$out"
 python -m benchmarks.gpu.transfer "$out"
 python -m benchmarks.gpu.figures "$out"

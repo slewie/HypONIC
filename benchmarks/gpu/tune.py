@@ -17,19 +17,21 @@ def allowed(scale):
     return [t for t in grid(scale) if t.shared_bytes <= SHARED_BYTES]
 
 
-def search(method, scale, seed, evaluate):
-    """Call evaluate(tile, origin) once per proposal and feed back the actual tile."""
+def search(method, scale, seed, evaluate, *, initial=(), repair=True, width=1):
+    """The hardware experiment uses defaults. Paired replay can override them."""
     axes = space(scale)
     budget = BUDGET[scale]
     if method in ("random", "iwpso"):
         study = Study(
             axes,
             method=method,
-            unique=True,
+            unique=repair,
+            initial=[asdict(t) for t in initial],
             population_size=4,
             seed=seed,
             max_evals=budget,
             forbidden=[asdict(t) for t in grid(scale) if t.shared_bytes > SHARED_BYTES],
+            **({"replace": True} if method == "random" and not repair else {}),
         )
         while not study.done:
             for trial in study.ask(4):
@@ -37,38 +39,48 @@ def search(method, scale, seed, evaluate):
                 study.tell(
                     trial.id, value, status="failed" if value is None else "completed"
                 )
-        return
-    if method != "tpe":
-        raise ValueError(method)
-    # Discard the unevaluated suggestion and teach TPE the repaired parameters.
+        return study
+    if method != "tpe" or width not in (1, 4):
+        raise ValueError("Invalid policy")
     sampler = optuna.samplers.TPESampler(seed=seed, n_startup_trials=4)
     study = optuna.create_study(sampler=sampler)
+    for t in initial:
+        study.enqueue_trial(asdict(t))
     remaining = allowed(scale)
     rng = Random(seed)
     failed = optuna.trial.TrialState.FAIL
-    for _ in range(budget):
-        trial = study.ask()
-        proposal = Tile(**{k: trial.suggest_categorical(k, v) for k, v in axes.items()})
-        tile = proposal if proposal in remaining else rng.choice(remaining)
-        remaining.remove(tile)
-        origin = (
-            "optimizer"
-            if tile == proposal
-            else ("forbidden" if proposal.shared_bytes > SHARED_BYTES else "duplicate")
-        )
-        value = evaluate(tile, origin)
-        if tile == proposal and value is not None:
-            study.tell(trial, value)
-        else:
-            study.tell(trial, state=failed)
-            if value is not None:
-                study.add_trial(
-                    optuna.trial.create_trial(
-                        params=asdict(tile),
-                        distributions=trial.distributions,
-                        value=value,
-                    )
+    for start in range(0, budget, width):
+        pending = []
+        for i in range(start, min(start + width, budget)):
+            trial = study.ask()
+            proposal = Tile(
+                **{k: trial.suggest_categorical(k, v) for k, v in axes.items()}
+            )
+            tile = proposal if proposal in remaining else rng.choice(remaining)
+            if repair:
+                remaining.remove(tile)
+            origin = "initial" if i < len(initial) else "optimizer"
+            if proposal != tile:
+                origin = (
+                    "forbidden" if proposal.shared_bytes > SHARED_BYTES else "duplicate"
                 )
+            pending.append((trial, tile, origin, proposal))
+        for trial, tile, origin, proposal in pending:
+            value = evaluate(tile, origin)
+            if tile == proposal and value is not None:
+                study.tell(trial, value)
+            else:
+                study.tell(trial, state=failed)
+                if value is not None:
+                    # Only the actually measured parameters receive a score.
+                    study.add_trial(
+                        optuna.trial.create_trial(
+                            params=asdict(tile),
+                            distributions=trial.distributions,
+                            value=value,
+                        )
+                    )
+    return study
 
 
 def native(op, kernel, tiles, record):
