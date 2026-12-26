@@ -336,3 +336,54 @@ def test_transfer_spare_slots_and_resume(tmp_path):
         assert [(t.params, t.parents) for t in rest.trials] == [
             (t.params, t.parents) for t in s.trials
         ]
+
+
+@pytest.mark.parametrize(
+    "method",
+    ["local", "random", "ga", "rank_ga", "discrete_ga", "memetic", "pso", "iwpso"],
+)
+def test_repeat_in_short_batch_keeps_unseen_points(tmp_path, method):
+    def journal():
+        return Journal(tmp_path / "short", versions=VERSIONS, cost_bound=1, max_cost=11)
+
+    def study(log, limit=11):
+        return Study(
+            {"x": range(3)},
+            seed=1,
+            unique=True,
+            method=method,
+            population_size=5,
+            max_evals=limit,
+            journal=log,
+        )
+
+    def issue(s):
+        for retry in (False, True, False):
+            (t,) = s.ask(repeat=retry)
+            s.tell(t.id, Measurement(-t.params["x"], 1))
+
+    with journal() as j:
+        s = study(j)
+        issue(s)
+        assert not s.done
+    with journal() as j:
+        s = study(j)
+        result = s.run(lambda p: Measurement(-p["x"], 1))
+        assert result.n_evals == j.budget.confirmed == 4 and result.best_value == -2
+        assert s.trials[1].source == "repeat"
+    uninterrupted = study(None, 5)
+    issue(uninterrupted)
+    assert uninterrupted.run(lambda p: -p["x"]) == result
+    assert [t.params for t in s.trials] == [t.params for t in uninterrupted.trials]
+
+
+def test_short_late_batch_repeated_until_budget():
+    s = Study({"x": range(7)}, method="local", seed=3, population_size=5, max_evals=9)
+    for t in s.ask(5):
+        s.tell(t.id, t.params["x"])
+    pending = s.ask(3, repeat=True)
+    assert len(pending) == 3
+    for t in reversed(pending):
+        s.tell(t.id, 0)
+    assert s.run(lambda p: 0).n_evals == 9
+    assert s.trials[-1].source == "neighbor"

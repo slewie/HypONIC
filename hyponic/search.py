@@ -210,11 +210,28 @@ class Study:
 
     def _prepare(self):
         if self._domain:
+            self._population = self._points
             self._points, self._sources = self._domain.prepare(
                 self._points,
                 self._initial[self._offset : self._offset + len(self._points)],
                 self.unique,
             )
+
+    def _repeat_slot(self, index, point):
+        # A retry displaces an unused proposal. An apparently final short
+        # batch must still issue it if both the budget and population allow.
+        size = len(self._points)
+        if size < self._solver._batch_size():
+            if size == len(self._population):
+                # Categorical policies can return fewer rows than requested.
+                self._population = np.vstack((self._points, self._points[index]))
+                self._solver.coords = self._population
+            self._points = self._population[: size + 1]
+            self._points[size] = self._points[index]
+            self._sources.append(self._sources[index])
+            if self._discrete:
+                self._solver.origins.append(self._solver.origins[index])
+        self._points[index] = point
 
     def _params(self, i, repeat):
         if self.unique and repeat and i:
@@ -282,7 +299,7 @@ class Study:
             point = self._domain.point(params)
             source = self._sources[index]
             if self.unique and repeat and i:
-                self._points[index] = point
+                self._repeat_slot(index, point)
                 source = "repeat"
             if self._discrete and source == "optimizer":
                 source, parents = self._solver.origins[index]

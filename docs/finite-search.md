@@ -19,7 +19,9 @@ do not create additional slots. The trial source records replacements as
 costs zero. In unique mode `ask(repeat=True)` remeasures the last issued configuration
 while the study is active (the first call issues the first proposal). This also
 allows an explicit retry of a known failure. Each repeat consumes a slot and its
-own confirmed charge. Outside unique mode the flag only bypasses the cache.
+own confirmed charge. If a repeat displaces an unused proposal in a shortened
+batch, that proposal moves to the end of the batch while budget remains.
+Outside unique mode the flag only bypasses the cache.
 An unknown attempt keeps its reservation and must be reconciled by ID. Redelivery
 of an already settled ID makes no charge. Run `python -m examples.finite_search`
 to compare cold and warm runs.
