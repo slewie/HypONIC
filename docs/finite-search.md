@@ -23,3 +23,28 @@ own confirmed charge. Outside unique mode the flag only bypasses the cache.
 An unknown attempt keeps its reservation and must be reconciled by ID. Redelivery
 of an already settled ID makes no charge. Run `python -m examples.finite_search`
 to compare cold and warm runs.
+
+
+## Local search
+
+`method="local"` defaults to unique proposals. Each batch explores unseen
+one-axis changes in random order around the best measured point, then the
+next best. Ties use the earliest trial ID. Singleton axes contribute no neighbors.
+Related choices such as a batch and microbatch pair move together. If no evaluated
+parent or neighbor is available, draw uniformly from remaining points.
+`unique=False` permits a supplied start with duplicates and revisits after exhaustion.
+Feedback enters the archive only once the entire batch has settled. Use
+`trial.source` and `trial.parents` to inspect the moves.
+
+Run `python -m examples.discrete_search` to see a move from an initial local
+minimum of 2 through a worse neighbor to 0. On the example's second grid,
+these are the best values with seed 18 and five proposals per batch.
+
+| Start | 10 calls | 20 calls |
+|---|---:|---:|
+| Independent draws | 1 | 0 |
+| Balanced axis permutations | 1 | 0 |
+
+Balanced startup shuffles each axis independently and cycles through its
+categories before repeating. Duplicate repair still applies. These two examples
+illustrate the search mechanics and do not estimate average performance.

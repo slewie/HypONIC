@@ -78,3 +78,59 @@ def test_replay_deduplication_repeat_and_reservations(tmp_path):
         assert Study(SPACE, journal=j, **opts).trials == s.trials
     with open_log() as j, pytest.raises(ValueError, match="Incompatible"):
         Study(SPACE, journal=j, **dict(opts, unique=False))
+
+
+def test_local_neighbors_and_balanced_start():
+    from hyponic.optimizers.discrete import neighbors
+
+    assert set(neighbors((0, 1, 0), ((0,), (0, 1, 2), (0, 1)))) == {
+        (0, 0, 0),
+        (0, 2, 0),
+        (0, 1, 1),
+    }
+    s = Study(
+        {"a": range(5), "pair": [(1, 1), (2, 2)]},
+        method="local",
+        seed=3,
+        max_evals=10,
+        population_size=5,
+        startup="balanced",
+    )
+    s.run(lambda p: p["a"])
+    assert {t.params["a"] for t in s.trials[:5]} == set(range(5))
+    assert all(t.source == "neighbor" for t in s.trials[5:])
+    assert len({encode(t.params) for t in s.trials}) == 10
+    assert s.trials[5].parents == (
+        next(t.id for t in s.trials[:5] if t.params["a"] == 0),
+    )
+
+
+def test_failed_starts_short_and_tied_batches():
+    s = Study(SPACE, method="local", seed=9, population_size=2, max_evals=7)
+    for t in s.ask(2):
+        s.tell(t.id, status="failed")
+    assert s.run(lambda p: 3).n_failures == 2
+    assert s.trials[2].source == "fallback" and len(s.trials) == 6
+    s = Study(SPACE, method="local", max_evals=1, initial=[{"x": 0, "y": 1}] * 3)
+    assert s.run(lambda p: 1).n_evals == 1
+
+
+def test_local_restart_mid_generation(tmp_path):
+    opts = dict(method="local", max_evals=6, seed=5, population_size=2)
+    full = Study(SPACE, **opts)
+    full.run(lambda p: 1)
+    with Journal(tmp_path / "local", versions=VERSIONS) as j:
+        s = Study(SPACE, journal=j, **opts)
+        for t in s.ask(2):
+            s.tell(t.id, 1)
+        a, b = s.ask(2)
+        s.tell(b.id, 1)
+    with Journal(tmp_path / "local", versions=VERSIONS) as j:
+        s = Study(SPACE, journal=j, **opts)
+        s.tell(a.id, 1)
+        s.run(lambda p: 1)
+
+        def path(study):
+            return [(t.params, t.parents, t.source) for t in study.trials]
+
+        assert path(s) == path(full)

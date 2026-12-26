@@ -9,6 +9,7 @@ import numpy as np
 
 from hyponic.finite import Domain
 from hyponic.journal import Measurement, encode, units
+from hyponic.optimizers.discrete import Local
 from hyponic.optimizers.genetic_based.GA import GA
 from hyponic.optimizers.random_search import Random
 from hyponic.optimizers.swarm_based.PSO import IWPSO, PSO
@@ -58,9 +59,10 @@ class Trial:
     repeat: bool = False
     evaluated: bool | None = None
     source: str = "optimizer"
+    parents: tuple[int, ...] = ()
 
 
-_METHODS = {"iwpso": IWPSO, "pso": PSO, "ga": GA, "random": Random}
+_METHODS = {"iwpso": IWPSO, "pso": PSO, "ga": GA, "random": Random, "local": Local}
 
 
 class Study:
@@ -74,7 +76,7 @@ class Study:
         max_evals=100,
         seed=None,
         journal=None,
-        unique=False,
+        unique=None,
         initial=(),
         **options,
     ):
@@ -88,6 +90,9 @@ class Study:
             raise ValueError("minimize requires minmax='min'")
         self._space = deepcopy(space if isinstance(space, Space) else Space(space))
         options.setdefault("epoch", int(max_evals))
+        self._discrete = issubclass(method, Local)
+        if unique is None:
+            unique = self._discrete
         if type(unique) is not bool:
             raise TypeError("unique must be a boolean")
         self.unique = unique
@@ -110,7 +115,7 @@ class Study:
         low, high = self._space.bounds
         self._domain = (
             Domain(self._space, self._solver.seed)
-            if self.unique or self._initial
+            if self.unique or self._initial or self._discrete
             else None
         )
         if self._domain:
@@ -124,8 +129,11 @@ class Study:
                 "ub": high,
                 "minmax": "min",
                 "space": self._space,
+                "domain": self._domain,
             }
         )
+        if self._discrete:
+            self._solver.unique = self.unique
         self._seeds = np.random.default_rng(
             np.random.SeedSequence(self._solver.seed).spawn(1)[0]
         )
@@ -158,6 +166,8 @@ class Study:
             trial = self._candidate(i, repeat)
             if trial.seed != seed or encode(trial.params) != params:
                 raise ValueError("Replayed trial differs from journal")
+            if "parents" in fields:
+                fields["parents"] = tuple(fields["parents"])
             self._apply(replace(trial, **fields))
         self._started = perf_counter()
         stop = self.journal.cost_stop()
@@ -200,6 +210,7 @@ class Study:
         if params is None:
             params = self._params(i, repeat)
         source = "optimizer"
+        parents = ()
         if self._domain:
             index = i - self._offset
             point = self._domain.point(params)
@@ -207,9 +218,16 @@ class Study:
             if self.unique and repeat and i:
                 self._points[index] = point
                 source = "repeat"
+            if self._discrete and source == "optimizer":
+                source, parents = self._solver.origins[index]
             self._domain.seen.add(point)
         return Trial(
-            i, params, int(self._seeds.integers(2**32)), repeat=repeat, source=source
+            i,
+            params,
+            int(self._seeds.integers(2**32)),
+            repeat=repeat,
+            source=source,
+            parents=parents,
         )
 
     def _stop_for_cost(self, *, replay=False):
@@ -381,8 +399,10 @@ class Study:
         if any(isinstance(v, int) and abs(v) > 2**53 for v in scores):
             solver._score_dtype = object
         initial = self._generation == 0
+        if self._discrete:
+            solver.observe(batch)
         if initial and failed == len(batch):
-            self.done = True
+            self.done = not self._discrete or not solver._run_epochs
         else:
             solver._finish_batch(self._points, scores, failed, initial)
             self.done = self._generation >= solver._run_epochs
