@@ -427,6 +427,14 @@ compares Random, Optuna TPE, GA, PSO and IWPSO on measured latency tables.
 It includes fresh checks on the GPU and a separate two-client server workload
 with limits on time to first content and memory.
 
+### GPU experiments
+
+From the repository checkout, the [GPU experiments](https://github.com/slewie/HypONIC/tree/main/benchmarks/gpu)
+compare Triton matrix product tuning with Random, IWPSO and Optuna TPE.
+A separate batch prototype measures the complete IWPSO search in NumPy
+and PyTorch. The GPU dependencies are optional and the prototype lives
+outside the installed library.
+
 ### Running tests
 
 Install the test dependencies in a fresh virtual environment. From the

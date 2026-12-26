@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="480" viewBox="0 0 840 480" role="img">
+<title>Full search time by population and dimension</title><desc>Steady-state milliseconds, logarithmic scale. Points show medians, lines show the range over five seeds.</desc>
+<rect width="100%" height="100%" fill="#f8fafc" rx="8"/>
+<g font-family="system-ui,sans-serif" fill="#192943" font-size="14">
+<text x="26" y="34" font-size="22" font-weight="600">Full search time by population and dimension</text>
+<text x="26" y="60">Steady-state milliseconds, logarithmic scale. Points show medians, lines show the range over five seeds.</text>
+<text x="179" y="101" fill="#206a86">● numpy</text>
+<text x="349" y="101" fill="#ae5028">● eager</text>
+<text x="519" y="101" fill="#258064">● compiled</text>
+<path d="M185.0 123 V438" stroke="#dce4ef"/>
+<text x="177.0" y="462" fill="#192943">0.1</text>
+<path d="M295.0 123 V438" stroke="#dce4ef"/>
+<text x="287.0" y="462" fill="#192943">1</text>
+<path d="M405.0 123 V438" stroke="#dce4ef"/>
+<text x="397.0" y="462" fill="#192943">10</text>
+<path d="M515.0 123 V438" stroke="#dce4ef"/>
+<text x="507.0" y="462" fill="#192943">100</text>
+<path d="M625.0 123 V438" stroke="#dce4ef"/>
+<text x="617.0" y="462" fill="#192943">1000</text>
+<path d="M735.0 123 V438" stroke="#dce4ef"/>
+<text x="727.0" y="462" fill="#192943">10000</text>
+<text x="23" y="156" fill="#192943">sphere 32×16</text>
+<path d="M314.63 136 H331.24" stroke="#206a86" stroke-width="2"/>
+<circle cx="318.07" cy="136" r="5" fill="#206a86"/>
+<path d="M437.85 151 H450.81" stroke="#ae5028" stroke-width="2"/>
+<circle cx="447.42" cy="151" r="5" fill="#ae5028"/>
+<path d="M409.63 166 H414.33" stroke="#258064" stroke-width="2"/>
+<circle cx="409.82" cy="166" r="5" fill="#258064"/>
+<text x="23" y="219" fill="#192943">sphere 256×64</text>
+<path d="M356.33 199 H363.72" stroke="#206a86" stroke-width="2"/>
+<circle cx="357.7" cy="199" r="5" fill="#206a86"/>
+<path d="M440.75 214 H448.48" stroke="#ae5028" stroke-width="2"/>
+<circle cx="442.74" cy="214" r="5" fill="#ae5028"/>
+<path d="M408.57 229 H413.45" stroke="#258064" stroke-width="2"/>
+<circle cx="411.31" cy="229" r="5" fill="#258064"/>
+<text x="23" y="282" fill="#192943">sphere 1024×128</text>
+<path d="M434.72 262 H438.9" stroke="#206a86" stroke-width="2"/>
+<circle cx="435.13" cy="262" r="5" fill="#206a86"/>
+<path d="M443.1 277 H445.53" stroke="#ae5028" stroke-width="2"/>
+<circle cx="444.15" cy="277" r="5" fill="#ae5028"/>
+<path d="M409.74 292 H411.88" stroke="#258064" stroke-width="2"/>
+<circle cx="410.22" cy="292" r="5" fill="#258064"/>
+<text x="23" y="345" fill="#192943">sphere 4096×256</text>
+<path d="M581.9 325 H587.54" stroke="#206a86" stroke-width="2"/>
+<circle cx="584.23" cy="325" r="5" fill="#206a86"/>
+<path d="M438.42 340 H528.89" stroke="#ae5028" stroke-width="2"/>
+<circle cx="443.3" cy="340" r="5" fill="#ae5028"/>
+<path d="M409.12 355 H411.89" stroke="#258064" stroke-width="2"/>
+<circle cx="410.58" cy="355" r="5" fill="#258064"/>
+<text x="23" y="408" fill="#192943">ensemble 256×64</text>
+<path d="M432.44 388 H439.22" stroke="#206a86" stroke-width="2"/>
+<circle cx="432.86" cy="388" r="5" fill="#206a86"/>
+<path d="M452.31 403 H462.32" stroke="#ae5028" stroke-width="2"/>
+<circle cx="456.74" cy="403" r="5" fill="#ae5028"/>
+<path d="M418.54 418 H440.23" stroke="#258064" stroke-width="2"/>
+<circle cx="421.36" cy="418" r="5" fill="#258064"/>
+</g>
+</svg>

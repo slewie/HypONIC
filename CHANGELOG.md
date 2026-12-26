@@ -8,6 +8,8 @@
   parent IDs. Journal replay restores readings and checks the search settings.
 - Compared finite search policies on tree depths, routing policies and local
   inference, including repeated measurements on two new models.
+- Added source-only GPU experiments on Triton matrix product tuning
+  and full batch IWPSO runs, with CPU checks and offline reports.
 
 ## 0.2.0
 

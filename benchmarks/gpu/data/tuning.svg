@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="300" viewBox="0 0 840 300" role="img">
+<title>How often did the winner meet the 5% target?</title><desc>Cold selection, five seeds per method. Autotune evaluated the full grid.</desc>
+<rect width="100%" height="100%" fill="#f8fafc" rx="8"/>
+<g font-family="system-ui,sans-serif" fill="#192943" font-size="14">
+<text x="26" y="34" font-size="22" font-weight="600">How often did the winner meet the 5% target?</text>
+<text x="26" y="60">Cold selection, five seeds per method. Autotune evaluated the full grid.</text>
+<text x="24" y="98" fill="#192943">Small grid</text>
+<text x="24" y="135" fill="#192943">random</text>
+<rect x="124" y="120" width="39" height="19" rx="3" fill="#206a86"/>
+<rect x="168" y="120" width="39" height="19" rx="3" fill="#206a86"/>
+<rect x="212" y="120" width="39" height="19" rx="3" fill="#dce4ef"/>
+<rect x="256" y="120" width="39" height="19" rx="3" fill="#dce4ef"/>
+<rect x="300" y="120" width="39" height="19" rx="3" fill="#dce4ef"/>
+<text x="356" y="135" fill="#192943">2/5</text>
+<text x="24" y="176" fill="#192943">iwpso</text>
+<rect x="124" y="161" width="39" height="19" rx="3" fill="#dce4ef"/>
+<rect x="168" y="161" width="39" height="19" rx="3" fill="#dce4ef"/>
+<rect x="212" y="161" width="39" height="19" rx="3" fill="#dce4ef"/>
+<rect x="256" y="161" width="39" height="19" rx="3" fill="#dce4ef"/>
+<rect x="300" y="161" width="39" height="19" rx="3" fill="#dce4ef"/>
+<text x="356" y="176" fill="#192943">0/5</text>
+<text x="24" y="217" fill="#192943">tpe</text>
+<rect x="124" y="202" width="39" height="19" rx="3" fill="#258064"/>
+<rect x="168" y="202" width="39" height="19" rx="3" fill="#258064"/>
+<rect x="212" y="202" width="39" height="19" rx="3" fill="#258064"/>
+<rect x="256" y="202" width="39" height="19" rx="3" fill="#258064"/>
+<rect x="300" y="202" width="39" height="19" rx="3" fill="#258064"/>
+<text x="356" y="217" fill="#192943">5/5</text>
+<text x="24" y="258" fill="#192943">autotune</text>
+<rect x="124" y="243" width="39" height="19" rx="3" fill="#7056a1"/>
+<rect x="168" y="243" width="39" height="19" rx="3" fill="#7056a1"/>
+<rect x="212" y="243" width="39" height="19" rx="3" fill="#7056a1"/>
+<rect x="256" y="243" width="39" height="19" rx="3" fill="#7056a1"/>
+<rect x="300" y="243" width="39" height="19" rx="3" fill="#7056a1"/>
+<text x="356" y="258" fill="#192943">5/5</text>
+<text x="434" y="98" fill="#192943">Large grid</text>
+<text x="434" y="135" fill="#192943">random</text>
+<rect x="534" y="120" width="39" height="19" rx="3" fill="#206a86"/>
+<rect x="578" y="120" width="39" height="19" rx="3" fill="#dce4ef"/>
+<rect x="622" y="120" width="39" height="19" rx="3" fill="#dce4ef"/>
+<rect x="666" y="120" width="39" height="19" rx="3" fill="#dce4ef"/>
+<rect x="710" y="120" width="39" height="19" rx="3" fill="#dce4ef"/>
+<text x="766" y="135" fill="#192943">1/5</text>
+<text x="434" y="176" fill="#192943">iwpso</text>
+<rect x="534" y="161" width="39" height="19" rx="3" fill="#dce4ef"/>
+<rect x="578" y="161" width="39" height="19" rx="3" fill="#dce4ef"/>
+<rect x="622" y="161" width="39" height="19" rx="3" fill="#dce4ef"/>
+<rect x="666" y="161" width="39" height="19" rx="3" fill="#dce4ef"/>
+<rect x="710" y="161" width="39" height="19" rx="3" fill="#dce4ef"/>
+<text x="766" y="176" fill="#192943">0/5</text>
+<text x="434" y="217" fill="#192943">tpe</text>
+<rect x="534" y="202" width="39" height="19" rx="3" fill="#258064"/>
+<rect x="578" y="202" width="39" height="19" rx="3" fill="#dce4ef"/>
+<rect x="622" y="202" width="39" height="19" rx="3" fill="#dce4ef"/>
+<rect x="666" y="202" width="39" height="19" rx="3" fill="#dce4ef"/>
+<rect x="710" y="202" width="39" height="19" rx="3" fill="#dce4ef"/>
+<text x="766" y="217" fill="#192943">1/5</text>
+<text x="434" y="258" fill="#192943">autotune</text>
+<rect x="534" y="243" width="39" height="19" rx="3" fill="#dce4ef"/>
+<rect x="578" y="243" width="39" height="19" rx="3" fill="#dce4ef"/>
+<rect x="622" y="243" width="39" height="19" rx="3" fill="#dce4ef"/>
+<rect x="666" y="243" width="39" height="19" rx="3" fill="#dce4ef"/>
+<rect x="710" y="243" width="39" height="19" rx="3" fill="#dce4ef"/>
+<text x="766" y="258" fill="#192943">0/5</text>
+</g>
+</svg>

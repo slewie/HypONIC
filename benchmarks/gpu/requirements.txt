@@ -1,0 +1,8 @@
+# Linux x86-64, CPython 3.12.11, NVIDIA GPU. Install in a separate environment.
+numpy==2.5.5
+numexpr==2.14.2
+torch==2.15.0
+triton==3.9.0
+optuna==5.1.0
+threadpoolctl==3.8.0
+pytest==9.2.0
