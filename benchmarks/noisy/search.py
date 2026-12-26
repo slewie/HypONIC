@@ -36,25 +36,42 @@ def order(block):
 
 class Proposer:
     def __init__(self, method, seed):
+        self.method = method
+        self.seed = seed
+        self.issued = []
         self.initial = [point(SPACE, i) for i in start_ids(seed)]
         self.tpe = method == "tpe"
         if self.tpe:
             self.engine = TPE(SPACE, seed, WIDTH, True)
         else:
-            self.engine = Study(
-                SPACE,
-                method=method,
-                initial=self.initial,
-                population_size=WIDTH,
-                limits=(0,),
-                unique=True,
-                seed=seed,
-                max_evals=PLAN["budget"],
-            )
+            self.engine = self._study()
+
+    def _study(self):
+        return Study(
+            SPACE,
+            method=self.method,
+            initial=() if self.issued else self.initial,
+            forbidden=self.issued,
+            population_size=WIDTH,
+            limits=(0,),
+            unique=True,
+            seed=self.seed + len(self.issued),
+            max_evals=PLAN["budget"] - len(self.issued),
+        )
 
     def ask(self):
         if not self.tpe:
+            # Study ends Random on a failed initial batch. The benchmark still
+            # owes the unspent draws, even if several starts fail in a row.
+            if (
+                self.method == "random"
+                and self.engine.done
+                and len(self.issued) < PLAN["budget"]
+            ):
+                self.engine = self._study()
             self.pending = self.engine.ask(WIDTH)
+            if self.method == "random":
+                self.issued.extend(t.params for t in self.pending)
             return (
                 [index(SPACE, t.params) for t in self.pending],
                 [t.source for t in self.pending],
@@ -106,6 +123,8 @@ def checkpoint(file, payload):
 
 def batch(file, start, previous, lookup, proposal, engine=None):
     ids, sources, audit = proposal
+    if len(ids) != WIDTH:
+        raise ValueError("Incomplete proposal batch")
     group = [lookup[i] for i in ids]
     if engine is not None:
         engine.tell(group)
@@ -174,6 +193,10 @@ def compare(log):
             step, group = batch(file, tick, rows, first, proposal)
             rows.extend(group)
             grid.append(step)
+    # Detect a malformed path before committing a panel to the search lock.
+    for path in paths:
+        for rule in PLAN["rules"]:
+            replay(log, path, rule)
     return dict(paths=paths, grid=grid)
 
 

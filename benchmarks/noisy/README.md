@@ -47,6 +47,10 @@ BLAS workspace and the harness. All tiles are safe to run on the test host.
   IDs before either answer is returned. Responses follow ask order. Reject
   duplicates before dispatch and replace with unseen points. Expose identical
   latency and constraint feedback. No extra ten-trial comparison.
+  If both initial Random calls fail, restart Random with only the remaining
+  budget. Exclude every issued ID and advance the seed by the number issued.
+  Keep all failed calls and their costs. Validate the paths before freezing
+  the search record.
 * Each method and seed has one prefix of 18 attempts. Ordinary buys two new
   IDs. Fixed remeasures the best two feasible IDs once each. Adaptive does so
   when their gap divided by the faster time is at most 0.176634. Otherwise
@@ -151,4 +155,6 @@ Durations are integer ns. Checkpoints append JSON records to a temporary file
 and flush to the OS. There is no durable storage or remote executor in the
 priced path. The file hashes detect accidental changes, without attesting
 to the origin of the data. The optional audit regenerates every proposal
-and input digest and requires the recorded source and compatible packages.
+and input digest. It requires the recorded source and compatible packages.
+The archived runs from `4002b83` also allow the reviewed replay revision
+that handles failed Random starts. Neither archive contains a failed start.

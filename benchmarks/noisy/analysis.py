@@ -10,6 +10,12 @@ from .run import PHASES, digest, schedule, sources
 from .search import compare, order, replay
 from .workload import GRID, Workload
 
+# Version 1 predates the failed-start recovery. Its archived searches never
+# took that branch. Only the reviewed source pair can cross this boundary,
+# and the audit must still reproduce every input and proposal below.
+V1_SOURCE = "9e72c29cf44af6722a95d71468355c93fc25bd0a5d30484ee787d618a7e6a956"
+V1_REPLAY = "8d335a15a0953a40596894efaf528e4ea661ab99070b6b035c0566153b5bb897"
+
 
 def require(condition, message):
     if not condition:
@@ -76,7 +82,12 @@ def read_series(directory, series, audit=False):
         "Broken search lock",
     )
     if audit:
-        require(sources() == meta["source"], "Use the recorded source for full replay")
+        current = sources()
+        require(
+            current == meta["source"]
+            or (meta["source"], current) == (V1_SOURCE, V1_REPLAY),
+            "Use the recorded source for full replay",
+        )
     panels, inputs, workers = {}, set(), set()
     env = None
     for phase in PHASES:

@@ -273,3 +273,61 @@ def test_time_cap_stops_before_validation_and_prevents_partial_report(
     assert not (output / "validation.jsonl").exists()
     with pytest.raises(ValueError, match="Incomplete search after 0/2"):
         read_series(output, "development")
+
+
+@pytest.mark.parametrize(
+    "failed, status, seed",
+    [({14, 34}, "timeout", 17), ({14, 2}, "error", 43), (set(range(36)), "error", 17)],
+)
+def test_failed_random_starts_keep_their_cost_and_remaining_budget(
+    failed, status, seed
+):
+    from tempfile import TemporaryFile
+
+    from benchmarks.noisy.ledger import PLAN, Ledger
+    from benchmarks.noisy.rules import score
+    from benchmarks.noisy.search import replay, search
+    from benchmarks.noisy.workload import TIMEOUT
+
+    log = Ledger("faults", 0, "search", 2 * len(GRID))
+    panels = []
+    for role in ("first", "repeat"):
+        panel = {}
+        for i in range(len(GRID)):
+            result = outcome(i, 100 + i)
+            if role == "first" and i in failed:
+                if status == "timeout":
+                    result = dict(outcome(i, TIMEOUT), status=status)
+                else:
+                    result = dict(status=status, latency=None, peak=None, work=50)
+            ref = log.reserve(i, role)
+            log.settle(ref, result)
+            panel[i] = log.rows[ref]
+        panels.append(panel)
+    with TemporaryFile() as f:
+        path = search(f, *panels, "random", seed)
+        again = search(f, *panels, "random", seed)
+    for rule in PLAN["rules"]:
+        batches = replay(log, path, rule)
+        assert [b["attempts"] for b in batches] == [
+            b["attempts"] for b in replay(log, again, rule)
+        ]
+        bill = log.bill(batches, 20)
+        rows = bill["rows"]
+        assert len(rows) == 20 and all(len(b["attempts"]) == 2 for b in batches)
+        assert all(r["status"] == status for r in rows[:2])
+        assert not {r["config"] for r in rows[:2]}.intersection(
+            r["config"] for r in rows[2:]
+        )
+        assert bill["work"] == sum(r["work"] for r in rows)
+        result = score(bill, {i: 1000 + i for i in range(len(GRID))})
+        if len(failed) == len(GRID):
+            assert (
+                result["errors"] == 20
+                and result["fallback"]
+                and result["winner"] is None
+            )
+            assert result["saving"] == -bill["cost"]
+        else:
+            assert result["errors"] == 2 and result["confirmed"]
+            assert result["repeats"] == (0 if rule == "ordinary" else 2)
