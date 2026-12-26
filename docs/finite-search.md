@@ -77,3 +77,22 @@ A missing or non-finite reading fails the trial. Report timeouts and OOM via
 outcomes later. Failures have no violation score. With constraints, best_params
 and best_value are both None when there is no feasible result. The journal binds
 limits and scales, and caches the raw readings with the objective.
+
+
+## Discrete genetic search
+
+Use `method="discrete_ga"` for a population of whole categories. Like local
+search it uses `population_size` (default 10) proposals per round and supports
+random, balanced or supplied starts. The best observed trial per configuration
+enters an archive. The best population_size entries supply parents with linear
+rank weights from N to 1. Earlier trial IDs win ties. This retains the elite
+without an extra objective call. The original `ga` is unchanged. The
+`rank_ga` control changes only its parent weights for minimization.
+
+Uniform crossover selects a whole value from either parent per axis.
+`crossover=False` copies the first parent. With probability `mutation`
+(default 1) one mutable axis changes to a uniformly chosen different category.
+After at most eight attempts per requested child on average, remaining slots
+use the uniform fallback. A fallback is not a child. Inspect `source` and
+`parents` on each trial. Set `unique=False` to charge repeated children.
+The journal binds the operator options and records actual parent IDs.

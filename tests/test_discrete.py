@@ -223,3 +223,67 @@ def test_constraint_unit_changes_preserve_search():
         s.run(lambda p: Measurement(5 - p["x"], 1, (p["x"] * factor,)))
         paths.append([(t.params, t.violation, t.parents) for t in s.trials])
     assert paths[0] == paths[1]
+
+
+def test_whole_category_crossover_and_mutation():
+    from random import Random
+
+    from hyponic.optimizers.discrete import offspring
+
+    rng = Random(1)
+    axes = ((0, 1, 2), (0, 1), (0,))
+    a, b = (0, 0, 0), (1, 1, 0)
+    for _ in range(50):
+        child = offspring(a, b, axes, rng, crossover=True, mutation=0)
+        assert all(x in (i, j) for x, i, j in zip(child, a, b))
+        child = offspring(a, b, axes, rng, crossover=False, mutation=1)
+        assert sum(x != i for x, i in zip(child, a)) == 1 and child[-1] == 0
+
+
+def test_genetic_parent_archive_and_partial_batch():
+    space = {"x": range(3), "sizes": [(1, 1), (2, 2), (4, 2)]}
+
+    def trace():
+        study = Study(
+            space,
+            method="discrete_ga",
+            seed=28,
+            population_size=3,
+            max_evals=8,
+            limits=(0,),
+            crossover=False,
+        )
+        study.run(lambda t: Measurement(5, 1, (int(t.id < 3),)), pass_trial=True)
+        assert study.result.n_evals == 8 and study.result.best_value == 5
+        assert len({encode(t.params) for t in study.trials}) == 8
+        for t in study.trials:
+            if t.source == "offspring":
+                (a,) = t.parents
+                assert (
+                    a < t.id
+                    and sum(v != study.trials[a].params[k] for k, v in t.params.items())
+                    == 1
+                )
+        return [(t.params, t.parents) for t in study.trials]
+
+    assert trace() == trace()
+    assert Study({"x": [1]}, method="discrete_ga").run(lambda p: 3).n_evals == 1
+
+
+def test_rank_control_and_no_mutation():
+    for method in ("ga", "rank_ga", "discrete_ga"):
+        opts = {"mutation": 0} if method == "discrete_ga" else {}
+        s = Study(
+            {"x": range(8)},
+            method=method,
+            seed=5,
+            max_evals=5,
+            unique=True,
+            population_size=2,
+            initial=[{"x": 0}, {"x": 2}],
+            **opts,
+        )
+        assert s.run(lambda p: p["x"]).best_value == 0
+        assert [t.params["x"] for t in s.trials[:2]] == [0, 2]
+        if method == "discrete_ga":
+            assert all(t.source == "fallback" for t in s.trials[2:])

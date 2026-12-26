@@ -4,6 +4,7 @@ from random import Random as Generator
 
 import numpy as np
 
+from .genetic_based.GA import GA
 from .random_search import Random
 
 
@@ -79,3 +80,69 @@ class Local(Random):
         self.origins = [(source, parents) for _, source, parents in group]
         self.coords = np.array([p for p, _, _ in group], dtype=float)
         return self.coords
+
+
+def offspring(first, second, axes, rng, *, crossover, mutation):
+    child = (
+        [rng.choice(pair) for pair in zip(first, second)] if crossover else list(first)
+    )
+    mutable = [i for i, a in enumerate(axes) if len(a) > 1]
+    if mutable and rng.random() < mutation:
+        j = rng.choice(mutable)
+        child[j] = rng.choice([x for x in axes[j] if x != child[j]])
+    return tuple(child)
+
+
+class DiscreteGA(Local):
+    """Rank selection from an elite archive, followed by categorical variation."""
+
+    def __init__(self, *, crossover=True, mutation=1.0, **kwargs):
+        if type(crossover) is not bool or not 0 <= mutation <= 1:
+            raise ValueError(
+                "Expected boolean crossover and mutation probability in [0,1]"
+            )
+        self.crossover, self.mutation = crossover, mutation
+        super().__init__(**kwargs)
+
+    def _genetic(self, ranked, blocked, size):
+        pool = ranked[: self.population_size]
+        if not pool or size <= 0:
+            return []
+        group = []
+        weights = range(len(pool), 0, -1)
+        for _ in range(8 * size):
+            a, b = self.generator.choices(pool, weights, k=2)
+            point = offspring(
+                a,
+                b,
+                self.domain.axes,
+                self.generator,
+                crossover=self.crossover,
+                mutation=self.mutation,
+            )
+            if point in self.domain.forbidden or self.unique and point in blocked:
+                continue
+            parents = (a, b) if self.crossover else (a,)
+            group.append(
+                (point, "offspring", tuple(self.archive[p][1] for p in parents))
+            )
+            blocked.add(point)
+            if len(group) == size:
+                break
+        return group
+
+    def _select(self, ranked, blocked, size):
+        return self._genetic(ranked, blocked, size)
+
+
+class RankGA(GA):
+    """Selection-only control with the original real-valued GA operators."""
+
+    def _selection_probabilities(self):
+        valid = [
+            i for i, v in enumerate(self.scores) if isinstance(v, int) or np.isfinite(v)
+        ]
+        ranked = sorted(valid, key=self.scores.__getitem__)
+        weights = np.zeros(len(self.scores))
+        weights[ranked] = np.arange(len(valid), 0, -1)
+        return weights / weights.sum()

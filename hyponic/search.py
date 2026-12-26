@@ -9,7 +9,7 @@ import numpy as np
 
 from hyponic.finite import Domain
 from hyponic.journal import Measurement, encode, units
-from hyponic.optimizers.discrete import Local
+from hyponic.optimizers.discrete import DiscreteGA, Local, RankGA
 from hyponic.optimizers.genetic_based.GA import GA
 from hyponic.optimizers.random_search import Random
 from hyponic.optimizers.swarm_based.PSO import IWPSO, PSO
@@ -89,7 +89,15 @@ class Trial:
         return -1 / (1 + x) if x >= 0 else -2 + 1 / (1 - x)
 
 
-_METHODS = {"iwpso": IWPSO, "pso": PSO, "ga": GA, "random": Random, "local": Local}
+_METHODS = {
+    "iwpso": IWPSO,
+    "pso": PSO,
+    "ga": GA,
+    "random": Random,
+    "local": Local,
+    "discrete_ga": DiscreteGA,
+    "rank_ga": RankGA,
+}
 
 
 class Study:
