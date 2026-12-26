@@ -160,3 +160,19 @@ def test_unknown_keeps_reservation_until_confirmed_by_id(tmp_path):
         assert not restored.reconcile(lookup)
         assert not restored.tell(trial.id, receipt)
         assert log.budget.confirmed == receipt.cost and log.budget.reserved == 0
+
+
+def test_documented_caps_and_costs(capsys):
+    demo.report(demo.search(737), 20000)
+    out = capsys.readouterr().out
+    assert "ID 9: 196.757 ms, 691 MiB" in out
+    demo.report(demo.search(800), 20000)
+    out = capsys.readouterr().out
+    for value in (
+        "62.797 s",
+        "134.625 ms, 767 MiB",
+        "129.981 ms, 767 MiB",
+        "+30.083 s",
+        "13523 requests",
+    ):
+        assert value in out

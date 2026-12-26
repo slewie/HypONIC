@@ -25,6 +25,24 @@ repair. Use a list, range or Choice for every axis with ``unique=True``.
    )
    assert result.best_params == {"size": 3}
 
+Memory budget example
+---------------------
+
+After installing from the checkout, run the archived SmolLM2 example
+with the same interpreter. It uses only the base package. The first
+pass chooses from 20 visited settings. A second pass checks the winner.
+
+.. code-block:: sh
+
+   python -I examples/memory_budget.py
+   python -I examples/memory_budget.py --memory 800 --requests 20000
+
+At the default 737 MiB cap the original configuration exceeds the limit.
+At 800 MiB both settings fit, so the example can estimate break-even
+from the recorded process costs and the per-request time saved.
+See the `walkthrough <https://github.com/slewie/HypONIC/blob/main/docs/finite-search.md#memory-budget-walkthrough>`_
+for the measurement units and journal recovery.
+
 Model selection
 ---------------
 

@@ -18,6 +18,36 @@ and benchmark data require the corresponding checkout.
 See the [migration notes](https://github.com/slewie/HypONIC/blob/main/CHANGELOG.md)
 and [documentation](https://hyponic.readthedocs.io/en/latest/).
 
+## Choose a configuration under a memory cap
+
+Start in a fresh Python 3.10+ virtual environment at the root of the
+checkout. Use the same revision for the package and the example.
+
+```sh
+python -m pip install .
+python -I examples/memory_budget.py
+```
+
+This replays two recorded SmolLM2 measurement passes on CPU. The script
+contains all 24 rows. It needs no model download, GPU or network after
+installation. The first of 20 trials evaluates the original configuration.
+On the reference run the search selected ID 9. A separate pass checked
+it at 691 MiB against a 737 MiB cap. The original setting used 767 MiB.
+
+Try a higher cap, then pause and resume the original search. Use a fresh
+journal filename for the pause demonstration.
+
+```sh
+python -I examples/memory_budget.py --memory 800 --requests 20000
+python -I examples/memory_budget.py --journal run.sqlite --pause-after 7
+python -I examples/memory_budget.py --journal run.sqlite
+```
+
+At 800 MiB both settings fit. The script estimates how many serial requests
+recover the recorded search cost. The last command restores seven results
+and evaluates the remaining 13. See the [walkthrough](https://github.com/slewie/HypONIC/blob/main/docs/finite-search.md#memory-budget-walkthrough)
+for the units, cache behavior and limits of this estimate.
+
 ## Minimize a function
 
 ```python

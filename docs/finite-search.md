@@ -31,6 +31,85 @@ of an already settled ID makes no charge. Run `python -m examples.finite_search`
 to compare cold and warm runs.
 
 
+## Memory budget walkthrough
+
+Start with the [standalone script](../examples/memory_budget.py) and the
+package from the same commit. In a clean checkout, use `git switch --detach`
+with the full commit ID supplied for the run, then record `git rev-parse HEAD`.
+Use a fresh virtual environment. From the repository root run
+
+```sh
+python -m pip install .
+python -I examples/memory_budget.py
+```
+
+The example is a single file. You can also copy it outside the checkout
+and run `python -I memory_budget.py` there. Isolated mode loads the installed
+package. The example is distributed with the source checkout. Once the
+corresponding 0.2.0 release is available, `python -m pip install hyponic==0.2.0`
+can replace the source installation when using the matching script.
+
+### Read the result
+
+The [archived measurements](../benchmarks/discrete/smol.json) come from
+[24 llama.cpp settings](../benchmarks/discrete/transfer.md) for SmolLM2.
+The search minimizes the recorded time for a 1,536-token prompt and 24
+generated tokens. Memory is the device-wide peak during a process that
+also ran a second profile. The example rounds peaks up to whole MiB,
+latencies to the nearest microsecond and process costs to milliseconds.
+
+- The original setting, ID 23, consumes the first slot. A local search tries
+  19 more distinct settings. The 24-row grid exceeds this budget. With
+  enough slots a full sweep checks every point.
+- The first pass selects the fastest observed feasible setting. The second
+  pass checks the frozen choice and baseline. There is no reselection.
+- The search cost sums the first-pass process times for evaluated rows.
+  These include both profiles. The check is an offline audit excluded from
+  that cost. Reading a table on CPU takes a different amount of time.
+
+| Cap | Reference result for seed 42 | Interpretation |
+|---|---|---|
+| 737 MiB | ID 9, 196.757 ms and 691 MiB on the second pass | The baseline needs 767 MiB. A speed payback comparison is undefined. |
+| 800 MiB | ID 11, 129.981 ms versus 134.625 ms for ID 23 | Both fit. Compare the projected savings with the cost of search. |
+| 600 MiB | No feasible setting visited | No winner or break-even estimate is reported. |
+
+```sh
+python -I examples/memory_budget.py --memory 800 --requests 20000
+python -I examples/memory_budget.py --memory 800 --requests 100
+python -I examples/memory_budget.py --memory 600
+```
+
+With a fresh 800 MiB run the reference search costs 62.797 s. Each serial
+request saves an estimated 4.644 ms. The first whole request count that
+covers this cost is 13,523. At 20,000 requests the projected saving is
+30.083 s. At 100 requests the search loses about 62 s. These estimates
+assume stable latency and exclude deployment, queueing and concurrent
+clients. They describe the recorded hardware and workload.
+
+### Resume and reuse
+
+In a writable directory, choose a new SQLite filename for this exercise.
+
+```sh
+python -I examples/memory_budget.py --journal run.sqlite --pause-after 7
+python -I examples/memory_budget.py --journal run.sqlite
+python -I examples/memory_budget.py --journal run.sqlite --run-id cached
+```
+
+The first process commits seven replies. The second restores them and
+evaluates 13 new rows. Both parts together count as one search. The third
+command starts a separate run and reuses 20 deterministic cached readings
+at zero additional charge. A zero-cost replay does not erase the first
+run's expense. Use a new file to measure the full cost again.
+
+Keep the version of NumPy, data, settings and memory cap unchanged when
+resuming a run. Use a new run ID or file for a different configuration.
+A planned pause leaves no pending work. An abrupt interruption can leave
+an unknown outcome and an outstanding reservation. The example stops
+in that case. In an external application, reconcile by `(run_id, trial.id)`
+with a confirmed executor reply. Leave the reservation open if the outcome
+is unknown. Reuse cached timings only for this deterministic table.
+
 ## Local search
 
 `method="local"` defaults to unique proposals. Each batch explores unseen
