@@ -30,6 +30,11 @@ result = hp.minimize(
 )
 assert result.best_params == {"x": 1, "y": 2}
 assert result.n_evals == 9
+grid = hp.Study({"size": range(1, 5)}, method="local", unique=True,
+                initial=[{"size": 4}], limits=(300,), max_evals=4, seed=7)
+result = grid.run(lambda p: hp.Measurement(8 - p["size"], 1, (100 * p["size"],)))
+assert grid.trials[0].params == {"size": 4}
+assert result.best_params == {"size": 3} and result.n_evals == 4
 try:
     hp.minimize(abs, {"x": [1]}, backend="process", max_evals=1)
 except ImportError as exc:

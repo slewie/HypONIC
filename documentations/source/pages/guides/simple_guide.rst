@@ -10,6 +10,21 @@ From a source checkout, install the model search dependencies.
 
    python -m pip install ".[sklearn]"
 
+Function search and SQLite recovery use the base installation. The finite
+grid methods in the 0.2.0 candidate support measured limits and duplicate
+repair. Use a list, range or Choice for every axis with ``unique=True``.
+
+.. code-block:: python
+
+   import hyponic as hp
+
+   result = hp.minimize(
+       lambda p: hp.Measurement(8 - p["size"], 1, (100 * p["size"],)),
+       {"size": range(1, 5)}, method="local", unique=True,
+       initial=[{"size": 4}], limits=(300,), max_evals=4, seed=7,
+   )
+   assert result.best_params == {"size": 3}
+
 Model selection
 ---------------
 

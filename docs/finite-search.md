@@ -90,6 +90,11 @@ outcomes later. Failures have no violation score. With constraints, best_params
 and best_value are both None when there is no feasible result. The journal binds
 limits and scales, and caches the raw readings with the objective.
 
+When upgrading from a development build that used the earlier constraint
+encoding, settle pending attempts in the original environment. Start a new
+run ID for constrained searches. Scalar runs keep their existing format.
+Replay still checks the NumPy version, search settings and version labels.
+
 
 ## Discrete genetic search
 

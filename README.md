@@ -6,13 +6,16 @@ estimators using cross-validation. It runs on CPU with Python 3.10 or later.
 
 ## Installation
 
-From a 0.2.0 source checkout, run `python -m pip install .` for function
-search with NumPy and NumExpr. Use `python -m pip install ".[sklearn,plot]"`
+For the 0.2.0 candidate, run `python -m pip install .` from the source
+checkout. Function search, finite grids and SQLite recovery need only NumPy
+and NumExpr. Use `python -m pip install ".[sklearn,plot]"`
 for model selection and history plots. Add the `parallel` extra for CPU
 worker processes. Async objectives work with the base installation.
 
-For a packaged release, use `python -m pip install "hyponic[sklearn,plot]==0.2.0"`
-once that version is available. See the [migration notes](https://github.com/slewie/HypONIC/blob/main/CHANGELOG.md)
+Once 0.2.0 is available on PyPI, install the same model selection extras
+with `python -m pip install "hyponic[sklearn,plot]==0.2.0"`. The examples
+and benchmark data require the corresponding checkout.
+See the [migration notes](https://github.com/slewie/HypONIC/blob/main/CHANGELOG.md)
 and [documentation](https://hyponic.readthedocs.io/en/latest/).
 
 ## Minimize a function
