@@ -387,3 +387,48 @@ def test_short_late_batch_repeated_until_budget():
         s.tell(t.id, 0)
     assert s.run(lambda p: 0).n_evals == 9
     assert s.trials[-1].source == "neighbor"
+
+
+def test_random_starts_and_exclusions_preserve_permutation(tmp_path):
+    opts = dict(method="random", seed=0, max_evals=10, population_size=2)
+    for initial, forbidden in (
+        ([0], []),
+        ([], [0]),
+        ([0, 0], [1]),
+        ([0, 2], [0, 1, 2]),
+    ):
+        s = Study(
+            {"x": range(4)},
+            **opts,
+            initial=[{"x": v} for v in initial],
+            forbidden=[{"x": v} for v in forbidden],
+        )
+        r = s.run(lambda p: abs(p["x"] - 1))
+        assert sorted(t.params["x"] for t in s.trials) == sorted(
+            set(range(4)) - set(forbidden)
+        )
+        assert r.n_evals == 4 - len(forbidden)
+    for run, calls in (("original", 3), ("original", 3), ("cached", 0)):
+        with Journal(
+            tmp_path / "perm", versions=VERSIONS, run_id=run, deterministic=True
+        ) as j:
+            s = Study(
+                {"x": range(4)},
+                journal=j,
+                initial=[{"x": 3}],
+                forbidden=[{"x": 0}],
+                **opts,
+            )
+            assert s.run(lambda p: p["x"]).n_evals == calls
+            assert sorted(t.params["x"] for t in s.trials) == [1, 2, 3]
+    assert (
+        Study({"x": [1, 2]}, forbidden=[{"x": 2}], replace=True, **opts)
+        .run(lambda p: 0)
+        .n_evals
+        == 10
+    )
+    with pytest.raises(ValueError, match="replace"):
+        Study({"x": [1, 2]}, unique=True, replace=True, **opts)
+    legacy = Study({"x": range(4)}, **opts)
+    legacy.run(lambda p: 0)
+    assert [t.params["x"] for t in legacy.trials] == [1, 2, 3, 0]

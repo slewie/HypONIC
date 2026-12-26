@@ -13,6 +13,10 @@ up to eight times and then samples a free mixed-radix rank. It stores axis value
 and visited points without building a Cartesian product. A final batch can be short.
 An empty ask with `done=False` means replies or reconciliation are pending.
 
+Random keeps its without-replacement policy with initial or forbidden points.
+It stops after all allowed points have been issued. Set `replace=True` to
+allow repeats in Random. Combining it with `unique=True` is an error.
+
 Each issued slot counts against max_evals, including cache hits. Replaced proposals
 do not create additional slots. The trial source records replacements as
 `duplicate`. Only actual evaluations count in n_evals. A deterministic journal hit

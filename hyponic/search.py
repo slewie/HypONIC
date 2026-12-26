@@ -137,6 +137,15 @@ class Study:
         self.unique = unique
         self._initial = deepcopy(tuple(initial))
         self._forbidden = deepcopy(tuple(forbidden))
+        if method is Random and unique and options.get("replace"):
+            raise ValueError("replace=True conflicts with unique=True")
+        # Random still samples without replacement when unique mode is off.
+        # Its original permutation cannot account for substituted points.
+        self._avoid_seen = unique or (
+            method is Random
+            and bool(self._initial or self._forbidden)
+            and not options.get("replace", False)
+        )
         self.limits = tuple(map(float, limits))
         self.scales = (
             (1.0,) * len(self.limits) if scales is None else tuple(map(float, scales))
@@ -159,7 +168,7 @@ class Study:
             if self.limits:
                 config.update(limits=self.limits, scales=self.scales)
             seed = journal.bind(self._space, method, max_evals, seed, config)
-        if unique and method is Random:
+        if self._avoid_seen and method is Random:
             # Domain owns the remaining slots, including explicit repeats.
             options["replace"] = True
         self._solver = method(seed=seed, max_evals=max_evals, **options)
@@ -214,7 +223,7 @@ class Study:
             self._points, self._sources = self._domain.prepare(
                 self._points,
                 self._initial[self._offset : self._offset + len(self._points)],
-                self.unique,
+                self._avoid_seen,
             )
 
     def _repeat_slot(self, index, point):
@@ -527,7 +536,10 @@ class Study:
                 self.done |= solver.history.is_early_stopping(
                     epoch, solver.early_stopping
                 )
-        if self.unique and len(self._domain.seen) + self.excluded == self._domain.size:
+        if (
+            self._avoid_seen
+            and len(self._domain.seen) + self.excluded == self._domain.size
+        ):
             self.done = True
         if self.done:
             solver.history.trim()
