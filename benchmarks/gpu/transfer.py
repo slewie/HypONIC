@@ -6,9 +6,10 @@ from pathlib import Path
 from statistics import median
 from time import perf_counter
 
-from .analysis import inspect_run, references, require, summary
+from .analysis import inspect_run, references, summary
 from .protocol import HOLDOUT, METHODS, SEEDS, grid
 from .provenance import frozen_selection, load_series, store_series
+from .validation import require, verify
 
 
 def break_even(setup_ms, baseline_us, selected_us):
@@ -59,8 +60,6 @@ def payback(values, expected=None):
 
 
 def render(folder):
-    from .analysis import verify
-
     lines = [
         "# Frozen settings and break-even",
         "",
@@ -89,7 +88,7 @@ def render(folder):
         )
         costs = {}
         for row in log["carried"]:
-            verify(row)
+            verify(row, cold=True, elapsed=row["ms"])
             require(
                 0 < row["ms"] < float("inf"),
                 "Invalid transferred tile",

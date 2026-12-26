@@ -2,14 +2,15 @@
 
 import argparse
 from itertools import product
-from math import isclose, isfinite
+from math import isclose
 from pathlib import Path
 from statistics import median
 
-from .analysis import require, spread
+from .analysis import spread
 from .profile import BACKENDS, CASES
-from .protocol import GENERATIONS, SEEDS, TARGETS
+from .protocol import GENERATIONS, MEMORY_LIMIT, SEEDS, TARGETS
 from .provenance import load_series
+from .validation import number, require
 
 STAGES = ("inputs", "rng", "motion", "objective", "records", "sync", "result")
 
@@ -20,22 +21,32 @@ def checked(rows):
         key = (r["objective"], tuple(r["size"]), r["backend"], r["seed"])
         budget = r["size"][0] * (GENERATIONS + 1)
         require(
-            key not in runs and r["first"] == (r["seed"] == 777), "Unexpected repeat"
+            key not in runs
+            and type(r["seed"]) is int
+            and r["first"] is (r["seed"] == 777),
+            "Unexpected repeat",
         )
         require(
-            r["evals"] == budget
-            and 0 < r["ms"] < float("inf")
-            and isfinite(r["score"]),
+            type(r["evals"]) is int
+            and r["evals"] == budget
+            and number(r["ms"])
+            and r["ms"] > 0
+            and number(r["score"])
+            and r["score"] >= 0,
             "Invalid run",
         )
         runs[key] = r
+        if not (r["first"] and r["backend"] == "numpy"):
+            require(
+                type(r["peak_bytes"]) is int and 0 < r["peak_bytes"] <= MEMORY_LIMIT,
+                "Invalid memory",
+            )
         if r["first"]:
             continue
         require(
-            r["peak_bytes"] > 0
-            and set(r["stages_ms"]) == set(STAGES)
-            and sum(r["stages_ms"].values()) > 0
-            and all(isfinite(x) and x >= 0 for x in r["stages_ms"].values()),
+            set(r["stages_ms"]) == set(STAGES)
+            and all(number(x) and x >= 0 for x in r["stages_ms"].values())
+            and sum(r["stages_ms"].values()) > 0,
             "Invalid profile",
         )
         require(len(r["checkpoints"]) == GENERATIONS + 1, "Missing checkpoint")
@@ -44,10 +55,12 @@ def checked(rows):
         best = float("inf")
         for i, (used, value, ms) in enumerate(r["checkpoints"], 1):
             require(
-                used == i * r["size"][0]
-                and last <= ms < float("inf")
-                and isfinite(value)
-                and value <= best,
+                type(used) is int
+                and used == i * r["size"][0]
+                and number(ms)
+                and last <= ms
+                and number(value)
+                and 0 <= value <= best,
                 "Bad trajectory",
             )
             if hit is None and value <= TARGETS[key[0]]:

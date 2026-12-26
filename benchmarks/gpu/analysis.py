@@ -3,14 +3,13 @@
 import argparse
 from dataclasses import asdict
 from itertools import product
-from math import isfinite
 from pathlib import Path
+from random import Random
 from statistics import median
 
 from .protocol import (
     BUDGET,
     METHODS,
-    SAMPLES,
     SEEDS,
     SHARED_BYTES,
     SLOWDOWN,
@@ -18,24 +17,7 @@ from .protocol import (
     grid,
 )
 from .provenance import load_series
-
-
-def require(condition, message):
-    if not condition:
-        raise ValueError(message)
-
-
-def verify(row):
-    if row["error"] is not None:
-        require(row["us"] is None, "Ranked a failed measurement")
-        return
-    for name in ("host_us", "device_us"):
-        samples = row[name]
-        require(
-            len(samples) == SAMPLES and all(isfinite(x) and x > 0 for x in samples),
-            "Invalid samples",
-        )
-    require(row["us"] == median(row["device_us"]), "Invalid score")
+from .validation import check_path, number, require, verify
 
 
 def references(rows, eligible):
@@ -44,7 +26,20 @@ def references(rows, eligible):
         len(rows) == len(keys) and {(r["seed"], r["tile"]) for r in rows} == keys,
         "Incomplete verification",
     )
+    order = []
+    for seed in SEEDS:
+        indices = sorted(eligible) + [None]
+        Random(1000 + seed).shuffle(indices)
+        order.extend((seed, i) for i in indices)
+    require(
+        [(r["seed"], r["tile"]) for r in rows] == order, "Unexpected verification order"
+    )
     for row in rows:
+        require(
+            type(row["seed"]) is int
+            and (row["tile"] is None or type(row["tile"]) is int),
+            "Invalid verification key",
+        )
         verify(row)
     result = {}
     for i in [*eligible, None]:
@@ -60,7 +55,20 @@ def fastest(times):
 
 
 def inspect_run(run, times, eligible, scale):
+    require(
+        run["method"] in METHODS
+        and run["mode"] in ("cold", "warm")
+        and type(run["seed"]) is int
+        and run["seed"] in SEEDS,
+        "Invalid run key",
+    )
+    require(number(run["ms"]) and run["ms"] > 0, "Invalid search time")
     trials = run["trials"]
+    require(
+        all(type(t["tile"]) is int for t in trials)
+        and (run["winner"] is None or type(run["winner"]) is int),
+        "Invalid tile ID",
+    )
     count = len(eligible) if run["method"] == "autotune" else BUDGET[scale]
     reason = None
     if run["method"] != "autotune" and not any(r["us"] is not None for r in trials[:4]):
@@ -81,8 +89,11 @@ def inspect_run(run, times, eligible, scale):
     first = None
     last = builds = 0
     for i, r in enumerate(trials, 1):
-        verify(r)
-        require(last <= r["elapsed_ms"] <= run["ms"], "Invalid clock")
+        require(
+            number(r["elapsed_ms"]) and last < r["elapsed_ms"] <= run["ms"],
+            "Invalid clock",
+        )
+        verify(r, cold=run["mode"] == "cold", elapsed=r["elapsed_ms"] - last)
         last = r["elapsed_ms"]
         builds += r["builds"]
         if (
@@ -91,6 +102,12 @@ def inspect_run(run, times, eligible, scale):
             and times.get(r["tile"], float("inf")) <= limit
         ):
             first = (i, builds, last)
+    check_path(
+        scale,
+        run["method"],
+        run["seed"],
+        tuple((r["tile"], r["origin"], r["us"]) for r in trials),
+    )
     us = times.get(winner) if winner is not None else None
     return dict(
         first=first,
@@ -128,7 +145,7 @@ def summary(data, scale):
     )
     require(len(data["preheat"]) == len(eligible), "Missing warmup")
     for row in data["preheat"]:
-        verify(row)
+        verify(row, cold=True)
     table = {}
     for r in runs:
         table[r["mode"], r["method"], r["seed"]] = inspect_run(
