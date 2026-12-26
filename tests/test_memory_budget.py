@@ -1,6 +1,8 @@
 """Check the offline walkthrough against the full measurement archive."""
 
 import json
+import subprocess
+import sys
 from math import ceil
 from pathlib import Path
 
@@ -72,3 +74,89 @@ def test_independent_check_never_changes_selection(monkeypatch, capsys):
     rows[11] = (1, 801)
     demo.report(study, 20000)
     assert "failed the independent memory check" in capsys.readouterr().out
+
+
+@pytest.mark.slow
+def test_two_process_recovery_and_cache(tmp_path):
+    file = tmp_path / "budget.sqlite"
+
+    def run(*extra):
+        return subprocess.check_output(
+            [
+                sys.executable,
+                "-m",
+                "examples.memory_budget",
+                "--journal",
+                str(file),
+                *extra,
+            ],
+            cwd=ROOT,
+            text=True,
+        )
+
+    first = run("--pause-after", "7")
+    assert (
+        "new evaluations 7" in first and "slots left 13" in first and "Paused" in first
+    )
+    resumed = run()
+    assert "restored 7 | new evaluations 13" in resumed
+    reference = demo.search(737)
+    with demo.journal(file, "default") as log:
+        complete = demo.make_study(737, log)
+        assert complete.done and not complete.unresolved
+
+        def signature(study):
+            return [
+                (t.id, t.params, t.value, t.constraints, t.cost, t.status)
+                for t in study.trials
+            ]
+
+        assert signature(complete) == signature(reference)
+        assert complete.result.best_params == reference.result.best_params
+        assert log.budget.confirmed == sum(t.cost for t in reference.trials)
+        assert log.budget.reserved == 0
+    cached = run("--run-id", "another")
+    assert "new evaluations 0 | new cache hits 20" in cached
+    assert "Confirmed 0 ms" in cached and "Selected ID 9 " in cached
+
+
+def test_reject_incompatible_table_or_limit(tmp_path, monkeypatch):
+    file = tmp_path / "budget.sqlite"
+    with demo.journal(file, "test") as log:
+        demo.search(737, log, 2)
+    with (
+        demo.journal(file, "test") as log,
+        pytest.raises(ValueError, match="Incompatible"),
+    ):
+        demo.search(800, log)
+    monkeypatch.setattr(demo, "SEARCH", demo.SEARCH[::-1])
+    with (
+        demo.journal(file, "test") as log,
+        pytest.raises(ValueError, match="Incompatible"),
+    ):
+        demo.search(737, log)
+
+
+def test_unknown_keeps_reservation_until_confirmed_by_id(tmp_path):
+    file = tmp_path / "budget.sqlite"
+    with demo.journal(file, "test") as log:
+        (trial,) = demo.make_study(737, log).ask()
+        receipt = demo.evaluate(trial.params)
+    with (
+        demo.journal(file, "test") as log,
+        pytest.raises(RuntimeError, match="Unresolved IDs"),
+    ):
+        demo.search(737, log)
+    with demo.journal(file, "test") as log:
+        restored = demo.make_study(737, log)
+        records = {}
+
+        def lookup(t):
+            return records.get((log.run_id, t.id))
+
+        assert restored.reconcile(lookup)
+        assert log.budget.reserved > 0 and log.budget.confirmed == 0
+        records[log.run_id, trial.id] = receipt
+        assert not restored.reconcile(lookup)
+        assert not restored.tell(trial.id, receipt)
+        assert log.budget.confirmed == receipt.cost and log.budget.reserved == 0

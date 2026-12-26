@@ -9,6 +9,9 @@ row avoids missing a feasible setting.
 """
 
 import argparse
+import hashlib
+import json
+from contextlib import nullcontext
 from itertools import product
 
 import hyponic as hp
@@ -84,8 +87,25 @@ def evaluate(params):
     return hp.Measurement(latency, cost, constraints=(peak,))
 
 
-def search(memory):
-    study = hp.Study(
+def journal(path, run_id):
+    # The table is deterministic. A live timing service would need fresh calls.
+    content = json.dumps([GRID, SEARCH, CHECK], separators=(",", ":")).encode()
+    versions = dict(
+        data=hashlib.sha256(content).hexdigest(),
+        model="SmolLM2-360M-Q4_K_M",
+        evaluator="pg1536+24-v1",
+    )
+    return hp.Journal(
+        path,
+        run_id=run_id,
+        versions=versions,
+        deterministic=True,
+        cost_bound=max(r[2] for r in SEARCH),
+    )
+
+
+def make_study(memory, log=None):
+    return hp.Study(
         SPACE,
         method="local",
         initial=[GRID[BASE]],
@@ -94,8 +114,40 @@ def search(memory):
         population_size=5,
         max_evals=SLOTS,
         unique=True,
+        journal=log,
     )
-    study.run(evaluate)
+
+
+def search(memory, log=None, pause_after=None):
+    study = make_study(memory, log)
+    if study.unresolved:
+        # A table row alone cannot prove that a reserved attempt ran.
+        ids = [t.id for t in study.unresolved]
+        raise RuntimeError(
+            f"Unresolved IDs {ids} in run {log.run_id}. "
+            f"{log.budget.reserved} ms reserved. Reconcile with the executor before resuming."
+        )
+    restored = len(study.trials)
+    if pause_after is None:
+        study.run(evaluate)
+    else:
+        for _ in range(pause_after):
+            batch = study.ask(1)
+            if not batch:
+                break
+            trial = batch[0]
+            study.tell(trial.id, evaluate(trial.params))
+    if log is not None:
+        trials = study.trials
+        new = trials[restored:]
+        cached = sum(t.status == "cached" for t in new)
+        print(
+            f"Run {log.run_id} | restored {restored} | new evaluations {len(new) - cached} | "
+            f"new cache hits {cached} | slots left {SLOTS - len(trials)}"
+        )
+        print(
+            f"Confirmed {log.budget.confirmed} ms | reserved {log.budget.reserved} ms"
+        )
     return study
 
 
@@ -139,10 +191,34 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--memory", type=int, default=737, help="peak device MiB")
     parser.add_argument("--requests", type=int, default=20000, help="serial requests")
+    parser.add_argument("--journal", help="SQLite file to create or reopen")
+    parser.add_argument("--run-id", help="new name to reuse deterministic cached rows")
+    parser.add_argument(
+        "--pause-after", type=int, help="stop after this many new evaluations"
+    )
     args = parser.parse_args()
+    if (args.pause_after is not None or args.run_id is not None) and not args.journal:
+        parser.error("--pause-after and --run-id require --journal")
+    if args.pause_after is not None and not 1 <= args.pause_after < SLOTS:
+        parser.error(f"--pause-after must be between 1 and {SLOTS - 1}")
+    if args.run_id is not None and not args.run_id.strip():
+        parser.error("--run-id must be nonempty")
     if args.memory < 0 or args.requests < 1:
         parser.error("Use a nonnegative MiB cap and a positive number of requests.")
-    report(search(args.memory), args.requests)
+    session = (
+        journal(args.journal, args.run_id or "default")
+        if args.journal
+        else nullcontext()
+    )
+    try:
+        with session as log:
+            study = search(args.memory, log, args.pause_after)
+            if study.done:
+                report(study, args.requests)
+            else:
+                print("Paused. Repeat the command without --pause-after to continue.")
+    except (ValueError, RuntimeError) as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":
