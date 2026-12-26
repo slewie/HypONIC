@@ -85,3 +85,59 @@ def test_controls_and_invalid_times_cannot_enter_bill():
     log.settle(attempt, outcome(1))
     with pytest.raises(ValueError, match="Control"):
         log.bill([dict(attempts=[0], coordinator=0)], 2)
+
+
+def observed(config, latency, role="first"):
+    return dict(
+        outcome(config, latency), config=config, role=role, completed=latency + 1
+    )
+
+
+def test_close_gap_tie_outlier_and_exhaustion():
+    from benchmarks.noisy.rules import decide, shortlist
+
+    prefix = [observed(3, 100), observed(2, 110), observed(1, 150)]
+    assert decide(prefix, "ordinary") == ("explore", [])
+    assert decide(prefix, "adaptive", 0.1) == ("close", [3, 2])
+    assert decide(prefix, "adaptive", None) == ("uncalibrated", [])
+    assert decide(prefix, "adaptive", 0.09) == ("separated", [])
+    assert decide(prefix, "fixed") == ("fixed", [3, 2])
+    assert decide(prefix[:1], "fixed") == ("insufficient", [])
+    assert shortlist(prefix[:1]) == [3]
+    assert shortlist([observed(35, 1)]) == []
+    assert shortlist(prefix + [observed(3, 120, "repeat")]) == [2, 3]
+    for event in (dict(peak=CAP + 1), dict(status="timeout"), dict(latency=1000)):
+        repeat = dict(observed(3, 50, "repeat"), **event)
+        assert shortlist(prefix + [repeat]) == [2, 1]
+
+
+def test_hidden_outcomes_only_change_scoring_and_losses_are_kept():
+    from benchmarks.noisy.rules import decide, score
+
+    rows = [observed(2, 1), observed(3, 2)]
+    before = decide(rows, "adaptive")
+    bill = dict(rows=rows, cost=101)
+    good = score(bill, {BASE: 10, 2: 9}, requests=100)
+    bad = score(bill, {BASE: 10, 2: 12})
+    failed = score(bill, {BASE: 10})
+    assert before == decide(rows, "adaptive")
+    assert good["winner"] == bad["winner"] == failed["winner"] == 2
+    assert good["won"] and not bad["won"] and not failed["won"]
+    assert good["payback"] == 101 and good["saving"] == -1
+    assert failed["fallback"] and failed["saving"] == -101
+    assert bad["payback"] is None and failed["payback"] is None
+    assert score(dict(rows=[], cost=4), {BASE: 10})["saving"] == -4
+    with pytest.raises(ValueError, match="baseline"):
+        score(bill, {})
+
+
+def test_common_prefix_and_two_slot_cap():
+    from benchmarks.noisy.rules import allocation
+
+    prefix = [observed(i, 100 + i) for i in range(18)]
+    assert allocation(prefix, "ordinary", [5, 23, 24, 25]) == ("explore", [23, 24])
+    assert allocation(prefix, "adaptive", [23, 24]) == ("close", [0, 1])
+    assert allocation(prefix, "fixed", []) == ("fixed", [0, 1])
+    assert allocation(prefix, "ordinary", [5]) == ("exhausted", [])
+    assert allocation(prefix, "ordinary", [5, 18]) == ("explore", [18])
+    assert [r["config"] for r in prefix] == list(range(18))
