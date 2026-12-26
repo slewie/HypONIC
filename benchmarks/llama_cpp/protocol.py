@@ -100,7 +100,7 @@ def verify(text, log, profile, setting, machine=None):
     verify_config(rows, log, (profile.prompt, profile.generation), setting, machine)
 
 
-def verify_config(rows, log, limits, setting, machine):
+def verify_config(rows, log, limits, setting, machine, *, total_layers=25):
     default = setting is None
     device = "CUDA0" if default or setting.layers else "none"
     batch, ubatch = (2048, 512) if default else (setting.batch, setting.ubatch)
@@ -126,7 +126,8 @@ def verify_config(rows, log, limits, setting, machine):
         raise ValueError("Unexpected build, device or requested configuration")
     if (
         device == "CUDA0"
-        and f"offloaded {25 if default else layers}/25 layers to GPU" not in log
+        and f"offloaded {total_layers if default else layers}/{total_layers} layers to GPU"
+        not in log
     ):
         raise ValueError("Unexpected offload")
     for field, values in {

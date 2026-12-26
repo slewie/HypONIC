@@ -82,3 +82,60 @@ validation journal and verifies its binding to the original split. The final
 command replaces optimizer timings. The tree sweep uses the same 20 data seeds
 and five folds as the depth comparison. The journal replay reserves charges for
 five fits per candidate and reconciles the unanswered trial before continuing.
+
+
+## Transfer to new models
+
+[Transfer report](transfer.md) · [SmolLM2 observations](smol.json) · [Qwen observations](qwen.json)
+
+The pinned [SmolLM2 360M](https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/tree/7be6f65f1db715fe5dc5a4634c0d459b4eed42ec)
+and [Qwen2.5 1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/tree/91cad51170dc346986eccefdc2dd33a9da36ead9)
+Q4_K_M files are listed as Apache-2.0. The protocol records file hashes,
+revisions and layer counts including the output layer. The checked-in data
+contain no weights, executables, device UUIDs or raw server logs.
+
+The following commands run sequentially with one CUDA device. Place the two
+files under `build/m65` and use the [M6 binary build](../llama_cpp/README.md)
+under `build/m6/cuda0`. Use the same `--models`, `--bin` and `--out`
+directories across commands. A session binds the local device, driver, runtime
+libraries, model and executable hashes. A changed identity or interrupted process
+requires inspection and a new directory. The time limit is one hour per model
+per collection command.
+
+```sh
+python -m benchmarks.discrete.transfer
+python -m benchmarks.discrete.live
+python -m benchmarks.discrete.server
+python -m benchmarks.discrete.report --collect build/m65/results
+```
+
+For offline use run `python -m benchmarks.discrete.report`. Add `--verify`
+to regenerate all proposals from first-pass or live feedback.
+
+- The compatibility run checks automatic offload, default threads and Flash
+  Attention. A separate pair of calibration processes fixes the cap halfway
+  between the peak device-wide MiB for ID 0 and default, rounded down.
+  This creates pressure on the grid while accounting for different model sizes.
+  Peaks include both profiles and other device allocations.
+- IDs iterate over threads (2 and host default), offloaded layers (all except
+  output and all), Flash Attention (off/on) and requested pairs 128/128,
+  256/128 and 2048/512. The 24 combinations remain distinct after clipping
+  at 1560 and 224 tokens. Each process runs PG1536+24 first, then PG128+96.
+  Order is constant across settings. The unmodified default is run before
+  each eight-point block and once at the end.
+- For each model the first measured pass provides the training observations.
+  All 1,200 trajectories and both picks per trajectory are saved before pass
+  two starts. The capped task uses the long profile and supplies positive
+  excess over the device limit. Uncapped tasks see only their own durations.
+- One live start per method repeats the capped search with new processes for
+  each of the 20 proposals. A failure is logged with its status. The report
+  rejects incomplete measurements. All distinct selections for this seed
+  and mode at both budgets share three shuffled confirmation blocks. Reported
+  search times exclude those blocks. The sum of per-method checks can exceed
+  physical time because several searches can select the same ID.
+- The [12 new notes](notes.jsonl) each contain one collection code. For each
+  default or selected final live setting, three fresh servers render their own
+  chat templates. Each round uses two warm-ups and 12 scored completions with
+  two clients. Responses are greedy, capped at 12 tokens and checked against
+  the expected six digits after trimming whitespace. Reaching the token limit
+  still counts as a response. Time to first content is measured by the client.

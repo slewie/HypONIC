@@ -78,7 +78,7 @@ def check_tokens(prompt, generated):
         raise ValueError("Unexpected token counts")
 
 
-def stream(response, start):
+def stream(response, start, *, allow_limit=False):
     first, parts = None, []
     for line in response:
         if not line.startswith(b"data: "):
@@ -99,7 +99,10 @@ def stream(response, start):
         if (
             first is None
             or event["truncated"]
-            or event["stop_type"] not in ("eos", "word")
+            or (
+                event["stop_type"] not in ("eos", "word")
+                and not (allow_limit and event["stop_type"] == "limit")
+            )
             or timing["cache_n"] != 0
             or timing["prompt_n"] != prompt
             or timing["predicted_n"] != generated
