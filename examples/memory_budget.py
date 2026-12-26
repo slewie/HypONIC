@@ -3,7 +3,8 @@
 The rows come from benchmarks/discrete/smol.json, in grid ID order.
 Each recorded process ran PG1536+24 and PG128+96. We minimize the long
 request latency and charge the full original evaluation, including both
-profiles. Reading this table incurs no real GPU time or service charges.
+profiles, setup, memory release checks and parsing. The second pass is an
+offline check, excluded from the cost. Replaying this table uses no GPU.
 The cap filters results after each trial. A trial can exceed the cap.
 A full sweep needs 24 slots. If the grid fits your budget, comparing every
 row avoids missing a feasible setting.
@@ -28,7 +29,7 @@ GRID = [dict(zip(SPACE, values)) for values in product(*SPACE.values())]
 BASE = 23  # Effective default on the measurement host.
 SLOTS = 20
 
-# pass0: latency (nearest us), peak device memory (ceiling MiB), cost (nearest ms).
+# pass0: latency (nearest us), peak device memory (ceiling MiB), attempt cost_s (nearest ms).
 SEARCH = [
     (318438, 709, 3618),
     (344049, 701, 3660),
@@ -190,7 +191,8 @@ def report(study, requests):
         net = saving * requests - cost * 1000
         print(f"Net time saved over {requests} requests: {net / 1e6:+.3f} s")
         if saving > 0:
-            print(f"Break-even: {(cost * 1000 + saving - 1) // saving} requests")
+            threshold = (cost * 1000 + saving - 1) // saving
+            print(f"Break-even: {threshold} requests (estimate from one check pair)")
         else:
             print("No faster than baseline. No finite break-even.")
 

@@ -56,21 +56,25 @@ can replace the source installation when using the matching script.
 
 The [archived measurements](../benchmarks/discrete/smol.json) come from
 [24 llama.cpp settings](../benchmarks/discrete/transfer.md) for SmolLM2.
-The search minimizes the recorded time for a 1,536-token prompt and 24
-generated tokens. The memory reading is the highest observed device-wide
-usage while the process ran both profiles. The [sampler](../benchmarks/llama_cpp/measure.py)
+The search minimizes median latency across three repetitions of a
+1,536-token prompt with 24 generated tokens. Memory is the highest device-wide
+usage observed while the process ran both profiles. The [sampler](../benchmarks/llama_cpp/measure.py)
 waited 10 ms between readings, so it could miss shorter spikes.
-The example rounds peaks up to whole MiB,
-latencies to the nearest microsecond and process costs to milliseconds.
+The example rounds memory up to whole MiB, latency to the nearest
+microsecond and the cost of each evaluation to the nearest millisecond.
 
 - The original setting, ID 23, consumes the first slot. A local search tries
   19 more distinct settings. The 24-row grid exceeds this budget. With
   enough slots a full sweep checks every point.
 - The first pass selects the fastest observed feasible setting. The second
   pass checks the frozen choice and baseline. There is no reselection.
-- The search cost sums the first-pass process times for evaluated rows.
-  These include both profiles. The check is an offline audit excluded from
-  that cost. Reading a table on CPU takes a different amount of time.
+- The search cost sums the [recorded attempt times](../benchmarks/llama_cpp/measure.py)
+  (`cost_s`) for evaluated first-pass rows. Each attempt includes setup, the
+  benchmark process running both profiles, waiting for memory release and
+  parsing results. The process alone accounts for `wall_s`. Neither field
+  measures how long this CPU replay takes.
+- The second pass is already available in the archive and excluded from
+  the search cost. Include the price of fresh checks for a live deployment.
 
 The cap determines eligibility after measurement. Every trial consumes
 a slot, including settings that exceed the cap. A live search on a device
@@ -88,12 +92,14 @@ python -I examples/memory_budget.py --memory 800 --requests 100
 python -I examples/memory_budget.py --memory 600
 ```
 
-With a fresh 800 MiB run the reference search costs 62.797 s. Each serial
-request saves an estimated 4.644 ms. The first whole request count that
-covers this cost is 13,523. At 20,000 requests the projected saving is
+With a fresh 800 MiB run the reference search costs 62.797 s, including
+61.801 s in benchmark processes. One pair of second-pass observations
+gives an estimated saving of 4.644 ms per serial request. It takes
+13,523 requests to recover the cost. At 20,000 requests the projected saving is
 30.083 s. At 100 requests the search loses about 62 s. These estimates
 assume stable latency and exclude deployment, queueing and concurrent
-clients. They describe the recorded hardware and workload.
+clients. A different pair of observations can shift this threshold even
+on the same hardware.
 
 ### Resume and reuse
 

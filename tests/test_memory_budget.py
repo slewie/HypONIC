@@ -203,3 +203,18 @@ def test_documented_caps_and_costs(capsys):
         "13523 requests",
     ):
         assert value in out
+
+
+def test_break_even_boundary_from_unrounded_readings(capsys):
+    study = demo.search(800)
+    data = json.loads((ROOT / "benchmarks/discrete/smol.json").read_bytes())
+    first = {r["id"]: r["cost_s"] for r in data["pass0"]}
+    check = {r["id"]: r["ms"][0] for r in data["pass1"]}
+    cost = sum(first[demo.GRID.index(t.params)] for t in study.trials)
+    gain = (check[23] - check[11]) / 1000
+    assert 13522 * gain < cost <= 13523 * gain
+    for requests, net in ((13522, "-0.001 s"), (13523, "+0.004 s")):
+        demo.report(study, requests)
+        output = capsys.readouterr().out
+        assert f"Net time saved over {requests} requests: {net}" in output
+        assert "Break-even: 13523 requests (estimate from one check pair)" in output
