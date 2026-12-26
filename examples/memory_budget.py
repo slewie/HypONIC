@@ -161,8 +161,15 @@ def report(study, requests):
     cost = sum(t.cost for t in trials)
     print(
         f"SmolLM2 replay | {memory} MiB cap | {len(trials)}/{SLOTS} slots | "
-        f"{result.n_evals} evaluations | recorded search cost {cost / 1000:.3f} s"
+        f"{result.n_evals} evaluations | recorded run cost {cost / 1000:.3f} s"
     )
+    cached = [t for t in trials if t.status == "cached"]
+    if cached:
+        avoided = sum(SEARCH[GRID.index(t.params)][2] for t in cached)
+        print(
+            f"Same trials without cache {(cost + avoided) / 1000:.3f} s | "
+            "estimates use only this run's charges, including restored evaluations"
+        )
     peaks = [t.constraints[0] for t in trials if t.constraints]
     if peaks:
         print(
@@ -207,7 +214,9 @@ def main():
     )
     parser.add_argument("--requests", type=int, default=20000, help="serial requests")
     parser.add_argument("--journal", help="SQLite file to create or reopen")
-    parser.add_argument("--run-id", help="new name to reuse deterministic cached rows")
+    parser.add_argument(
+        "--run-id", help="reopen a run or use a new name to share cached readings"
+    )
     parser.add_argument(
         "--pause-after", type=int, help="stop after this many new evaluations"
     )

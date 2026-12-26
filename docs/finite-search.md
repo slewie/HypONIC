@@ -120,6 +120,18 @@ command starts a separate run and reuses 20 deterministic cached readings
 at zero additional charge. A zero-cost replay does not erase the first
 run's expense. Use a new file to measure the full cost again.
 
+The cost and payback figures cover the entire current run ID, including
+charges from before a pause. The first output line lists new evaluations
+and cache hits for just this invocation. Reopening a completed run restores
+its totals and makes no new calls. If the run contains cache hits, the
+example also prices the same trials without cache for comparison.
+
+For example, at 800 MiB a fresh run costs 62.797 s. If another run has
+already evaluated the first seven rows, only 13 evaluations remain and
+the new run costs 42.870 s. With all 20 rows cached, the new run costs
+zero. A break-even count of zero means there is no additional search
+expense to recover. The earlier run still carries its original charge.
+
 Keep the version of NumPy, data, settings and memory cap unchanged when
 resuming a run. Use a new run ID or file for a different configuration.
 A planned pause leaves no pending work. An abrupt interruption can leave

@@ -218,3 +218,38 @@ def test_break_even_boundary_from_unrounded_readings(capsys):
         output = capsys.readouterr().out
         assert f"Net time saved over {requests} requests: {net}" in output
         assert "Break-even: 13523 requests (estimate from one check pair)" in output
+
+
+def test_partial_and_full_cache_charge_only_the_current_run(tmp_path, capsys):
+    path = tmp_path / "shared.sqlite"
+
+    def run(name, pause=None):
+        with demo.journal(path, name) as log:
+            study = demo.search(800, log, pause)
+            if study.done:
+                demo.report(study, 100)
+            assert log.budget.reserved == 0
+            return log.budget.confirmed, capsys.readouterr().out
+
+    first, _ = run("first", 7)
+    second, partial = run("second")
+    assert (first, second) == (19927, 42870)
+    assert "new evaluations 13 | new cache hits 7" in partial
+    assert "run cost 42.870 s" in partial and "without cache 62.797 s" in partial
+    assert "-42.406 s" in partial and "Break-even: 9232 requests" in partial
+
+    total, resumed = run("first")
+    assert total == first
+    assert "restored 7 | new evaluations 0 | new cache hits 13" in resumed
+    assert "run cost 19.927 s" in resumed and "without cache 62.797 s" in resumed
+    assert "-19.463 s" in resumed and "Break-even: 4291 requests" in resumed
+
+    for restored in (0, 20):
+        charge, cached = run("all-cached")
+        assert charge == 0
+        assert (
+            f"restored {restored} | new evaluations 0 | new cache hits {20 - restored}"
+            in cached
+        )
+        assert "run cost 0.000 s" in cached and "without cache 62.797 s" in cached
+        assert "+0.464 s" in cached and "Break-even: 0 requests" in cached
