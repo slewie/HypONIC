@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "methods": [
+    "random",
+    "local",
+    "tpe"
+  ],
+  "seeds": [
+    17,
+    43,
+    89
+  ],
+  "rules": [
+    "ordinary",
+    "fixed",
+    "adaptive"
+  ],
+  "budget": 20,
+  "width": 2,
+  "reserve": 2,
+  "close": 0.176634,
+  "requests": 1000,
+  "deadline_ns": 55000000,
+  "near": 0.05,
+  "practical": 0.05,
+  "primary": "local ordinary minus local adaptive, relative to retaining baseline",
+  "validation_rounds": 5,
+  "development": {
+    "start": 1000,
+    "blocks": 2,
+    "seconds": 60
+  },
+  "evaluation": {
+    "start": 2000,
+    "blocks": 28,
+    "seconds": 240
+  },
+  "bootstrap_draws": 10000,
+  "bootstrap_seed": 8402
+}

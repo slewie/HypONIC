@@ -1,0 +1,85 @@
+# Should the last two evaluations confirm the leaders?
+
+This experiment prices a tuning decision for 1,000 sequential requests on one warm
+CPU. Each request retrieves the exact highest inner product document per query.
+The data are generated locally. No model or service is required.
+
+## Registered design
+
+[Protocol v1](protocol.json) fixes the choices below before the evaluation.
+The workload is 96 queries against 6,144 documents in 64 dimensions. Entries
+are small integers in float32 so accumulation is exact. The first matching
+document wins ties. Each tile must give the same IDs as the dense reference.
+The 36 IDs follow the row-major product in [workload.py](workload.py).
+The operational limit is 512 KiB for the largest temporary score matrix only.
+This is a soft constraint, measured on execution. It excludes inputs, output,
+BLAS workspace and the harness. All tiles are safe to run on the test host.
+
+* ID 14 (32 by 1,024) is the existing feasible service. Inputs, reference,
+  BLAS initialization, warm-up and process setup are shared infrastructure.
+  Switching the two loop bounds requires no conversion or deployment.
+* Random sampling without replacement, local search and Optuna TPE start
+  with the baseline and the same seeded second ID. Each asks for two unique
+  IDs before either answer is returned. Responses follow ask order. Reject
+  duplicates before dispatch and replace with unseen points. Expose identical
+  latency and constraint feedback. No extra ten-trial comparison.
+* Each method and seed has one prefix of 18 attempts. Ordinary buys two new
+  IDs. Fixed remeasures the best two feasible IDs once each. Adaptive does so
+  when their gap divided by the faster time is at most 0.176634. Otherwise
+  buy new IDs. With fewer than two feasible leaders or no usable calibration,
+  buy new IDs. Stop on exhaustion. Rank by arithmetic mean then smaller ID.
+  A failure, an incorrect answer, a measured timeout (over 50 ms including
+  verification) or any cap violation excludes that ID, even on a repeat.
+  All dispatched attempts count. Retain the baseline if no winner survives.
+* Each block uses one randomized first sweep and one independently ordered
+  fresh repeat sweep on the same input. A path sees only the cells it buys.
+  Paired policies share a physical observation for the same ID and occurrence.
+  Alternate method order across runs and bracket sweeps with baseline probes.
+  Use a single BLAS thread. Record real serial evaluator work including checks,
+  plus coordinator time for construction, proposals, feedback, selection and
+  flushed local checkpoints. Reconstruct standalone cost C by adding these
+  disjoint times. Report a secondary retrospective 55 ms affordable prefix,
+  including only fully completed pairs. This is a replay estimate, excluding
+  in-flight work, process startup and all unpurchased cells.
+* Lock the complete search record before launching any validation process.
+  Use separate processes and fresh inputs per block and phase, seeds start
+  + 2 × block + phase (zero-based). The held-out panel uses the median of
+  five randomized sweeps per ID. Controls never revise the selected ID.
+  A failed or infeasible validation invalidates the ID. Score such a policy
+  as fallback with sunk C. If baseline validation fails, flag the entire
+  comparison as incomplete. Ignore no failed searches.
+* Compare retaining N × t0 against C + N × t1 including all losses. The
+  primary paired benefit is (ordinary total − adaptive total) / (N × t0)
+  for local at 20 attempts. Average the three seed pairs within each block
+  before averaging blocks. Positive favors adaptive. Resample whole blocks
+  with replacement for a two-sided percentile 95% interval. A lower endpoint
+  above 5% and leave-one-block-out means above 5% warrant a transfer study.
+  An upper endpoint below zero favors ordinary. Otherwise keep ordinary
+  pending more evidence. No automatic changes to the package.
+* Other contrasts are exploratory. Good means within 5% of the fastest
+  feasible held-out ID. Report whether a good ID was tried, made the final
+  two or won. Use the first completed batch containing one for time to target.
+  Compare against retention, ordinary random search and exhaustive first sweep.
+  The validation optimum is a diagnostic bound. It cannot guide selection.
+
+## Calibration and limits
+
+[Calibration](pilot.json) contains three shuffled feasible sweeps on each
+of 12 inputs (100–111). Regenerate separately with
+`python -m benchmarks.noisy.calibrate`. The 75th percentile of first/second
+relative discrepancies was 17.6634%. A planning proxy compares the first
+winner with the best of the same top two after a second sweep, priced on
+the third sweep. Its paired SD was 8.98% of baseline. The normal approximation
+(2.8 × 0.089793 / 0.05)² suggests 26 blocks. Use 28, with no interim stopping
+for performance. This proxy omits proposal costs and new draws. It cannot
+guarantee power. Development has two separate blocks and a 60 s cap. The
+evaluation cap is 240 s including worker startup. Stop on timeout. Report
+shortfalls descriptively. One host and consecutive processes limit transfer
+and can share drift even with independent generated inputs.
+
+Earlier traces illustrate two failure modes. Fifty local starts sharing one
+mistimed observation can all miss a good finalist together. In a separate
+warm grid six of fifteen searches saw a good tile and all six chose it.
+Repeats have no selection headroom on those six paths. Neither archive supplies
+fresh repeats. Faster service can also lose money. Saving 4.644 ms on each
+of 100 requests recovers only 0.4644 s of a 62.797 s search.
