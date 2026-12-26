@@ -1,0 +1,97 @@
+{
+  "schema": 1,
+  "models": {
+    "smol": {
+      "repo": "bartowski/SmolLM2-360M-Instruct-GGUF",
+      "revision": "7be6f65f1db715fe5dc5a4634c0d459b4eed42ec",
+      "file": "SmolLM2-360M-Instruct-Q4_K_M.gguf",
+      "sha256": "2fa3f013dcdd7b99f9b237717fa0b12d75bbb89984cc1274be1471a465bac9c2",
+      "license": "Apache-2.0",
+      "layers": 33
+    },
+    "qwen": {
+      "repo": "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+      "revision": "91cad51170dc346986eccefdc2dd33a9da36ead9",
+      "file": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+      "license": "Apache-2.0",
+      "layers": 29
+    }
+  },
+  "method": "local",
+  "methods": [
+    "local",
+    "tpe",
+    "tpe1",
+    "random"
+  ],
+  "shape": [
+    2,
+    2,
+    2,
+    3
+  ],
+  "pairs": [
+    [
+      128,
+      128
+    ],
+    [
+      256,
+      128
+    ],
+    [
+      2048,
+      512
+    ]
+  ],
+  "profiles": [
+    [
+      1536,
+      24
+    ],
+    [
+      128,
+      96
+    ]
+  ],
+  "repetitions": 3,
+  "budgets": [
+    10,
+    20
+  ],
+  "seeds": [
+    1000,
+    1049
+  ],
+  "batch": 5,
+  "modes": [
+    "unique",
+    "raw"
+  ],
+  "memory": "floor of midpoint between separate device-wide peak MiB for ID 0 and default",
+  "primary": "unique long limited, 20 calls, local minus TPE-5 success percentage points per model",
+  "success": "feasible and within 5% of the second-pass feasible minimum",
+  "threshold_pp": 5,
+  "decision": "Require at least +5 pp and a positive lower paired percentile bound on both models. Otherwise retain baselines.",
+  "resamples": 20000,
+  "bootstrap_seed": 6508,
+  "pass_seeds": [
+    6501,
+    6502
+  ],
+  "control_every": 8,
+  "live_seed": 1000,
+  "live_calls": 20,
+  "fresh_blocks": [
+    6503,
+    6504,
+    6505
+  ],
+  "server_blocks": [
+    6506,
+    6507,
+    6508
+  ],
+  "wall_limit_s": 3600
+}
