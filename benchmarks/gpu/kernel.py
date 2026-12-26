@@ -82,7 +82,7 @@ def inputs(shape, seed):
     return draw(m, k), draw(k, n)
 
 
-def _samples(call):
+def _samples(call, out, valid):
     for _ in range(WARMUP):
         call()
     torch.cuda.synchronize()
@@ -95,14 +95,21 @@ def _samples(call):
                 call()
         finally:
             graph.capture_end()
+    # A correct eager launch must not mask missing stores in the captured graph.
+    out.fill_(float("nan"))
     graph.replay()
     torch.cuda.synchronize()
+    if not valid():
+        return {"error": "incorrect_replay"}
     start, stop = (
         torch.cuda.Event(enable_timing=True),
         torch.cuda.Event(enable_timing=True),
     )
     device, host = [], []
-    for _ in range(SAMPLES):
+    for index in range(SAMPLES):
+        if index == SAMPLES - 1:
+            out.fill_(float("nan"))
+            torch.cuda.synchronize()
         t = perf_counter()
         start.record()
         graph.replay()
@@ -110,6 +117,8 @@ def _samples(call):
         stop.synchronize()
         host.append(round((perf_counter() - t) * 1e6 / REPLAYS, 4))
         device.append(round(start.elapsed_time(stop) * 1000 / REPLAYS, 4))
+    if not valid():
+        return {"error": "incorrect_replay"}
     if min(device) <= 0:
         raise RuntimeError("Invalid elapsed time")
     return dict(us=median(device), device_us=device, host_us=host)
@@ -167,6 +176,11 @@ class Product:
     def baseline(self):
         return self.measure(lambda: torch.mm(self.a, self.b, out=self.out))
 
+    def _valid(self):
+        return bool(torch.isfinite(self.out).all()) and torch.allclose(
+            self.out, self.reference, atol=0.02, rtol=0.01
+        )
+
     def measure(self, call):
         builds = []
 
@@ -186,13 +200,11 @@ class Product:
                 torch.cuda.synchronize()
                 result["first_ms"] = round((perf_counter() - start) * 1000, 4)
                 phase = "validation"
-                if not torch.isfinite(self.out).all() or not torch.allclose(
-                    self.out, self.reference, atol=0.02, rtol=0.01
-                ):
+                if not self._valid():
                     result["error"] = "incorrect_output"
                 else:
                     phase = "timing"
-                    result.update(_samples(call))
+                    result.update(_samples(call, self.out, self._valid))
             except torch.cuda.OutOfMemoryError:
                 result["error"] = "oom"
             except (triton.TritonError, RuntimeError) as exc:

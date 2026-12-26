@@ -60,3 +60,47 @@ def test_gemm_boundaries_and_correctness_gate():
     with isolated_kernel() as fresh:
         result = op.evaluate(fresh, tile)
         assert result["builds"] == 1 and result["disk_hits"] == 0
+
+
+@pytest.mark.gpu
+def test_replay_must_overwrite_the_entire_output(monkeypatch):
+    torch = pytest.importorskip("torch")
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA required")
+    pytest.importorskip("triton")
+    from benchmarks.gpu.kernel import Product, inputs
+
+    op = Product(*inputs((35, 17, 33), 42))
+
+    def wrong_capture():
+        if torch.cuda.is_current_stream_capturing():
+            op.out.zero_()
+        else:
+            op.out.copy_(op.reference)
+
+    def partial_capture():
+        if torch.cuda.is_current_stream_capturing():
+            op.out[:-1].copy_(op.reference[:-1])
+        else:
+            op.out.copy_(op.reference)
+
+    for fn in (wrong_capture, partial_capture):
+        result = op.measure(fn)
+        assert result["error"] == "incorrect_replay" and result["us"] is None
+        assert "device_us" not in result
+
+    replay = torch.cuda.CUDAGraph.replay
+    count = 0
+
+    def corrupt_last(graph):
+        nonlocal count
+        count += 1
+        replay(graph)
+        if count == SAMPLES + 1:
+            op.out.zero_()
+
+    monkeypatch.setattr(torch.cuda.CUDAGraph, "replay", corrupt_last)
+    result = op.baseline()
+    assert count == SAMPLES + 1
+    assert result["error"] == "incorrect_replay" and result["us"] is None
+    assert "device_us" not in result
