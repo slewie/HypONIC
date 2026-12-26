@@ -33,6 +33,9 @@ to compare cold and warm runs.
 
 ## Memory budget walkthrough
 
+To make your own decision before seeing the results, try the
+[short exercise](try-memory-budget.md).
+
 Start with the [standalone script](../examples/memory_budget.py) and the
 package from the same commit. In a clean checkout, use `git switch --detach`
 with the full commit ID supplied for the run, then record `git rev-parse HEAD`.
