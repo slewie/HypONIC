@@ -3,21 +3,49 @@
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, replace
+from fractions import Fraction
+from math import isfinite, ulp
 from time import perf_counter
 
 import numpy as np
 
+from hyponic.finite import Domain
 from hyponic.journal import Measurement, encode, units
+from hyponic.optimizers.discrete import DiscreteGA, Local, Memetic, RankGA
 from hyponic.optimizers.genetic_based.GA import GA
 from hyponic.optimizers.random_search import Random
 from hyponic.optimizers.swarm_based.PSO import IWPSO, PSO
 from hyponic.space import Space
 
 
+def _readings(values):
+    """Preserve integers and reject ambiguous or lossy telemetry."""
+    if not isinstance(values, (tuple, list, np.ndarray)):
+        raise ValueError("Expected a sequence of numeric readings")
+    result = []
+    for x in values:
+        if isinstance(x, (int, np.integer)) and not isinstance(x, bool):
+            result.append(int(x))
+        elif isinstance(x, (float, np.floating)) and isfinite(x) and float(x) == x:
+            result.append(float(x))
+        else:
+            raise ValueError("Expected finite integer or floating-point readings")
+    return tuple(result)
+
+
+def _excess(value, limit, scale):
+    # Compare before division. Rounding a positive excess to zero would make
+    # an ineligible point selectable and cache that mistake across searches.
+    if value <= limit:
+        return 0.0
+    delta = (Fraction(value) - Fraction(limit)) / Fraction(scale)
+    return max(ulp(0.0), float(delta))
+
+
 @dataclass(frozen=True)
 class SearchResult:
-    best_params: dict
-    best_value: int | float
+    best_params: dict | None
+    best_value: int | float | None
     n_evals: int
     n_failures: int
 
@@ -56,9 +84,47 @@ class Trial:
     reserved: int = 0
     repeat: bool = False
     evaluated: bool | None = None
+    source: str = "optimizer"
+    parents: tuple[int, ...] = ()
+    constraints: tuple[int | float, ...] = ()
+    violation: float | None = None
+
+    @property
+    def feasible(self):
+        return self.value is not None and not self.violation
+
+    @property
+    def rank(self):
+        if self.value is None:
+            return (2, 0)
+        if self.violation:
+            return (1, self.violation)
+        return (0, self.value)
+
+    @property
+    def feedback(self):
+        if self.value is None:
+            return np.inf
+        if not self.constraints:
+            return self.value
+        # A fixed monotone mapping keeps feasible scores below all violations
+        # for optimizers that retain numerical scores across generations.
+        if self.violation:
+            return self.violation
+        x = self.value
+        return -1 / (1 + x) if x >= 0 else -2 + 1 / (1 - x)
 
 
-_METHODS = {"iwpso": IWPSO, "pso": PSO, "ga": GA, "random": Random}
+_METHODS = {
+    "iwpso": IWPSO,
+    "pso": PSO,
+    "ga": GA,
+    "random": Random,
+    "local": Local,
+    "discrete_ga": DiscreteGA,
+    "memetic": Memetic,
+    "rank_ga": RankGA,
+}
 
 
 class Study:
@@ -72,6 +138,11 @@ class Study:
         max_evals=100,
         seed=None,
         journal=None,
+        unique=None,
+        initial=(),
+        forbidden=(),
+        limits=(),
+        scales=None,
         **options,
     ):
         if isinstance(method, str):
@@ -84,9 +155,42 @@ class Study:
             raise ValueError("minimize requires minmax='min'")
         self._space = deepcopy(space if isinstance(space, Space) else Space(space))
         options.setdefault("epoch", int(max_evals))
+        self._discrete = issubclass(method, Local)
+        if unique is None:
+            unique = self._discrete
+        if type(unique) is not bool:
+            raise TypeError("unique must be a boolean")
+        self.unique = unique
+        self._initial = deepcopy(tuple(initial))
+        self._forbidden = deepcopy(tuple(forbidden))
+        if method is Random and unique and options.get("replace"):
+            raise ValueError("replace=True conflicts with unique=True")
+        # Random still samples without replacement when unique mode is off.
+        # Its original permutation cannot account for substituted points.
+        self._avoid_seen = unique or (
+            method is Random
+            and bool(self._initial or self._forbidden)
+            and not options.get("replace", False)
+        )
+        self.limits = _readings(limits)
+        self.scales = (1.0,) * len(self.limits) if scales is None else _readings(scales)
+        if len(self.limits) != len(self.scales) or not all(v > 0 for v in self.scales):
+            raise ValueError(
+                "Expected finite limits and one positive scale per constraint"
+            )
         self.journal = journal
         if journal is not None:
-            seed = journal.bind(self._space, method, max_evals, seed, options)
+            config = options.copy()
+            if unique or self._initial:
+                config.update(unique=unique, initial=self._initial)
+            if self._forbidden:
+                config.update(forbidden=self._forbidden)
+            if self.limits:
+                config.update(limits=self.limits, scales=self.scales)
+            seed = journal.bind(self._space, method, max_evals, seed, config)
+        if self._avoid_seen and method is Random:
+            # Domain owns the remaining slots, including explicit repeats.
+            options["replace"] = True
         self._solver = method(seed=seed, max_evals=max_evals, **options)
         self._initialize()
         if journal is not None:
@@ -94,6 +198,15 @@ class Study:
 
     def _initialize(self):
         low, high = self._space.bounds
+        self._domain = (
+            Domain(self._space, self._solver.seed)
+            if self.unique or self._initial or self._discrete or self._forbidden
+            else None
+        )
+        if self._domain:
+            self._domain.forbidden = {self._domain.point(p) for p in self._forbidden}
+            for params in self._initial:
+                self._domain.point(params)
         # The optimizer only proposes and accepts batches here. It never calls a worker.
         self._points = self._solver._start(
             {
@@ -102,8 +215,11 @@ class Study:
                 "ub": high,
                 "minmax": "min",
                 "space": self._space,
+                "domain": self._domain,
             }
         )
+        if self._discrete:
+            self._solver.unique = self.unique
         self._seeds = np.random.default_rng(
             np.random.SeedSequence(self._solver.seed).spawn(1)[0]
         )
@@ -112,6 +228,54 @@ class Study:
         self._started = perf_counter()
         self.done = False
         self._unknown = set()
+        if self._domain and self.excluded == self._domain.size:
+            self.done = True
+            return
+        self._prepare()
+
+    @property
+    def excluded(self):
+        return len(self._domain.forbidden) if self._domain else 0
+
+    @property
+    def rejected_children(self):
+        """Genetic draws rejected before evaluation, including pending batches."""
+        return getattr(self._solver, "rejected_children", 0)
+
+    def _prepare(self):
+        if self._domain:
+            self._population = self._points
+            self._points, self._sources = self._domain.prepare(
+                self._points,
+                self._initial[self._offset : self._offset + len(self._points)],
+                self._avoid_seen,
+            )
+
+    def _repeat_slot(self, index, point):
+        # A retry displaces an unused proposal. An apparently final short
+        # batch must still issue it if both the budget and population allow.
+        size = len(self._points)
+        if size < self._solver._batch_size():
+            if size == len(self._population):
+                # Categorical policies can return fewer rows than requested.
+                self._population = np.vstack((self._points, self._points[index]))
+                self._solver.coords = self._population
+            self._points = self._population[: size + 1]
+            self._points[size] = self._points[index]
+            self._sources.append(self._sources[index])
+            if self._discrete:
+                self._solver.origins.append(self._solver.origins[index])
+        self._points[index] = point
+
+    def _ensure_batch(self):
+        if self._points is None:
+            self._points = self._solver._propose()
+            self._prepare()
+
+    def _params(self, i, repeat):
+        if self.unique and repeat and i:
+            return deepcopy(self._trials[i - 1].params)
+        return self._space.map_to_original_space(self._points[i - self._offset])
 
     def _restore(self):
         # Reconstruct the RNG, population and history from ordered replies.
@@ -122,6 +286,10 @@ class Study:
             trial = self._candidate(i, repeat)
             if trial.seed != seed or encode(trial.params) != params:
                 raise ValueError("Replayed trial differs from journal")
+            if "constraints" in fields:
+                fields["constraints"] = tuple(fields["constraints"])
+            if "parents" in fields:
+                fields["parents"] = tuple(fields["parents"])
             self._apply(replace(trial, **fields))
         self._started = perf_counter()
         stop = self.journal.cost_stop()
@@ -162,8 +330,28 @@ class Study:
 
     def _candidate(self, i, repeat, params=None):
         if params is None:
-            params = self._space.map_to_original_space(self._points[i - self._offset])
-        return Trial(i, params, int(self._seeds.integers(2**32)), repeat=repeat)
+            self._ensure_batch()
+            params = self._params(i, repeat)
+        source = "optimizer"
+        parents = ()
+        if self._domain:
+            index = i - self._offset
+            point = self._domain.point(params)
+            source = self._sources[index]
+            if self.unique and repeat and i:
+                self._repeat_slot(index, point)
+                source = "repeat"
+            if self._discrete and source == "optimizer":
+                source, parents = self._solver.origins[index]
+            self._domain.seen.add(point)
+        return Trial(
+            i,
+            params,
+            int(self._seeds.integers(2**32)),
+            repeat=repeat,
+            source=source,
+            parents=parents,
+        )
 
     def _stop_for_cost(self, *, replay=False):
         count = len(self._trials) - self._offset
@@ -199,7 +387,7 @@ class Study:
             trials = self._trials
             self._initialize()
             for i in range(before):
-                self._seeds.integers(2**32)
+                self._candidate(i, trials[i].repeat)
                 self._apply(trials[i])
             raise
 
@@ -207,9 +395,10 @@ class Study:
         issued = []
         while not self.done and not self._unknown and len(issued) < n:
             i = len(self._trials)
+            self._ensure_batch()
             if i == self._offset + len(self._points):
                 break
-            params = self._space.map_to_original_space(self._points[i - self._offset])
+            params = self._params(i, repeat)
             if self.journal is not None:
                 action, key, value = self.journal.plan(params, repeat)
                 if action == "wait":
@@ -223,7 +412,9 @@ class Study:
                     trial = replace(
                         trial,
                         status="cached",
-                        value=value,
+                        value=value["value"],
+                        constraints=tuple(value.get("constraints", ())),
+                        violation=value.get("violation"),
                         cost=0,
                         duration=0.0,
                         evaluated=False,
@@ -247,6 +438,7 @@ class Study:
         duration=None,
         cost=None,
         evaluated=None,
+        constraints=(),
     ):
         """Resolve an issued ID once. Duplicate deliveries return False."""
         if type(trial_id) is not int or trial_id not in self._trials:
@@ -259,6 +451,9 @@ class Study:
         if isinstance(value, Measurement):
             if cost is not None:
                 raise ValueError("Cost supplied twice")
+            if len(constraints):
+                raise ValueError("Constraints supplied twice")
+            constraints = value.constraints
             value, cost = value.value, value.cost
         if cost is not None:
             cost = units(cost)
@@ -274,6 +469,28 @@ class Study:
                 return False
             if cost is not None:
                 raise ValueError("An unknown outcome cannot confirm a cost")
+        violation = None
+        raw = ()
+        if status == "completed" and self.limits:
+            try:
+                raw = _readings(constraints)
+                violation = sum(
+                    _excess(x, limit, scale)
+                    for x, limit, scale in zip(
+                        raw, self.limits, self.scales, strict=True
+                    )
+                )
+                if not isfinite(violation):
+                    raise ValueError
+            except (TypeError, ValueError, OverflowError):
+                status, value, error = (
+                    "failed",
+                    None,
+                    "missing or invalid constraint measurement",
+                )
+                raw, violation = (), None
+        elif status == "completed" and len(constraints):
+            raise ValueError("Declare limits before providing constraints")
         if status == "completed":
             if isinstance(value, (int, np.integer)):
                 value = int(value)
@@ -297,6 +514,8 @@ class Study:
         settled = replace(
             trial,
             evaluated=evaluated,
+            constraints=raw,
+            violation=violation if status == "completed" else None,
             value=value,
             status=status,
             error=error,
@@ -325,7 +544,7 @@ class Study:
     def _advance(self):
         solver = self._solver
         batch = [self._trials[i] for i in range(self._offset, len(self._trials))]
-        scores = [t.value if t.value is not None else np.inf for t in batch]
+        scores = [t.feedback for t in batch]
         failed = sum(t.value is None for t in batch)
         # The optimizer advances by proposal slots, even for cached or unsent points.
         solver.n_evals += len(batch)
@@ -334,8 +553,10 @@ class Study:
         if any(isinstance(v, int) and abs(v) > 2**53 for v in scores):
             solver._score_dtype = object
         initial = self._generation == 0
+        if self._discrete:
+            solver.observe(batch)
         if initial and failed == len(batch):
-            self.done = True
+            self.done = not self._discrete or not solver._run_epochs
         else:
             solver._finish_batch(self._points, scores, failed, initial)
             self.done = self._generation >= solver._run_epochs
@@ -347,6 +568,11 @@ class Study:
                 self.done |= solver.history.is_early_stopping(
                     epoch, solver.early_stopping
                 )
+        if (
+            self._avoid_seen
+            and len(self._domain.seen) + self.excluded == self._domain.size
+        ):
+            self.done = True
         if self.done:
             solver.history.trim()
             return
@@ -354,23 +580,35 @@ class Study:
         self._offset = len(self._trials)
         self._received = 0
         self._started = perf_counter()
-        self._points = solver._propose()
+        # Charge constructing the next population to the ask that needs it.
+        self._points = None
 
     @property
     def result(self):
         if not self.done:
             raise RuntimeError("Search is not finished")
         solver = self._solver
-        if solver.get_best_score() is None:
-            raise ValueError("No finite objective value in the initial population")
-        params = self._space.map_to_original_space(solver.get_best_solution())
+        if self.limits or self._discrete or self._forbidden:
+            best = min(
+                (t for t in self._trials.values() if t.feasible),
+                key=lambda t: (t.value, t.id),
+                default=None,
+            )
+            params, value = (
+                (deepcopy(best.params), best.value) if best else (None, None)
+            )
+        else:
+            if solver.get_best_score() is None:
+                raise ValueError("No finite objective value in the initial population")
+            params = self._space.map_to_original_space(solver.get_best_solution())
+            value = solver.get_best_score()
         # Journals written before the evaluated flag counted every non-cache slot.
         calls = failures = 0
         for trial in self._trials.values():
             if trial.evaluated is not False and trial.status != "cached":
                 calls += 1
                 failures += trial.status != "completed"
-        return SearchResult(params, solver.get_best_score(), calls, failures)
+        return SearchResult(params, value, calls, failures)
 
     async def run_async(
         self, objective, *, n_workers=4, timeout=None, pass_trial=False

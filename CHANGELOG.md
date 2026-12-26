@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Added optional duplicate repair and explicit starts on finite grids in
+  `Study` and `minimize`. Added local, discrete genetic and hybrid search.
+- Added measured constraints, forbidden configurations, trial origins and
+  parent IDs. Journal replay restores readings and checks the search settings.
+- Compared finite search policies on tree depths, routing policies and local
+  inference, including repeated measurements on two new models.
+
 ## 0.2.0
 
 ### Function search

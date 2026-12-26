@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="412" viewBox="0 0 920 412" role="img" aria-labelledby="title description">
+<title id="title">Capped prompt latency across 50 paired starts per model</title>
+<desc id="description">Percentage of selected configurations within five percent of the best feasible second-pass latency, at ten and twenty unique calls.</desc>
+<rect width="920" height="412" fill="#ffffff"/>
+<g font-family="system-ui,sans-serif" fill="#172f47">
+<text x="34" y="39" font-size="24" font-weight="bold">Success at a fixed device memory cap</text>
+<text x="34" y="67" font-size="15">Share of 50 starts within 5% of the fastest feasible second-pass time</text>
+<text x="34" y="114" font-size="18" font-weight="bold">SmolLM2 360M · 737 MiB</text>
+<text x="134" y="149" font-size="14" font-weight="bold" fill="#44699b">10 calls</text>
+<text x="34" y="186" font-size="15">Local</text>
+<rect x="134" y="172" width="100" height="18" rx="3" fill="#eaf0f6"/>
+<rect x="134" y="172" width="74.0" height="18" rx="3" fill="#44699b"/>
+<text x="240" y="186" font-size="13">74%</text>
+<text x="34" y="231" font-size="15">TPE-5</text>
+<rect x="134" y="217" width="100" height="18" rx="3" fill="#eaf0f6"/>
+<rect x="134" y="217" width="72.0" height="18" rx="3" fill="#44699b"/>
+<text x="240" y="231" font-size="13">72%</text>
+<text x="34" y="276" font-size="15">TPE-1</text>
+<rect x="134" y="262" width="100" height="18" rx="3" fill="#eaf0f6"/>
+<rect x="134" y="262" width="76.0" height="18" rx="3" fill="#44699b"/>
+<text x="240" y="276" font-size="13">76%</text>
+<text x="34" y="321" font-size="15">Random</text>
+<rect x="134" y="307" width="100" height="18" rx="3" fill="#eaf0f6"/>
+<rect x="134" y="307" width="68.0" height="18" rx="3" fill="#44699b"/>
+<text x="240" y="321" font-size="13">68%</text>
+<text x="289" y="149" font-size="14" font-weight="bold" fill="#00766c">20 calls</text>
+<rect x="289" y="172" width="100" height="18" rx="3" fill="#eaf0f6"/>
+<rect x="289" y="172" width="100.0" height="18" rx="3" fill="#00766c"/>
+<text x="395" y="186" font-size="13">100%</text>
+<rect x="289" y="217" width="100" height="18" rx="3" fill="#eaf0f6"/>
+<rect x="289" y="217" width="100.0" height="18" rx="3" fill="#00766c"/>
+<text x="395" y="231" font-size="13">100%</text>
+<rect x="289" y="262" width="100" height="18" rx="3" fill="#eaf0f6"/>
+<rect x="289" y="262" width="100.0" height="18" rx="3" fill="#00766c"/>
+<text x="395" y="276" font-size="13">100%</text>
+<rect x="289" y="307" width="100" height="18" rx="3" fill="#eaf0f6"/>
+<rect x="289" y="307" width="100.0" height="18" rx="3" fill="#00766c"/>
+<text x="395" y="321" font-size="13">100%</text>
+<text x="484" y="114" font-size="18" font-weight="bold">Qwen2.5 1.5B · 1513 MiB</text>
+<text x="584" y="149" font-size="14" font-weight="bold" fill="#44699b">10 calls</text>
+<text x="484" y="186" font-size="15">Local</text>
+<rect x="584" y="172" width="100" height="18" rx="3" fill="#eaf0f6"/>
+<rect x="584" y="172" width="94.0" height="18" rx="3" fill="#44699b"/>
+<text x="690" y="186" font-size="13">94%</text>
+<text x="484" y="231" font-size="15">TPE-5</text>
+<rect x="584" y="217" width="100" height="18" rx="3" fill="#eaf0f6"/>
+<rect x="584" y="217" width="80.0" height="18" rx="3" fill="#44699b"/>
+<text x="690" y="231" font-size="13">80%</text>
+<text x="484" y="276" font-size="15">TPE-1</text>
+<rect x="584" y="262" width="100" height="18" rx="3" fill="#eaf0f6"/>
+<rect x="584" y="262" width="88.0" height="18" rx="3" fill="#44699b"/>
+<text x="690" y="276" font-size="13">88%</text>
+<text x="484" y="321" font-size="15">Random</text>
+<rect x="584" y="307" width="100" height="18" rx="3" fill="#eaf0f6"/>
+<rect x="584" y="307" width="76.0" height="18" rx="3" fill="#44699b"/>
+<text x="690" y="321" font-size="13">76%</text>
+<text x="739" y="149" font-size="14" font-weight="bold" fill="#00766c">20 calls</text>
+<rect x="739" y="172" width="100" height="18" rx="3" fill="#eaf0f6"/>
+<rect x="739" y="172" width="100.0" height="18" rx="3" fill="#00766c"/>
+<text x="845" y="186" font-size="13">100%</text>
+<rect x="739" y="217" width="100" height="18" rx="3" fill="#eaf0f6"/>
+<rect x="739" y="217" width="100.0" height="18" rx="3" fill="#00766c"/>
+<text x="845" y="231" font-size="13">100%</text>
+<rect x="739" y="262" width="100" height="18" rx="3" fill="#eaf0f6"/>
+<rect x="739" y="262" width="100.0" height="18" rx="3" fill="#00766c"/>
+<text x="845" y="276" font-size="13">100%</text>
+<rect x="739" y="307" width="100" height="18" rx="3" fill="#eaf0f6"/>
+<rect x="739" y="307" width="98.0" height="18" rx="3" fill="#00766c"/>
+<text x="845" y="321" font-size="13">98%</text>
+<path d="M34 353H884" stroke="#bfd0d9"/>
+<text x="34" y="383" font-size="14">Each model uses one training pass and one scoring pass. Starts share the same GPU observations.</text>
+</g></svg>
