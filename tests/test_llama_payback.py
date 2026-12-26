@@ -22,3 +22,71 @@ def test_disjoint_orders_and_distinct_settings():
     options = s.design(8)["options"]
     assert len(set(map(tuple, options))) == len(s.POINTS) == 24
     assert s.setting(s.BASE, 8) is None and s.setting(s.HAND, 8).batch == 256
+
+
+def test_stream_requires_complete_nonblank_content(monkeypatch):
+    import json
+
+    from benchmarks.llama_cpp.payback import live
+
+    def line(**changes):
+        event = dict(
+            content="",
+            stop=True,
+            tokens_evaluated=98,
+            tokens_predicted=9,
+            truncated=False,
+            stop_type="eos",
+            timings=dict(cache_n=0, prompt_n=98, predicted_n=9),
+        )
+        return b"data: " + json.dumps(dict(event, **changes)).encode()
+
+    ticks = iter([10, 20, 30])
+    monkeypatch.setattr(live, "ms", lambda start: next(ticks))
+    head = [line(stop=False), line(content=" ", stop=False)]
+    assert live.parse(head + [line(content="12345678")], 0)["first"] == 10
+    for events in [
+        head,
+        head + [line()],
+        [line(content="12345678", truncated=True)],
+        [line(content="12345678", stop_type="limit")],
+    ]:
+        with pytest.raises(ValueError):
+            live.parse(events, 0)
+
+
+def test_failed_request_cannot_look_fast(monkeypatch):
+    from benchmarks.llama_cpp.payback import live, observations
+
+    items = [dict(text="note", answer="12345678")]
+
+    def timeout(*args, **kwargs):
+        raise TimeoutError
+
+    monkeypatch.setattr(live, "HTTPConnection", timeout)
+    row = live.send(1, "key", live.clock(), 0, 0, items[0])
+    assert row["error"] == "timeout"
+    wave = dict(ms=row["end"] + 1, rows=[row])
+    assert observations.wave_stats(wave, items)["first"] is None
+    bad = dict(
+        index=0, queued=0, sent=1, first=2, end=3, answer="123", prompt=100, generated=3
+    )
+    result = observations.wave_stats(dict(ms=4, rows=[bad]), items)
+    assert result["rate"] == 0 and result["end"] is None
+    with pytest.raises(ValueError, match="clock"):
+        observations.wave_stats(dict(ms=1, rows=[bad]), items)
+
+
+def test_calibration_reference_and_changed_inputs():
+    from benchmarks.llama_cpp.payback import calibrate, observations
+
+    data = calibrate.load(observations.DATA)
+    first = data["runs"][0]
+    assert observations.stats(first)["rate"] == pytest.approx(32000 / 1532.1778)
+    assert data["calibration"]["gaps"][0] == pytest.approx(
+        (1623.6312 - 1532.1778) / 1532.1778
+    )
+    assert data["calibration"]["margin"] == pytest.approx(0.08100597664)
+    first["key"]["inputs"] = "other"
+    with pytest.raises(ValueError, match="inputs"):
+        observations.stats(first)
