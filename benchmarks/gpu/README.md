@@ -1,0 +1,81 @@
+# Two GPU experiments
+
+These experiments live in the source tree. Installing HypONIC needs only
+NumPy and numexpr. Use a separate environment with the pinned
+[requirements](requirements.txt) for CUDA. The reference machine has a Ryzen
+7 7735HS and an RTX 4060 Laptop (8 GiB, SM 8.9, 101376 bytes opt-in shared
+memory), driver 617.14, CUDA runtime 13.2, PyTorch 2.15.0+cu132, Triton 3.9.0,
+bundled ptxas 12.9.86, GCC 9.4 and CPython 3.12.11 on Linux x86-64.
+The [protocol constants](protocol.py) are shared with offline tests.
+
+## A. How much does tuning a matrix product cost?
+
+Use dense A[M,K] @ B[K,N], contiguous or transposed positive-stride inputs,
+FP16 input and output, FP32 accumulation, reduced precision reductions off
+in torch.mm. Uniform [-1,1] inputs, fixed seed for tuning, new draws for
+verification. Also test zero, signed extremes, NaN and infinity rejection
+and incomplete tiles. Reject nonfinite or missing output and any element
+outside atol=0.02, rtol=0.01 against torch.mm with identical operands.
+Check every candidate before timing. A failed trial consumes a slot.
+
+| Grid | Source M,N,K | Transfer M,N,K | Proposals | Exhaustive |
+|---|---|---|---:|---:|
+| Small | 256,256,256 | 257,193,259 | 8 | 16 |
+| Large | 1023,1001,513 | 1024,1024,512 | 16 | up to 72 |
+
+Exclude tiles whose staged FP16 input footprint exceeds 96 KiB. This is
+a conservative policy. Record actual build failures separately. Limit live
+tensor allocations to 2 GiB and abort on an unsupported device. Compare
+HypONIC Random and IWPSO (four particles, unique proposals), independent
+Optuna TPE (four startup trials, charge and repair repeats uniformly) and
+native triton.autotune on the full eligible grid. Give TPE the same legal
+domain and record repairs. Use seeds 0–4 and rotate method order. Keep
+cold compilation caches private. Precompile every legal tile for warm
+runs and discard all prior scores. Exclude imports, context creation,
+input and reference preparation from all tuning clocks.
+
+Use 5 warmups and the median of 7 synchronized CUDA event samples, each
+with 32 calls in a CUDA graph, to reduce Python launch gaps. Record host
+time separately. Include compilation, validation, graph setup, failed calls
+and optimizer overhead in elapsed tuning time. Independently remeasure the
+grid in shuffled order after selection. Define success as at most 5% slower
+than the fastest verified tile (exact measured small grid if complete,
+best observed large grid). Report both first encounter and returned winner.
+Treat seeds as descriptive repeats on one device. Use torch.mm as a separate
+speed reference. Freeze winners before transfer, then retune exhaustively.
+Break-even calls = ceil(extra setup time / positive time saved per call).
+No saving means no finite break-even.
+
+## B. When does running the swarm on the device help?
+
+Compare vectorized NumPy (one BLAS thread) with eager CUDA and, where
+available, torch.compile. Minimize over [-1,1] in FP64 with the shipped
+IWPSO defaults (w=0.8, a1=a2=0.5). State consists of contiguous [P,D]
+coordinates, velocities, personal positions, [P] personal scores and
+one global record. Draw positions, then velocities in [-2,2], then two
+shared uniform scalars per generation. Clip positions only. Count every
+evaluated row, update strict improvements in row order and retain the first
+winner on ties. Charge nonfinite rows as +infinity, reject an entirely
+invalid initial batch. A partial batch updates only its prefix. Compare all
+state against the scalar implementation using the same random draws at
+atol=rtol=1e-10. Time native seeded generators, so equal seeds across
+backends do not imply paired trajectories.
+
+* Sphere, mean squared coordinate <= 0.10. P × D = 32 × 16, 256 × 64,
+  1024 × 128 and 4096 × 256.
+* Ensemble, 256 × 64. Minimize mean squared error <= 0.05 on fixed,
+  synthetic predictions for 512 examples. Normalize nonnegative weights
+  (x+1) by row sum, using uniform weights for a zero sum. This measures
+  optimizer cost on an applied objective, with no generalization claim.
+
+Run the initial population and 20 updates. Report synchronized wall time
+through host result delivery and first target hit separately. Retain misses.
+Include input transfers and RNG. Separate first use, steady state (seeds 0–4)
+and instrumented profiles. Compare peak working memory and distinguish
+allocator accounting. A custom optimizer kernel requires a stage taking at
+least 30% of full time and a demonstrated 20% full-cycle improvement on
+two sizes before adoption. Keep the prototype outside the package.
+
+CPU CI checks scheduling, numerical semantics and report calculations.
+CUDA accuracy, event timings, compilation and memory require a real GPU.
+Allow 30 minutes per full run and keep incomplete runs out of aggregates.
