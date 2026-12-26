@@ -25,13 +25,19 @@ direction is a sensitivity check on shared measurements.
 - The primary comparison saturated. With 20 unique calls on a 24-point grid,
   local and TPE-5 each succeeded on all 50 starts on both capped workloads.
   Even Random reached 50/50 and 49/50. The observed difference of zero gives
-  no evidence of the required improvement. Retain the existing GPU baselines.
+  no evidence of the required improvement. Exact success probabilities for
+  uniform sampling are 97.83% and 98.01% on these fixed tables. The narrow
+  bootstrap interval at the ceiling does not establish equivalence.
+  Retain the existing GPU baselines.
 - At ten calls on uncapped long prompts, local reached 47/50 on SmolLM2 and
   49/50 on Qwen, versus 38/50 for TPE-5 on each. This secondary advantage
   did not extend to SmolLM2 decode, where local scored 13/50 versus 37/50.
   After 20 calls every local start selected ID 23 for that decode workload.
   Its single score changed from 232.94 to 244.47 ms between passes. This
   one timing accounts for all 50 misses. ID 23 matches the effective default.
+  The [exploratory checks](analysis.md#exploratory-sensitivity-checks)
+  rescore the same choices using default controls and compare fresh finalists
+  within each block. These checks do not change the primary decision.
 - In the live capped run, Random and TPE-1 shared the fastest confirmed
   SmolLM2 finalist (214.63 ms). Local and TPE-5 shared the fastest Qwen
   finalist (346.36 ms). Default was faster in both cases but exceeded both

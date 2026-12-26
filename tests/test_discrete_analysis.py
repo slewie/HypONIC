@@ -46,3 +46,27 @@ def test_analysis_and_chart_are_derived():
     svg = a.chart(models)
     ElementTree.fromstring(svg)
     assert svg == (a.ROOT / "success.svg").read_text(encoding="utf-8")
+
+
+def test_uniform_success_includes_ties_and_ineligible_points():
+    from itertools import permutations
+
+    train = [(1, 0, 1), (1, 0, 1), (0, 1, 1), (2, 0, 1)]
+    test = [(8, 0, 1), (12, 0, 1), (9, 0, 1), (8, 1, 1)]
+    for n in range(1, 5):
+        seq = list(permutations(range(4), n))
+
+        def hit(ids):
+            p = min(
+                (i for i in ids if not train[i][1]),
+                key=lambda i: train[i][0],
+                default=None,
+            )
+            return p == 0
+
+        assert a.uniform_success(train, test, n) == pytest.approx(
+            sum(map(hit, seq)) / len(seq)
+        )
+    assert a.uniform_success(train, [(1, 1, 1)] * 4, 2) is None
+    with pytest.raises(ValueError):
+        a.uniform_success(train, test, 5)

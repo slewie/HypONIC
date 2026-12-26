@@ -21,6 +21,41 @@ The 95% percentile intervals resample paired seed outcomes 20,000 times with see
 
 Long is PG1536+24. Decode is PG128+96. Limited applies the device cap to long. TPE means batches of five, tpe1 gives immediate feedback. Random samples without replacement in both modes. Raw charges repeated calls. Unsuccessful starts stay in the hit denominator. Gap means and medians condition on a feasible checked pick. First feasible time includes the whole first successful training batch and averages only starts that found one. Total seconds sum first-pass process costs for each call and measured coordinator overhead. Proposal ms include feedback handling. Confirmation is separate. IDs count distinct selected configurations.
 
+## Exploratory sensitivity checks
+
+If all 50 paired outcomes agree, the bootstrap interval collapses. Under independent starts on fixed tables, the exact one-sided 95% upper bound on the probability of disagreement is 1 − 0.05^(1/50) = 5.82%. This also bounds the absolute difference in success probabilities. Agreement in this sample does not establish equivalence.
+
+### Uniform sampling without replacement
+
+Exact capped success probability when choosing the best feasible first-pass observation from a uniform subset. For training rank i (zero based), C(23 − i, n − 1) subsets select that ID in the absence of ties. Only selections that succeed on pass two contribute. Training ties use the first sampled member.
+
+| Model | 10 calls | 20 calls |
+|---|---:|---:|
+| smol | 67.03% | 97.83% |
+| qwen | 75.59% | 98.01% |
+
+### Sensitivity to one shared observation
+
+For decode only, replace the second-pass timing of ID 23 with the median of the four effective default controls. Recompute the reference minimum and rescore the same unique selections. Counts show recorded → substituted hits out of 50. The primary analysis retains the original observations.
+
+| Model | Calls | ID 23 ms | Control median ms | Local | TPE-5 |
+|---|---:|---:|---:|---:|---:|
+| smol | 10 | 244.47 | 234.27 | 13 → 50 | 37 → 50 |
+| smol | 20 | 244.47 | 234.27 | 0 → 50 | 10 → 50 |
+| qwen | 10 | 519.78 | 520.54 | 50 → 50 | 43 → 43 |
+| qwen | 20 | 519.78 | 520.54 | 50 → 50 | 50 → 50 |
+
+### Within-block latency differences
+
+Fresh capped finalists, in protocol block order. Each difference is the long time of A minus B in milliseconds. Negative favors A. A dash means either point exceeded the cap. The three blocks share the same device.
+
+| Model | A | B | 6503 | 6504 | 6505 |
+|---|---:|---:|---:|---:|---:|
+| smol | 3 | 9 | +9.33 | +31.98 | +37.18 |
+| smol | 3 | 21 | +11.71 | +11.92 | +36.30 |
+| smol | 9 | 21 | +2.39 | -20.06 | -0.88 |
+| qwen | 9 | 21 | -0.62 | -18.10 | +5.95 |
+
 ## Default settings and repeated choices
 
 Long and decode results at 20 unique calls, without a cap. Default is the median of four second-pass controls. The modal choice is the most frequent ID for local search. A negative saving means default was faster. A single ID can account for many misses or hits.

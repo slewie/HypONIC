@@ -2,7 +2,8 @@
 
 import json
 from collections import Counter
-from itertools import product
+from itertools import combinations, groupby, product
+from math import comb
 from statistics import mean, median
 
 import numpy as np
@@ -240,6 +241,111 @@ def ablations():
     return lines
 
 
+def uniform_success(train, test, n):
+    """Probability that the best observed training ID passes the holdout check."""
+    size = len(train)
+    if not 1 <= n <= size or len(test) != size:
+        raise ValueError("Invalid panel or call count")
+    if not any(v is not None and x <= 0 for v, x, _ in test):
+        return None
+    ranked = sorted(
+        (v, i) for i, (v, x, _) in enumerate(train) if v is not None and x <= 0
+    )
+    remaining = size
+    total = 0
+    for _, group in groupby(ranked, key=lambda pair: pair[0]):
+        ids = [i for v, i in group]
+        # At least one of these tied IDs and no better one. The earliest
+        # sampled member of the tie is uniform by exchangeability.
+        count = comb(remaining, n) - comb(remaining - len(ids), n)
+        total += count * sum(dev.hit(i, test) for i in ids) / len(ids)
+        remaining -= len(ids)
+    return total / comb(size, n)
+
+
+def diagnostics(models):
+    lines = [
+        "",
+        "## Exploratory sensitivity checks",
+        "",
+        "If all 50 paired outcomes agree, the bootstrap interval collapses. Under independent starts on fixed tables, "
+        f"the exact one-sided 95% upper bound on the probability of disagreement is 1 − 0.05^(1/50) = {100 * (1 - 0.05 ** (1 / 50)):.2f}%. "
+        "This also bounds the absolute difference in success probabilities. Agreement in this sample does not establish equivalence.",
+        "",
+        "### Uniform sampling without replacement",
+        "",
+        "Exact capped success probability when choosing the best feasible first-pass observation from a uniform subset. "
+        "For training rank i (zero based), C(23 − i, n − 1) subsets select that ID in the absence of ties. "
+        "Only selections that succeed on pass two contribute. Training ties use the first sampled member.",
+        "",
+        "| Model | 10 calls | 20 calls |",
+        "|---|---:|---:|",
+    ]
+    for name, d in models.items():
+        a, b = [table(d[f"pass{k}"], "limited", d["cap"]) for k in range(2)]
+        values = [uniform_success(a, b, n) for n in PLAN["budgets"]]
+        cells = ["—" if p is None else f"{100 * p:.2f}%" for p in values]
+        lines.append(f"| {name} | " + " | ".join(cells) + " |")
+    lines += [
+        "",
+        "### Sensitivity to one shared observation",
+        "",
+        "For decode only, replace the second-pass timing of ID 23 with the median of the four effective default controls. "
+        "Recompute the reference minimum and rescore the same unique selections. Counts show recorded → substituted hits out of 50. "
+        "The primary analysis retains the original observations.",
+        "",
+        "| Model | Calls | ID 23 ms | Control median ms | Local | TPE-5 |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for name, d in models.items():
+        original = table(d["pass1"], "decode", d["cap"])
+        baseline = median(t["ms"][1] for t in d["pass1"] if t["id"] == -1)
+        alternate = original.copy()
+        alternate[23] = (baseline, *original[23][1:])
+        for j, n in enumerate(PLAN["budgets"]):
+            cells = []
+            for m in ("local", "tpe"):
+                picks = [
+                    r["picks"][j]
+                    for r in d["paths"]
+                    if r["unique"] and r["task"] == "decode" and r["method"] == m
+                ]
+                cells.append(
+                    " → ".join(
+                        str(sum(dev.hit(p, t) for p in picks))
+                        for t in (original, alternate)
+                    )
+                )
+            lines.append(
+                f"| {name} | {n} | {original[23][0]:.2f} | {baseline:.2f} | "
+                + " | ".join(cells)
+                + " |"
+            )
+    lines += [
+        "",
+        "### Within-block latency differences",
+        "",
+        "Fresh capped finalists, in protocol block order. Each difference is the long time of A minus B in milliseconds. "
+        "Negative favors A. A dash means either point exceeded the cap. The three blocks share the same device.",
+        "",
+        "| Model | A | B | " + " | ".join(map(str, PLAN["fresh_blocks"])) + " |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for name, d in models.items():
+        rows = {(r["block"], r["id"]): r for r in d["fresh"] if r["id"] >= 0}
+        for a, b in combinations(sorted({p for k, p in rows}), 2):
+            cells = []
+            for k in PLAN["fresh_blocks"]:
+                x, y = rows[k, a], rows[k, b]
+                cells.append(
+                    "—"
+                    if max(x["vram"], y["vram"]) > d["cap"]
+                    else f"{x['ms'][0] - y['ms'][0]:+.2f}"
+                )
+            lines.append(f"| {name} | {a} | {b} | " + " | ".join(cells) + " |")
+    return lines
+
+
 def defaults(models):
     lines = [
         "",
@@ -361,7 +467,7 @@ def render(models):
         "sum first-pass process costs for each call and measured coordinator overhead. Proposal ms "
         "include feedback handling. Confirmation is separate. IDs count distinct selected configurations.",
     ]
-    lines += defaults(models) + confirmation(models)
+    lines += diagnostics(models) + defaults(models) + confirmation(models)
     for name, data in models.items():
         lines += comparisons(data, name)
     return "\n".join(lines + ablations() + timed_routing()) + "\n"
