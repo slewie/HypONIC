@@ -71,3 +71,75 @@ every leave-one-block-out mean clears that margin and each block has positive
 savings. Otherwise retain a feasible incumbent. Report failures separately.
 The primary comparison is ordinary local vs default at eight evaluations.
 Other comparisons are descriptive. No configuration is applied to a live service.
+
+
+## Calibration and clocks
+
+The [calibration trace](data/calibration.json) records 288/288 exact measured
+answers. Prompt lengths were 87–398 tokens and output was nine tokens
+including termination. Default wave discrepancies were 5.97%, 9.89% and
+8.10%. The locked margin is 8.10%. For example, the first two waves took
+1,532.1778 and 1,623.6312 ms. The first delivered 32,000 / 1,532.1778 =
+20.89 correct orders/s. Their absolute difference divided by the faster
+time is 5.97%.
+
+All clocks use elapsed milliseconds. Each worker sends a request immediately
+after its preceding response closes. The queue clock starts at wave release
+or that previous completion. Dispatch delay is sent minus queued. Server-side
+waiting is included in first-content time and cannot be isolated here.
+Content means the first non-whitespace chunk. Correctness requires a complete
+uncached terminal event and exact equality, including whitespace. The wave
+clock covers the client pool and both overlapping request sequences.
+Cold time runs through readiness. Stop time includes teardown and the wait
+for GPU memory to return to within 128 MiB of its initial reading. RAM is
+the server process peak working set when available, otherwise sampled RSS.
+NVML measures the entire GPU, including the initial allocation. The sampler
+waits 10 ms between readings. A private device fingerprint prevents mixing
+machines. Only model and software fingerprints and device specs are exported.
+
+## Search
+
+The [server options](https://github.com/ggml-org/llama.cpp/tree/b13368/tools/server)
+yield 24 IDs in product order. Vary threads (2 or native), GPU layers (24 or
+25), flash attention (off or on), and batch/microbatch (64/64, 256/256,
+2,048/512). Only one combination represents the default (ID 23).
+The hand setting is ID 10. Slots, context, cache, precision, model and grammar
+are fixed. The smaller batches split the long manifests. Each process log
+must confirm the requested settings.
+
+The [search journal](data/search.json) contains eight actual process launches
+per method. Order rotates randomly between pairs. All methods start with
+23 and 10. Each pair is proposed before feedback. The objective is wave time
+with a binary constraint, all ineligible observations tie below feasible ones.
+Rank by elapsed time then lower ID. A failed trial stays charged. A duplicate
+Optuna proposal gets FAIL before dispatch and its unseen replacement gets its
+own trial. Each TPE audit pair gives the original ID and evaluated trial number.
+
+Each standalone cost includes the common preflight once, server wall time,
+journal reservations and result writes, proposals, feedback and batch
+checkpoints. Final publication of the archive and validation are research
+overhead. The 18 s view uses complete pairs only. It models an affordable
+prefix and excludes the next pair even if a single call would fit. The full
+run still pays for that pair. An empty feasible set retains the incumbent
+with sunk costs. Best IDs and the decision to stay are sealed before acceptance.
+
+
+### Collection deviation
+
+The original log check expected enabled flash attention for every explicit
+setting. Eight of the first 24 launches correctly reported disabled attention.
+Before measuring any acceptance inputs, the check was fixed to match the
+requested flag. All 24 private process logs were verified again. Replaying
+feedback gave identical proposals through the first six calls of each method.
+Only TPE's last pair changed (15 and 8 became 1 and 2). The first 18 launches
+and their charges were retained. All three final pairs were run again.
+Consequently these are live service observations with replayed prefix
+coordination and a break before the final round. No synthetic service times
+were substituted. Drift across that break can affect the picks.
+
+The [correction record](data/correction.json) accounts for six discarded
+launches (27.884 s of process and journal costs). Including the first pass,
+search collection used 154.987 s of 240 s. This adds 120.398 s on the first
+pass to 123.020 s on recovery, subtracting the first 18 process and journal
+charges that recovery reused. The eight-call comparison prices a standalone
+search with one preflight. It excludes the superseded pair for each method.

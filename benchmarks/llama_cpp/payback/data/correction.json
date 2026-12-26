@@ -1,0 +1,54 @@
+{
+  "first_pass_ms": 120397.631,
+  "first_digest": "a91c2d9bf06860043e7484ee001fd04dcfdc9069d70c3ec66d36e90a6ed35753",
+  "verified": [
+    7,
+    11,
+    12,
+    14,
+    16,
+    19,
+    20,
+    22
+  ],
+  "discarded": [
+    {
+      "point": 15,
+      "label": "tpe-3-0",
+      "wall": 5293.6471,
+      "journal": 33.19290000000001
+    },
+    {
+      "point": 8,
+      "label": "tpe-3-1",
+      "wall": 4296.3832,
+      "journal": 28.410100000000057
+    },
+    {
+      "point": 0,
+      "label": "random-3-0",
+      "wall": 5744.1021,
+      "journal": 29.526299999999537
+    },
+    {
+      "point": 15,
+      "label": "random-3-1",
+      "wall": 5365.2364,
+      "journal": 28.037900000000263
+    },
+    {
+      "point": 8,
+      "label": "local-3-0",
+      "wall": 3641.3738,
+      "journal": 27.80670000000009
+    },
+    {
+      "point": 5,
+      "label": "local-3-1",
+      "wall": 3370.2968,
+      "journal": 25.846799999999803
+    }
+  ],
+  "corrected_digest": "2e55315210211001e313d148f26ea3bedfb7a16531ebcd54407771bcb89cb5e6",
+  "reused_processes": 18
+}

@@ -90,3 +90,84 @@ def test_calibration_reference_and_changed_inputs():
     first["key"]["inputs"] = "other"
     with pytest.raises(ValueError, match="inputs"):
         observations.stats(first)
+
+
+def test_partial_pair_resume_and_unknown_reservation(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from benchmarks.llama_cpp.payback import live, search
+
+    args = SimpleNamespace(out=tmp_path)
+    monkeypatch.setattr(live, "identity", lambda _: {"protocol": "p"})
+    monkeypatch.setattr(live.environment, "hardware", lambda: {"device_hash": "gpu"})
+    calls = []
+
+    def failed(*args):
+        calls.append(1)
+        return dict(status="timeout", wall=0.1)
+
+    monkeypatch.setattr(live, "execute", failed)
+
+    def session():
+        return live.Session(args, None, "search", None)
+
+    interrupted = session()
+    one = interrupted.attempt(0, "trial-a", s.BASE)
+    resumed = session()
+    assert resumed.attempt(0, "trial-a", s.BASE) == one and len(calls) == 1
+    two = resumed.attempt(0, "trial-b", s.HAND)
+    assert len(calls) == 2
+    price = sum(r["wall"] + r["journal"] for r in [one, two]) + 5
+    charged = search.decision([([one, two], 5)], 0)
+    assert charged["cost"] == pytest.approx(price)
+    assert charged["eligible"] == 0 and charged["keep"] and charged["choice"] is None
+    assert not search.decision([([one, two], 5)], 0, price - 0.01)["ids"]
+    with pytest.raises(ValueError, match="Changed replay"):
+        session().attempt(0, "trial-a", s.HAND)
+
+    def crash(*args):
+        raise InterruptedError
+
+    monkeypatch.setattr(live, "execute", crash)
+    with pytest.raises(InterruptedError):
+        resumed.attempt(0, "trial-c", 1)
+    resumed.runs = resumed.runs[:2]
+    with pytest.raises(ValueError, match="Unresolved"):
+        resumed.attempt(0, "trial-c", 1)
+    monkeypatch.setattr(live, "identity", lambda _: {"protocol": "other"})
+    with pytest.raises(ValueError, match="Changed device"):
+        session()
+
+
+def test_disabled_attention_requires_matching_server_log():
+    from benchmarks.llama_cpp import serving
+
+    host = dict(threads=8, gpu="GPU")
+    log = (
+        "using device CUDA0 (GPU)\noffloaded 25/25 layers to GPU\nn_threads = 8 "
+        "\nn_slots = 2, n_ctx_slot = 2048\nflash_attn = disabled\nn_batch = 64\nn_ubatch = 64\n"
+    )
+    serving.verify(log, s.POINTS[18], host)
+    with pytest.raises(ValueError, match="flash_attn"):
+        serving.verify(log.replace("disabled", "enabled"), s.POINTS[18], host)
+    with pytest.raises(ValueError, match="flash_attn"):
+        serving.verify(log, s.POINTS[21], host)
+
+
+def test_frozen_search_and_duplicate_repair():
+    from benchmarks.llama_cpp.payback import observations, search
+
+    data = search.load(observations.DATA)
+    for method in s.METHODS:
+        full = data["choices"][method + "-calls"]
+        timed = data["choices"][method + "-time"]
+        assert full["ids"][:2] == [s.BASE, s.HAND]
+        assert len(set(full["ids"])) == s.BUDGET
+        assert full["ids"][: len(timed["ids"])] == timed["ids"]
+        assert timed["cost"] <= s.DEADLINE_MS
+    assert data["choices"]["local-calls"]["choice"] == 11
+    tpe = next(b for b in data["batches"] if b["method"] == "tpe" and b["batch"] == 1)
+    assert tpe["proposal"]["ids"][0] == 5 and tpe["proposal"]["tpe"][0] == [23, 3]
+    tpe["proposal"]["tpe"][0][1] = 2
+    with pytest.raises(ValueError, match="Optuna"):
+        search.selections(data)
