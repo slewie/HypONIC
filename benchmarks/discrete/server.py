@@ -114,6 +114,10 @@ def collect(session):
     root = session.root
     notes = corpus()
     data = json.loads((root / "verified.json").read_bytes())
+    if data["machine"] != session.host or data["plan"] != text_digest(
+        ROOT / "protocol.json"
+    ):
+        raise ValueError("Changed session before server checks")
     data["server_design"] = locked(root / "server-design.json", design())
     data["server"] = []
     for seed, p, order in schedule(data):

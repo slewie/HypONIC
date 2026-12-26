@@ -83,26 +83,40 @@ def configurations(task, k):
                 yield seed, True, method
 
 
+def trajectories():
+    for task, k, shape, batch, budgets, table, _ in cases():
+        print(task, k, flush=True)
+        for seed, unique, m in configurations(task, k):
+            row = search.walk(
+                shape,
+                seed,
+                m,
+                unique,
+                max(budgets),
+                batch,
+                table.__getitem__,
+                constrained=task == "limited",
+            )
+            del row["observed"], row["width"]
+            yield dict(task=task, k=k, **row)
+
+
 def freeze(path):
     with path.open("w", encoding="utf-8", newline="\n") as out:
-        for task, k, shape, batch, budgets, table, _ in cases():
-            print(task, k, flush=True)
-            for seed, unique, m in configurations(task, k):
-                row = search.walk(
-                    shape,
-                    seed,
-                    m,
-                    unique,
-                    max(budgets),
-                    batch,
-                    table.__getitem__,
-                    constrained=task == "limited",
-                )
-                del row["observed"], row["width"]
-                print(
-                    json.dumps(dict(task=task, k=k, **row), separators=(",", ":")),
-                    file=out,
-                )
+        for row in trajectories():
+            print(json.dumps(row, separators=(",", ":")), file=out)
+
+
+def verify(path):
+    """Regenerate the decisions without replacing the original timings."""
+    saved = map(json.loads, path.read_bytes().splitlines())
+    for i, (old, new) in enumerate(zip(saved, trajectories(), strict=True), 1):
+        for row in (old, new):
+            del row["cpu_us"]
+        if old != new:
+            raise ValueError(f"Development trajectory mismatch at row {i}")
+    for _ in replay(path):
+        pass
 
 
 def replay(path):
@@ -111,6 +125,7 @@ def replay(path):
         group = []
         for seed, unique, method in configurations(task, k):
             r = next(rows)
+            search.check_repairs(r, batch)
             ids = r["ids"]
             if (
                 (r["task"], r["k"], r["method"], r["seed"], r["unique"])
@@ -248,13 +263,17 @@ def render(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("export", "search", "replay"))
+    parser.add_argument("mode", choices=("export", "search", "replay", "verify"))
     parser.add_argument("--router", type=Path, default=Path("build/routerbench"))
     args = parser.parse_args()
     if args.mode == "export":
         export(args.router)
         return
     path = ROOT / "paths.jsonl"
+    if args.mode == "verify":
+        verify(path)
+        print("Verified development trajectories")
+        return
     if args.mode == "search":
         freeze(path)
     (ROOT / "development.md").write_text(render(path), encoding="utf-8", newline="\n")

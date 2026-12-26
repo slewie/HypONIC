@@ -8,12 +8,13 @@ from statistics import median
 
 from benchmarks.llama_cpp import environment, joint, protocol, serving
 
-from . import search, server, transfer
+from . import evidence, search, server, transfer
 from .live import finalists
 from .transfer import PLAN, ROOT, SEEDS, TASKS, observation
 
 
 def validate_path(row, records, cap):
+    search.check_repairs(row, PLAN["batch"])
     ids = row["ids"]
     task = row.get("task", "limited")
     if len(ids) != 20 or ids[:5] != search.start(PLAN["shape"], row["seed"], 5):
@@ -42,7 +43,12 @@ def validate_path(row, records, cap):
         raise ValueError("Changed shortlist")
 
 
-def validate(data, name):
+def validate(data, name, root=ROOT):
+    validate_structure(data, name)
+    evidence.check(data, name, root)
+
+
+def validate_structure(data, name):
     if (
         data["plan"] != transfer.text_digest(ROOT / "protocol.json")
         or data["machine"]["model"] != PLAN["models"][name]["file"]
@@ -63,8 +69,11 @@ def validate(data, name):
         if (row["task"], row["seed"], row["unique"], row["method"]) != key:
             raise ValueError("Invalid search matrix")
         validate_path(row, [first[p] for p in row["ids"]], cap)
-    if sorted(r["method"] for r in data["live"]) != sorted(PLAN["methods"]):
-        raise ValueError("Missing live methods")
+    methods = PLAN["methods"]
+    if [r["method"] for r in data["live"]] != random.Random(PLAN["live_seed"]).sample(
+        methods, len(methods)
+    ):
+        raise ValueError("Invalid live method order")
     for row in data["live"]:
         if row["seed"] != PLAN["live_seed"] or not row["unique"]:
             raise ValueError("Changed live seed or mode")
@@ -117,7 +126,7 @@ def validate(data, name):
 
 def load(name, root=ROOT):
     data = json.loads((root / f"{name}.json").read_bytes())
-    validate(data, name)
+    validate(data, name, root)
     return data
 
 
@@ -237,6 +246,13 @@ def summary(name, data):
 
 def verify(data):
     """Regenerate every recorded proposal using only the available training feedback."""
+    name = next(
+        (k for k, m in PLAN["models"].items() if m["file"] == data["machine"]["model"]),
+        None,
+    )
+    if name is None:
+        raise ValueError("Unknown model")
+    validate(data, name)
     paths = transfer.choices(data["pass0"], data["cap"])
     for new, old in zip(paths, data["paths"], strict=True):
         if any(new[k] != old[k] for k in ("ids", "repairs", "picks")):
@@ -250,7 +266,7 @@ def verify(data):
                 raise ValueError("Live trajectory mismatch")
             return observation(r, "limited", data["cap"])
 
-        search.walk(
+        replayed = search.walk(
             PLAN["shape"],
             row["seed"],
             row["method"],
@@ -260,6 +276,8 @@ def verify(data):
             evaluate,
             constrained=True,
         )
+        if replayed["repairs"] != row["repairs"]:
+            raise ValueError("Live replacement mismatch")
 
 
 def render():
@@ -297,14 +315,17 @@ def main():
     parser.add_argument("--verify", action="store_true")
     args = parser.parse_args()
     if args.collect:
+        inputs = {}
+        checks = {}
         for name in PLAN["models"]:
-            data = json.loads((args.collect / name / "result.json").read_bytes())
-            validate(data, name)
-            (ROOT / f"{name}.json").write_text(
-                export(data),
-                encoding="utf-8",
-                newline="\n",
-            )
+            root = args.collect / name
+            data = evidence.read(root / "result.json")
+            validate_structure(data, name)
+            checks[name] = evidence.collect(root, name, data)
+            inputs[name] = export(data)
+        inputs["evidence"] = json.dumps(checks, indent=2) + "\n"
+        for name, content in inputs.items():
+            (ROOT / f"{name}.json").write_text(content, encoding="utf-8", newline="\n")
     if args.verify:
         for name in PLAN["models"]:
             verify(load(name))

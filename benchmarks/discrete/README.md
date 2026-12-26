@@ -104,17 +104,19 @@ percentage points and a positive lower bound to recommend a change.
 ## Reproduction
 
 Use the [reference dependencies](../llama_cpp/requirements.txt) with Python 3.13.
-The first two commands use saved observations and require no network or GPU.
+The first three commands use saved observations and require no network or GPU.
 
 ```sh
 python -m examples.finite_replay
 python -m benchmarks.discrete.development replay
+python -m benchmarks.discrete.development verify
 python -m benchmarks.discrete.trees
 python -m benchmarks.discrete.development export --router build/routerbench
 python -m benchmarks.discrete.development search
 ```
 
-The optional export reads the existing [RouterBench](../routerbench/README.md)
+The verify command regenerates all decisions and replacement positions,
+leaving the recorded timings intact. The optional export reads the existing [RouterBench](../routerbench/README.md)
 validation journal and verifies its binding to the original split. The final
 command replaces optimizer timings. The tree sweep uses the same 20 data seeds
 and five folds as the depth comparison. The journal replay reserves charges for
@@ -147,7 +149,11 @@ python -m benchmarks.discrete.report --collect build/m65/results
 ```
 
 For offline use run `python -m benchmarks.discrete.report`. Add `--verify`
-to regenerate all proposals from first-pass or live feedback.
+to regenerate all proposals from first-pass or live feedback. Collection checks
+phase inputs, logs, settings and raw medians before writing any public files.
+[Phase checksums](evidence.json) bind each export to a model, session and
+preceding phases. Offline validation detects accidental mixing. Checksums do
+not authenticate a coordinated rewrite of both measurements and checksums.
 
 - The compatibility run checks automatic offload, default threads and Flash
   Attention. A separate pair of calibration processes fixes the cap halfway

@@ -63,3 +63,25 @@ def test_no_feasible_choice():
     assert search.best({"ids": [1, 2], "observed": [(None, None), (2, 5)]}, 2) is None
     assert not dev.hit(None, [(1, 0, 0.1)])
     assert dev.hit(1, [(100, 0, 1), (105, 0, 1)])
+
+
+def test_development_verify_checks_decisions_and_leaves_file_intact(
+    tmp_path, monkeypatch
+):
+    import json
+
+    path = tmp_path / "tiny"
+    row = dict(ids=[0, 1, 2], cpu_us=[1, 2, 3], repairs=[2], method="tpe", unique=True)
+    monkeypatch.setattr(dev, "trajectories", lambda: iter([dict(row)]))
+    monkeypatch.setattr(dev, "replay", lambda p: iter(()))
+    for key, value in (("repairs", []), ("ids", [0, 2, 1])):
+        path.write_text(json.dumps({**row, key: value}))
+        with pytest.raises(ValueError, match="mismatch"):
+            dev.verify(path)
+    path.write_text(json.dumps(dict(row, cpu_us=[5, 6, 7])))
+    before = path.read_bytes()
+    dev.verify(path)
+    assert path.read_bytes() == before
+    for bad in ([-1], [3], [1, 1], [True]):
+        with pytest.raises(ValueError, match="replacement"):
+            search.check_repairs(dict(row, repairs=bad), 1)

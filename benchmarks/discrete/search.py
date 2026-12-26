@@ -194,6 +194,23 @@ def walk(shape, seed, method, unique, budget, batch, evaluate, *, constrained=Fa
     )
 
 
+def check_repairs(row, batch):
+    positions = row["repairs"]
+    if (
+        not isinstance(positions, list)
+        or any(type(i) is not int or not 0 <= i < len(row["ids"]) for i in positions)
+        or sorted(set(positions)) != positions
+    ):
+        raise ValueError("Invalid replacement positions")
+    if positions and (
+        not row["unique"]
+        and row["method"] != "random"
+        or positions[0] < batch
+        and row["method"] != "balanced"
+    ):
+        raise ValueError("Unexpected replacement")
+
+
 def best(row, n):
     candidates = [
         (v, i)

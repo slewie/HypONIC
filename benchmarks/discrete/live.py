@@ -7,7 +7,7 @@ import time
 from benchmarks.llama_cpp import measure
 
 from . import search
-from .transfer import PLAN, Session, inputs, locked, observation
+from .transfer import PLAN, ROOT, Session, inputs, locked, observation, text_digest
 
 
 def finalists(data):
@@ -27,7 +27,9 @@ def finalists(data):
 def live(session):
     root = session.root
     data = json.loads((root / "panels.json").read_bytes())
-    if data["machine"] != session.host:
+    if data["machine"] != session.host or data["plan"] != text_digest(
+        ROOT / "protocol.json"
+    ):
         raise ValueError("Host changed")
     methods = PLAN["methods"]
     seed = PLAN["live_seed"]

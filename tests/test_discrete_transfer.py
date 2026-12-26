@@ -96,3 +96,20 @@ def test_replay_reference_and_detect_mixing():
     data["pass0"].reverse()
     with pytest.raises(ValueError, match="order"):
         report.validate(data, "qwen")
+
+
+def test_phase_evidence_detects_mixed_inputs_before_replay():
+    smol = report.load("smol")
+    qwen = report.load("qwen")
+    with pytest.raises(ValueError, match="pass1"):
+        report.verify(dict(smol, pass1=qwen["pass1"]))
+    with pytest.raises(ValueError, match="configuration"):
+        report.validate(dict(smol, machine=dict(smol["machine"], threads=32)), "smol")
+    with pytest.raises(ValueError, match="live method order"):
+        report.validate(dict(smol, live=smol["live"][::-1]), "smol")
+    smol["live"][0]["repairs"] = [42]
+    with pytest.raises(ValueError, match="replacement"):
+        report.validate(smol, "smol")
+    qwen["server"][0]["rows"][0]["exact"] = False
+    with pytest.raises(ValueError, match="evidence"):
+        report.validate(qwen, "qwen")
