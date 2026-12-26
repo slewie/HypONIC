@@ -4,7 +4,7 @@ import json
 from math import ceil, isfinite
 from pathlib import Path
 
-from .. import serving
+from .. import protocol, serving
 from . import scenario as s
 
 DATA = Path(__file__).with_name("data")
@@ -124,6 +124,7 @@ def read(directory, stage, parent=None):
         "Invalid stage duration",
     )
     host = data["host"]
+    require(host["weights"] == protocol.MODEL_SHA256, "Changed model weights")
     require(host["protocol"] == s.digest(s.design(host["threads"])), "Changed protocol")
     if parent:
         require(

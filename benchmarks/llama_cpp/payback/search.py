@@ -133,6 +133,7 @@ def decision(groups, setup, deadline=None):
     eligible = []
     history = []
     for rows, overhead in groups:
+        require(len(rows) == s.WIDTH, "Incomplete proposal pair")
         require(number(overhead), "Invalid coordinator cost")
         price = overhead + sum(r["wall"] + r["journal"] for r in rows)
         if deadline is not None and cost + price > deadline:

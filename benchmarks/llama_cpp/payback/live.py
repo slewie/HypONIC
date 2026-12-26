@@ -203,7 +203,6 @@ class Session:
         )
         self.setup = ms(self.started)
         self.deadline = self.started + s.LIMITS[stage] * 10**9
-        self.spent = 0
 
     def attempt(self, block, label, point):
         items = s.documents(self.stage, block)

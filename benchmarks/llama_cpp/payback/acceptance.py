@@ -44,8 +44,8 @@ def rows(data):
             queue_p95_ms=t["queue"],
             first_p95_ms=t["first"],
             end_p95_ms=t["end"],
-            ram_mib=r["ram"],
-            vram_mib=r["vram"],
+            ram_mib=r.get("ram"),
+            vram_mib=r.get("vram"),
             cold_ms=r.get("cold"),
             warm_ms=r.get("warm", {}).get("ms"),
             wave_ms=r.get("wave", {}).get("ms"),
@@ -82,10 +82,19 @@ def table(by):
     ]
     for label, items in sorted(by.items()):
         rate = [r["correct_per_second"] for r in items]
-        diffs = [
-            v - b["correct_per_second"]
-            for v, b in zip(rate, by["primary"], strict=True)
-        ]
+        comparison = "— | —"
+        if all(
+            r["result"] == "ok"
+            for group in (items, by["primary"], by["control"])
+            for r in group
+        ):
+            diffs = [
+                v - b["correct_per_second"]
+                for v, b in zip(rate, by["primary"], strict=True)
+            ]
+            comparison = (
+                f"{mean(diffs):+.2f} [{spread(diffs)}] | {spread(leave_one_out(diffs))}"
+            )
 
         def peak(key):
             values = [r[key] for r in items]
@@ -95,7 +104,7 @@ def table(by):
             f"| {label} | {sum(r['result'] == 'ok' for r in items)}/{len(items)} "
             f"| {sum(r['correct'] for r in items)}/{len(items) * s.SIZE} | {mean(rate):.2f} "
             f"| {peak('first_p95_ms')} / {peak('end_p95_ms')} | {peak('ram_mib')} / {peak('vram_mib')} "
-            f"| {mean(diffs):+.2f} [{spread(diffs)}] | {spread(leave_one_out(diffs))} |"
+            f"| {comparison} |"
         )
     return "\n".join(lines) + "\n"
 

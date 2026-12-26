@@ -118,6 +118,8 @@ def test_partial_pair_resume_and_unknown_reservation(tmp_path, monkeypatch):
     two = resumed.attempt(0, "trial-b", s.HAND)
     assert len(calls) == 2
     price = sum(r["wall"] + r["journal"] for r in [one, two]) + 5
+    with pytest.raises(ValueError, match="Incomplete proposal pair"):
+        search.decision([([one], 0)], 0)
     charged = search.decision([([one, two], 5)], 0)
     assert charged["cost"] == pytest.approx(price)
     assert charged["eligible"] == 0 and charged["keep"] and charged["choice"] is None
@@ -201,6 +203,15 @@ def test_acceptance_blocks_are_paired_and_bound_to_selection(tmp_path):
         o.DATA / "acceptance.csv"
     ).read_text()
     assert "22.37" in a.table(a.groups(rows))
+    from benchmarks.llama_cpp.payback.report import collection_note
+
+    assert "154.987 s" in collection_note(o.DATA, locked)
+    assert collection_note(tmp_path, locked) == ""
+    (tmp_path / "correction.json").write_text(
+        json.dumps(dict(corrected_digest="wrong"))
+    )
+    with pytest.raises(ValueError, match="Unrelated correction"):
+        collection_note(tmp_path, locked)
     with pytest.raises(ValueError, match="Missing acceptance block"):
         a.groups(rows[1:])
     for name in ("calibration.json", "search.json"):
@@ -231,3 +242,97 @@ def test_failed_acceptance_processes_keep_their_costs():
         and records[2]["wall_ms"] == missing["wall"]
     )
     assert "5/6" in a.table(a.groups(records))
+
+
+def test_payback_requires_consistency_and_recovers_whole_windows():
+    from benchmarks.llama_cpp.payback import report as p
+
+    base = [100] * s.BLOCKS
+    assert p.break_even(60, 20) == 3 and p.break_even(60.01, 20) == 4
+    assert p.break_even(0, 0) is None and p.break_even(0, -1) is None
+    good = p.compare(base, [80] * s.BLOCKS, 60, 0.08)
+    assert good["switch"] and good["average"] == pytest.approx(0.14)
+    outlier = p.compare(base, [90] * 5 + [50], 40, 0.08)
+    assert outlier["average"] > 0.08 and not outlier["switch"]
+    loss = p.compare(base, [70] * 5 + [101], 0, 0.08)
+    assert min(loss["dropped"]) > 0.08 and not loss["switch"]
+    assert loss["individual"][-1] is None
+    with pytest.raises(ValueError, match="Incomplete"):
+        p.compare(base, base[1:], 0, 0)
+
+
+def test_deployment_cost_and_feasibility():
+    from benchmarks.llama_cpp.payback import (
+        acceptance as a,
+    )
+    from benchmarks.llama_cpp.payback import (
+        holdout,
+    )
+    from benchmarks.llama_cpp.payback import (
+        observations as o,
+    )
+    from benchmarks.llama_cpp.payback import (
+        report as p,
+    )
+
+    locked, data = holdout.load(o.DATA)
+    by = a.groups(a.rows(data))
+    plans = p.evaluate(locked, by)
+    local = plans["local-calls"]
+    # One launch with overlapping requests. First block, in milliseconds.
+    assert p.window(by["primary"][0]) == pytest.approx(149983.975)
+    assert p.window(by["id-11"][0]) == pytest.approx(151755.569)
+    assert local["checks"]["primary"]["blocks"][0] == pytest.approx(
+        -54662.5335 / 1499839.75
+    )
+    assert not local["switch"] and local["total"] == pytest.approx(1483.92, abs=0.005)
+    for check in plans["random-calls"]["checks"].values():
+        assert check["seconds"] == pytest.approx(-49.7708412)
+        assert check["payback"] is None
+    for row in by["id-11"]:
+        row["wave_ms"] *= 0.5
+    assert p.verdict(p.evaluate(locked, by)).startswith("Switch")
+    by["id-11"][0]["result"] = "answer"
+    assert "failed acceptance" in p.verdict(p.evaluate(locked, by))
+    by["control"][0]["result"] = "memory"
+    invalid = p.evaluate(locked, by)
+    assert all(not plan["checks"] for plan in invalid.values())
+    assert "— | — |" in a.table(
+        by
+    ) and "No eligible paired comparison" in p.sensitivity(invalid)
+    assert invalid["hand"]["total"] > 0 and invalid["random-time"]["total"] is None
+    assert "feasible costs only" in p.verdict(invalid)
+    for group in by.values():
+        group[0]["result"] = "answer"
+    assert p.verdict(p.evaluate(locked, by)).startswith("No setting")
+    del by["control"]
+    with pytest.raises(ValueError, match="Incomplete"):
+        p.evaluate(locked, by)
+
+
+def test_report_replays_without_optional_packages(tmp_path):
+    import subprocess
+    import sys
+    from xml.etree import ElementTree
+
+    from benchmarks.llama_cpp.payback.observations import DATA
+
+    cmd = [
+        sys.executable,
+        "-S",
+        "-m",
+        "benchmarks.llama_cpp.payback.report",
+        "--out",
+        str(tmp_path),
+    ]
+    subprocess.run(cmd, check=True, cwd=DATA.parents[3])
+    for name in ("acceptance.csv", "prices.csv", "results.md", "windows.svg"):
+        assert (tmp_path / name).read_text(encoding="utf-8") == (DATA / name).read_text(
+            encoding="utf-8"
+        )
+    svg = ElementTree.parse(tmp_path / "windows.svg")
+    assert len(svg.findall(".//{*}circle/{*}title")) == s.BLOCKS * 5
+    result = subprocess.run(
+        [*cmd, "--data", str(tmp_path)], cwd=DATA.parents[3], capture_output=True
+    )
+    assert result.returncode and b"No recommendation" in result.stderr

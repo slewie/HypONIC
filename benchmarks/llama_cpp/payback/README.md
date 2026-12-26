@@ -1,5 +1,11 @@
 # Does tuning a local order extractor pay back?
 
+**Keep the default for this workload.** The [offline report](data/results.md)
+projects 1,483.92 seconds with local search and 1,541.60 seconds with the
+default over 32,000 orders. The mean paired savings of 3.60% fall below the
+8.10% threshold. The [chart](data/windows.svg) shows how the result varies
+by block. Neither the hand setting nor the Optuna TPE pick recovered its cost.
+
 Two workers submit purchase documents to one local service before a warehouse
 import. The sole GPU is unavailable for imports while tuning. Each second of
 search costs one second of service time. This is a reproducible synthetic
@@ -21,7 +27,7 @@ capacity-planning scenario. No customer data or production traffic is used.
   join an order to the wrong record. Warm-up uses two separate documents.
 * Calibration, tuning and acceptance use different document templates and ID
   ranges. Each acceptance block has new documents and new processes.
-  The same input order is shared within a block. All four families are
+  Each client gets the same sequence within a block. All four families are
   defined in [scenario.py](scenario.py). No acceptance measurements enter selection.
 * The service target is nearest-rank p95 of at most 150 ms to first nonblank
   content and 350 ms to completion in each wave, including local dispatch.
@@ -71,7 +77,6 @@ every leave-one-block-out mean clears that margin and each block has positive
 savings. Otherwise retain a feasible incumbent. Report failures separately.
 The primary comparison is ordinary local vs default at eight evaluations.
 Other comparisons are descriptive. No configuration is applied to a live service.
-
 
 ## Calibration and clocks
 
@@ -123,7 +128,6 @@ prefix and excludes the next pair even if a single call would fit. The full
 run still pays for that pair. An empty feasible set retains the incumbent
 with sunk costs. Best IDs and the decision to stay are sealed before acceptance.
 
-
 ### Collection deviation
 
 The original log check expected enabled flash attention for every explicit
@@ -144,7 +148,6 @@ pass to 123.020 s on recovery, subtracting the first 18 process and journal
 charges that recovery reused. The eight-call comparison prices a standalone
 search with one preflight. It excludes the superseded pair for each method.
 
-
 ## Fresh processes and documents
 
 The [acceptance trace](data/holdout.json) contains 30 launches in 101.367 s.
@@ -162,3 +165,65 @@ The second default itself ranged from −1.80 to +1.79 relative to the first.
 The six paired blocks are the units of comparison. The documents within
 a wave share one server. This tests a fresh template at the same concurrency
 and mix. It does not establish transfer to a different load or device.
+
+## Interpreting the costs
+
+Local selected ID 11 (two threads, full offload, flash attention on, batch
+2,048 and microbatch 512). TPE selected ID 20 (eight threads, full offload,
+flash attention off, same batch sizes). Random retained ID 23. At 18 seconds
+only the common pair fit for any method. All three kept ID 23.
+
+With the mean time saved per deployment, local recovers the 36.947 s charge
+in four windows (12,800 orders) against the primary default, or five
+(16,000 orders) against the control. Against each reference one block has
+no finite payback. The primary comparison still loses time in two blocks
+at 32,000 orders. A single seed and one machine give no general ranking.
+
+For example, the first block's primary default took 1,125.3179 + 123.5321
++ 100 × 1,485.9467 + 140.4550 = 149,983.975 ms per deployment. ID 11 took
+151,755.569 ms. Over ten deployments the difference after search is
+10 × (149,983.975 − 151,755.569) − 36,946.5935 = −54,662.5335 ms (−3.64%).
+The [cost table](data/prices.csv) indexes blocks from zero. The chart
+numbers them from one.
+
+This example keeps pricing in the benchmark. The restart interval, client
+mix, cost of downtime and acceptance criteria depend on the application.
+The search uses the existing Study API.
+
+## Reproduce the report
+
+From the repository root, Python 3.10+ and the standard library suffice.
+The following command verifies the recorded inputs, clocks, schedule and
+selection chain and writes two CSV files, the chart and the report.
+
+```sh
+python -S -m benchmarks.llama_cpp.payback.report --out build/order-report
+```
+
+Open `build/order-report/results.md`. A missing stage or incomplete block
+stops reporting. Use a fresh output directory to avoid stale reports.
+For an independent replay of all proposals, install the pinned dependencies
+below, omit `-S` and add `--audit`.
+
+## Measure your own local server
+
+Use a fresh environment with Python 3.13, the [pinned model and CUDA
+build](../README.md#original-generation-benchmark), one available NVIDIA GPU
+and at least three physical CPU cores. Supply the path to the executable
+and the GGUF file. Replace the two paths below. Keep the same empty output
+root for the entire series. Each step reads the sealed preceding stage.
+The benchmark launches its own temporary localhost servers.
+
+```sh
+python -m pip install . -r benchmarks/llama_cpp/requirements.txt
+python -m benchmarks.llama_cpp.payback.calibrate --server /path/to/llama-server --model /path/to/model.gguf --out build/orders
+python -m benchmarks.llama_cpp.payback.search --server /path/to/llama-server --model /path/to/model.gguf --out build/orders
+python -m benchmarks.llama_cpp.payback.holdout --server /path/to/llama-server --model /path/to/model.gguf --out build/orders
+python -m benchmarks.llama_cpp.payback.report --audit --data build/orders --out build/orders-report
+```
+
+Stop if calibration fails. A completed checkpoint can be read again after
+an interruption in an unsealed stage. An unresolved reservation or changed
+device requires a new series. Keep the private journal, logs, binaries and
+model outside published results. Use the same frozen settings throughout
+acceptance. A new task, traffic mix or model requires a separate protocol.

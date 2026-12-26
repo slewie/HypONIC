@@ -1,0 +1,340 @@
+"""Price frozen decisions on paired acceptance blocks. Offline by default."""
+
+import argparse
+import json
+from math import ceil
+from pathlib import Path
+from statistics import mean
+
+from . import acceptance as a
+from . import holdout
+from . import scenario as s
+from .observations import DATA, require
+
+DEFAULTS = ("primary", "control")
+PRIMARY = "local-calls"
+ORDERS = s.SIZE * s.WAVES
+
+
+def window(row):
+    """Elapsed milliseconds for one restart and all overlapping work."""
+    if row["result"] != "ok":
+        return None
+    return row["cold_ms"] + row["warm_ms"] + row["stop_ms"] + s.WAVES * row["wave_ms"]
+
+
+def break_even(charge, gain):
+    """First complete window that recovers the charge, or no finite payback."""
+    return max(1, ceil(charge / gain)) if gain > 0 else None
+
+
+def compare(base, candidate, charge, margin):
+    require(len(base) == len(candidate) == s.BLOCKS, "Incomplete comparison")
+    gains = [b - c for b, c in zip(base, candidate)]
+    net = [g * s.WINDOWS - charge for g in gains]
+    fractions = [n / (s.WINDOWS * b) for n, b in zip(net, base)]
+    dropped = a.leave_one_out(fractions)
+    return dict(
+        seconds=mean(net) / 1000,
+        average=mean(fractions),
+        blocks=fractions,
+        dropped=dropped,
+        payback=break_even(charge, mean(gains)),
+        individual=[break_even(charge, v) for v in gains],
+        switch=min(fractions) > 0
+        and min(dropped) > margin
+        and mean(fractions) > margin,
+    )
+
+
+def evaluate(locked, by):
+    """Keep the original default process for every decision to stay."""
+    expected = {label for _, label, _ in holdout.schedule(locked["choices"])}
+    require(expected == set(by), "Incomplete acceptance settings")
+    for rows in by.values():
+        require(
+            [r["block"] for r in rows] == list(range(s.BLOCKS)), "Incomplete comparison"
+        )
+    clocks = {k: list(map(window, rows)) for k, rows in by.items()}
+    valid = {k for k, values in clocks.items() if None not in values}
+    comparable = valid.issuperset(DEFAULTS)
+    paths = dict(default=dict(choice=s.BASE, cost=0), hand=dict(choice=s.HAND, cost=0))
+    paths.update(locked["choices"])
+    plans = {}
+    for name, path in paths.items():
+        choice = path["choice"]
+        retained = choice in (None, s.BASE)
+        label = "primary" if retained else f"id-{choice}"
+        cost = path["cost"]
+        checks = {}
+        usable = comparable if retained else label in valid
+        if comparable and usable:
+            for ref in DEFAULTS:
+                candidate = ref if retained else label
+                checks[ref] = compare(
+                    clocks[ref], clocks[candidate], cost, locked["margin"]
+                )
+        total = (cost + s.WINDOWS * mean(clocks[label])) / 1000 if usable else None
+        plans[name] = dict(
+            label=label,
+            charge=cost,
+            total=total,
+            checks=checks,
+            switch=bool(checks) and all(c["switch"] for c in checks.values()),
+        )
+    return plans
+
+
+def prices(plans, by):
+    for name, plan in plans.items():
+        for i, row in enumerate(by[plan["label"]]):
+            duration = window(row)
+            total = None if duration is None else plan["charge"] + s.WINDOWS * duration
+            price = dict(
+                path=name,
+                block=i,
+                point=row["point"],
+                result=row["result"],
+                selection_ms=plan["charge"],
+                window_ms=duration,
+                total_ms=total,
+            )
+            for ref in DEFAULTS:
+                check = plan["checks"].get(ref)
+                price[ref + "_net_fraction"] = check["blocks"][i] if check else None
+                price[ref + "_payback_windows"] = (
+                    check["individual"][i] if check else None
+                )
+            yield price
+
+
+def verdict(plans):
+    primary = plans[PRIMARY]
+    if plans["default"]["total"] is None:
+        if not any(p["total"] is not None for p in plans.values()):
+            return "No setting passed acceptance. No payback estimate."
+        return "The default failed acceptance. Compare feasible costs only."
+    if primary["total"] is None:
+        return "Keep the default. The local selection failed acceptance."
+    if primary["label"] == "primary":
+        return "Keep the default. Local search retained it and incurred a search cost."
+    decision = "Switch to the local pick." if primary["switch"] else "Keep the default."
+    x, y = (primary["checks"][k] for k in DEFAULTS)
+    return (
+        f"{decision} Local search selected {primary['label']} after {s.BUDGET} attempts. "
+        f"Mean net savings were {x['average']:+.2%} and {y['average']:+.2%} "
+        f"against the two default processes. "
+        f"The pick saved time in {sum(v > 0 for v in x['blocks'])}/{s.BLOCKS} "
+        f"and {sum(v > 0 for v in y['blocks'])}/{s.BLOCKS} blocks, respectively."
+    )
+
+
+def payback_text(check):
+    if not check["payback"]:
+        return "none"
+    n = check["payback"]
+    return f"{n} ({n * ORDERS:,})"
+
+
+def sensitivity(plans):
+    lines = [
+        "| Path | Reference | Seconds saved | Mean net | Range (%) | Drop-one (%) | Windows (orders) | Finite range | No gain |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for name, plan in plans.items():
+        if name == "default":
+            continue
+        for ref, check in plan["checks"].items():
+            finite = [v for v in check["individual"] if v is not None]
+            limits = f"{min(finite)}–{max(finite)}" if finite else "—"
+            ranges = [
+                a.spread([100 * v for v in check[k]]) for k in ("blocks", "dropped")
+            ]
+            lines.append(
+                f"| {name} | {ref} | {check['seconds']:+.2f} | {check['average']:+.2%} "
+                f"| {ranges[0]} | {ranges[1]} | {payback_text(check)} | {limits} "
+                f"| {s.BLOCKS - len(finite)}/{s.BLOCKS} |"
+            )
+    return "\n".join(lines) if len(lines) > 2 else "No eligible paired comparison."
+
+
+def collection_note(directory, locked):
+    """Account for superseded launches separately from deployable search paths."""
+    path = directory / "correction.json"
+    if not path.exists():
+        return ""
+    record = json.loads(path.read_text(encoding="utf-8"))
+    require(record["corrected_digest"] == s.digest(locked), "Unrelated correction log")
+    n = record["reused_processes"]
+    discarded = record["discarded"]
+    require(
+        0 < n < len(locked["runs"]) and n + len(discarded) == len(locked["runs"]),
+        "Wrong correction counts",
+    )
+
+    def charge(rows):
+        return sum(r["wall"] + r["journal"] for r in rows)
+
+    elapsed = record["first_pass_ms"] + locked["elapsed"] - charge(locked["runs"][:n])
+    require(
+        locked["elapsed"] <= elapsed <= 1000 * s.LIMITS["search"],
+        "Invalid recovery time",
+    )
+    return (
+        f"Before acceptance, the flash attention log check was corrected. "
+        f"The first {n} launches were retained after verification. "
+        f"All final pairs were rerun. The resulting pause may affect selection. "
+        f"Collection used {elapsed / 1000:.3f} s including {charge(discarded) / 1000:.3f} s "
+        f"for {len(discarded)} superseded launches. Standalone costs exclude those launches."
+    )
+
+
+def render(locked, by, plans, note=""):
+    host = locked["host"]
+    lines = [
+        "# Should we tune the order extractor?",
+        "",
+        "**" + verdict(plans) + "**",
+        "",
+        f"{host['model']} on {host['gpu']}, llama.cpp {host['build']}. "
+        f"Two concurrent clients, {s.WINDOWS * ORDERS:,} synthetic orders and {s.WINDOWS} restarts. "
+        f"A switch requires positive net savings in every block and mean savings above "
+        f"{locked['margin']:.2%} against both defaults, including after dropping any one block.",
+        "",
+        "## Cost over the planning horizon",
+        "",
+        "| Path | ID served | Eligible / tried | Search (s) | Mean total (s) |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for name, plan in plans.items():
+        path = locked["choices"].get(name)
+        tried = f"{path['eligible']}/{len(path['ids'])}" if path else "—"
+        label = plan["label"]
+        total = f"{plan['total']:.2f}" if plan["total"] is not None else "ineligible"
+        lines.append(
+            f"| {name} | {by[label][0]['point']} | {tried} | {plan['charge'] / 1000:.3f} | {total} |"
+        )
+    lines.extend(
+        [
+            "",
+            "Each total includes one search plus ten deployments. One deployment is cold start, "
+            "warm-up, 100 times the elapsed time for one concurrent wave of 32 orders, and shutdown. "
+            "These projections assume a stable workload. The two clients overlap. Individual "
+            "latencies are never added together. The time rows use completed pairs within 18 s. "
+            "The calls rows include eight evaluations. Only local-calls is the primary comparison. "
+            "Calibration and acceptance are shared experiment costs.",
+            *(["", note] if note else []),
+            "",
+            "![Projected deployment time by block](windows.svg)",
+            "",
+            "## Net time saved and break-even",
+            "",
+            sensitivity(plans),
+            "",
+            "Seconds saved use the difference of mean totals. Percentages average the six paired "
+            "fractions, each divided by its own default total. The drop-one range omits one block "
+            "at a time. Break-even divides the one-time search cost by the mean saving per "
+            "deployment and rounds up to whole windows. The last columns show the range of "
+            "finite thresholds across individual blocks and how often the deployment saves no time. "
+            "A retained default uses the same process as its reference, so it only loses the search cost.",
+            "",
+            "## Acceptance",
+            "",
+            a.table(by).strip(),
+            "",
+            "Rates are correct orders per second. Differences use the primary default within each "
+            "block. A missing p95 is shown as a dash. Failed processes remain in the "
+            "[process table](acceptance.csv). A setting must pass all six blocks to qualify. "
+            "Both defaults must pass for relative claims.",
+            "",
+            "The [block costs](prices.csv) use milliseconds and unrounded fractions. "
+            "One search seed, one host and six blocks cannot establish an optimizer ranking. "
+            "The two default processes measure run variation. The ranges describe observed blocks only.",
+        ]
+    )
+    return "\n".join(lines) + "\n"
+
+
+def chart(by):
+    """One dot per eligible deployment, separated horizontally within each block."""
+    labels = [*DEFAULTS, *sorted(set(by).difference(DEFAULTS))]
+    colors = ("#174374", "#6998cd", "#a35008", "#008269", "#95365c")
+    points = [[window(r) for r in by[label]] for label in labels]
+    times = [value / 1000 for group in points for value in group if value is not None]
+    step = max(1, ceil((max(times, default=5) - min(times, default=0)) / 25)) * 5
+    low = (min(times, default=0) // step) * step
+    high = max(low + step, ceil(max(times, default=5) / step) * step)
+
+    def y(value):
+        return 355 - 240 * (value - low) / (high - low)
+
+    lines = [
+        '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="418" viewBox="0 0 900 418" role="img">',
+        "<title>Seconds per deployment by acceptance block</title>",
+        "<desc>Cold start, warm-up, 100 concurrent waves and shutdown. Lower is faster. Gaps indicate failed checks.</desc>",
+        '<rect width="900" height="418" fill="#ffffff"/>',
+        '<g font-family="Arial, sans-serif" font-size="15" fill="#1e3348">',
+        '<text x="35" y="34" font-size="21" font-weight="bold">Seconds per 3,200 orders</text>',
+        '<text x="865" y="34" text-anchor="end">Lower is faster · excludes search · failed runs omitted</text>',
+    ]
+    for i in range(1 + round((high - low) / step)):
+        value = low + i * step
+        lines.append(f'<path d="M75 {y(value):.2f}h790" stroke="#dbe4ee"/>')
+        lines.append(
+            f'<text x="62" y="{y(value) + 5:.2f}" text-anchor="end">{value:.0f}</text>'
+        )
+    for block in range(s.BLOCKS):
+        x = 140 + 132 * block
+        lines.append(
+            f'<text x="{x}" y="391" text-anchor="middle">Block {block + 1}</text>'
+        )
+    for i, (label, values) in enumerate(zip(labels, points)):
+        color = colors[i % len(colors)]
+        x = 70 + i * 810 // len(labels)
+        lines.append(f'<circle cx="{x}" cy="73" r="6" fill="{color}"/>')
+        lines.append(f'<text x="{x + 14}" y="78">{label}</text>')
+        for block, value in enumerate(values):
+            if value is None:
+                continue
+            x = (
+                140
+                + 132 * block
+                + (i - (len(labels) - 1) / 2) * min(19, 100 / len(labels))
+            )
+            lines.append(
+                f'<circle cx="{x}" cy="{y(value / 1000):.2f}" r="6" fill="{color}">'
+                f"<title>{label}, block {block + 1}, {value / 1000:.2f} s</title></circle>"
+            )
+    return "\n".join([*lines, "</g></svg>", ""])
+
+
+def generate(directory, out, audit=False):
+    locked, data = holdout.load(directory, audit)
+    rows = list(a.rows(data))
+    by = a.groups(rows)
+    plans = evaluate(locked, by)
+    note = collection_note(directory, locked)
+    out.mkdir(exist_ok=True, parents=True)
+    a.write_csv(out / "acceptance.csv", rows)
+    a.write_csv(out / "prices.csv", list(prices(plans, by)))
+    (out / "windows.svg").write_text(chart(by), encoding="utf-8", newline="\n")
+    (out / "results.md").write_text(
+        render(locked, by, plans, note), encoding="utf-8", newline="\n"
+    )
+    return verdict(plans)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data", type=Path, default=DATA)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--audit", action="store_true", help="Also rerun the pinned proposal engines"
+    )
+    args = parser.parse_args()
+    try:
+        print(generate(args.data, args.out, args.audit))
+    except (ValueError, KeyError, TypeError, FileNotFoundError) as error:
+        parser.exit(
+            1, f"Insufficient or inconsistent evidence. No recommendation. {error}\n"
+        )
