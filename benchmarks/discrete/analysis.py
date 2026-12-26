@@ -8,7 +8,7 @@ from statistics import mean, median
 
 import numpy as np
 
-from . import clocks, report, search
+from . import clocks, operators, report, search
 from . import development as dev
 from .transfer import PLAN, ROOT, TASKS, observation
 
@@ -196,7 +196,7 @@ def ablations():
         "",
         "Exploratory changes on the original M6 training and scoring passes. Each cell gives the change "
         "in hits out of ten common seeds, in short / long / capped order. All rows except duplicate control "
-        "use the unique setting. Fixed uses a 30,000 ms penalty. The balanced start changes initialization. "
+        "use the unique setting. Fixed uses a 30,000 ms penalty. Balanced supplies an external start. "
         "Uniform filling is the random control. Differences across these dependent rows do not add.",
         "",
         "| Change | Comparison | 10 calls | 20 calls |",
@@ -258,6 +258,32 @@ def uniform_success(train, test, n):
         total += count * sum(dev.hit(i, test) for i in ids) / len(ids)
         remaining -= len(ids)
     return total / comb(size, n)
+
+
+def transfer_replacements(models):
+    lines = [
+        "",
+        "### Duplicate replacements in transfer",
+        "",
+        "Capped long workload, 20 unique calls and 50 starts. After the five common "
+        "initial points there are 750 slots per method. Counts show how many slots "
+        "were filled by uniform replacement of an unsent duplicate. TPE uses integer "
+        "axes and receives feedback on the replacement. Local proposes unseen neighbors directly.",
+        "",
+        "| Model | Local | TPE-5 | TPE-1 | Random |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for name, d in models.items():
+        counts = Counter()
+        for row in d["paths"]:
+            if row["task"] == "limited" and row["unique"]:
+                counts[row["method"]] += len(row["repairs"])
+        lines.append(
+            f"| {name} | "
+            + " | ".join(str(counts[k]) for k in ("local", "tpe", "tpe1", "random"))
+            + " |"
+        )
+    return lines
 
 
 def diagnostics(models):
@@ -469,10 +495,18 @@ def render(models):
         "sum first-pass process costs for each call and median coordinator elapsed time from three shuffled replays. Proposal ms "
         "include feedback handling through this batch. The next batch is charged on request. Confirmation is separate. IDs count distinct selected configurations.",
     ]
-    lines += diagnostics(models) + defaults(models) + confirmation(models)
+    lines += (
+        diagnostics(models)
+        + transfer_replacements(models)
+        + defaults(models)
+        + confirmation(models)
+    )
     for name, data in models.items():
         lines += comparisons(data, name)
-    return "\n".join(lines + ablations() + timed_routing(timings)) + "\n"
+    return (
+        "\n".join(lines + ablations() + operators.render() + timed_routing(timings))
+        + "\n"
+    )
 
 
 def chart(models):

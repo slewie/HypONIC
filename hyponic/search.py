@@ -237,6 +237,11 @@ class Study:
     def excluded(self):
         return len(self._domain.forbidden) if self._domain else 0
 
+    @property
+    def rejected_children(self):
+        """Genetic draws rejected before evaluation, including pending batches."""
+        return getattr(self._solver, "rejected_children", 0)
+
     def _prepare(self):
         if self._domain:
             self._population = self._points

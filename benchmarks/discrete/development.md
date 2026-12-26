@@ -70,7 +70,7 @@ The same 688 policies and validation outcomes are reused. The quality target min
 
 Hits are within 5% of the other pass minimum. The fixed horizon equals the budget times the median training attempt (3.1933 s). Only complete feedback batches count.
 
-| Calls | Unique | Method | Distinct | Repairs | Hit / 10 | Matched time hits | Coordinator ms | Total s |
+| Calls | Unique | Method | Distinct | External swaps | Hit / 10 | Matched time hits | Coordinator ms | Total s |
 |---:|---|---|---:|---:|---:|---:|---:|---:|
 | 10 | no | random | 10.0 | 1.4 | 5 | 5 | 1.47 | 31.36 |
 | 10 | no | ga | 9.2 | 0.0 | 5 | 5 | 1.65 | 32.41 |
@@ -123,7 +123,7 @@ Hits are within 5% of the other pass minimum. The fixed horizon equals the budge
 
 Hits are within 5% of the other pass minimum. The fixed horizon equals the budget times the median training attempt (3.0894 s). Only complete feedback batches count.
 
-| Calls | Unique | Method | Distinct | Repairs | Hit / 10 | Matched time hits | Coordinator ms | Total s |
+| Calls | Unique | Method | Distinct | External swaps | Hit / 10 | Matched time hits | Coordinator ms | Total s |
 |---:|---|---|---:|---:|---:|---:|---:|---:|
 | 10 | no | random | 10.0 | 1.4 | 8 | 8 | 1.45 | 30.72 |
 | 10 | no | ga | 9.0 | 0.0 | 8 | 8 | 1.65 | 31.30 |
@@ -166,7 +166,7 @@ Hits are within 5% of the other pass minimum. The fixed horizon equals the budge
 
 Hits are within 5% of the other pass minimum. The fixed horizon equals the budget times the median training attempt (3.1080 s). Only complete feedback batches count.
 
-| Calls | Unique | Method | Distinct | Repairs | Hit / 10 | Matched time hits | Coordinator ms | Total s |
+| Calls | Unique | Method | Distinct | External swaps | Hit / 10 | Matched time hits | Coordinator ms | Total s |
 |---:|---|---|---:|---:|---:|---:|---:|---:|
 | 10 | no | random | 10.0 | 0.8 | 8 | 8 | 1.46 | 31.17 |
 | 10 | no | ga | 9.4 | 0.0 | 8 | 7 | 1.65 | 32.12 |
@@ -242,7 +242,7 @@ Hits are within 5% of the other pass minimum. The fixed horizon equals the budge
 
 Hits are within 5% of the other pass minimum. The fixed horizon equals the budget times the median training attempt (3.0752 s). Only complete feedback batches count.
 
-| Calls | Unique | Method | Distinct | Repairs | Hit / 10 | Matched time hits | Coordinator ms | Total s |
+| Calls | Unique | Method | Distinct | External swaps | Hit / 10 | Matched time hits | Coordinator ms | Total s |
 |---:|---|---|---:|---:|---:|---:|---:|---:|
 | 10 | no | random | 10.0 | 0.8 | 4 | 4 | 1.47 | 30.68 |
 | 10 | no | ga | 9.2 | 0.0 | 4 | 3 | 1.68 | 31.12 |
@@ -303,7 +303,7 @@ Hits are within 5% of the other pass minimum. The fixed horizon equals the budge
 
 Hits are within 5% of the other pass minimum. The fixed horizon equals the budget times the median training attempt (3.1080 s). Only complete feedback batches count.
 
-| Calls | Unique | Method | Distinct | Repairs | Hit / 10 | Matched time hits | Coordinator ms | Total s |
+| Calls | Unique | Method | Distinct | External swaps | Hit / 10 | Matched time hits | Coordinator ms | Total s |
 |---:|---|---|---:|---:|---:|---:|---:|---:|
 | 10 | no | random | 10.0 | 0.8 | 4 | 4 | 1.54 | 31.17 |
 | 10 | no | ga | 9.5 | 0.0 | 5 | 4 | 1.73 | 32.58 |
@@ -382,7 +382,7 @@ Hits are within 5% of the other pass minimum. The fixed horizon equals the budge
 
 Hits are within 5% of the other pass minimum. The fixed horizon equals the budget times the median training attempt (3.0752 s). Only complete feedback batches count.
 
-| Calls | Unique | Method | Distinct | Repairs | Hit / 10 | Matched time hits | Coordinator ms | Total s |
+| Calls | Unique | Method | Distinct | External swaps | Hit / 10 | Matched time hits | Coordinator ms | Total s |
 |---:|---|---|---:|---:|---:|---:|---:|---:|
 | 10 | no | random | 10.0 | 0.8 | 6 | 5 | 1.56 | 30.68 |
 | 10 | no | ga | 9.5 | 0.0 | 5 | 4 | 1.74 | 31.67 |

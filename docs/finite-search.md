@@ -105,7 +105,9 @@ Uniform crossover selects a whole value from either parent per axis.
 `crossover=False` copies the first parent. With probability `mutation`
 (default 1) one mutable axis changes to a uniformly chosen different category.
 After at most eight attempts per requested child on average, remaining slots
-use the uniform fallback. A fallback is not a child. Inspect `source` and
+use the uniform fallback. The cumulative `study.rejected_children` counts internal draws rejected before
+issuance. An accepted fallback uses a proposal slot, while rejected draws do
+not. Inspect `source` and
 `parents` on each trial. Set `unique=False` to charge repeated children.
 The journal binds the operator options and records actual parent IDs.
 

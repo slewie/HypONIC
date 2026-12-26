@@ -222,7 +222,7 @@ def render(path):
                 "Hits are within 5% of the other pass minimum. The fixed horizon equals the budget times the "
                 f"median training attempt ({seconds:.4f} s). Only complete feedback batches count.",
                 "",
-                "| Calls | Unique | Method | Distinct | Repairs | Hit / 10 | Matched time hits | Coordinator ms | Total s |",
+                "| Calls | Unique | Method | Distinct | External swaps | Hit / 10 | Matched time hits | Coordinator ms | Total s |",
                 "|---:|---|---|---:|---:|---:|---:|---:|---:|",
             ]
         for n, u in product(budgets, (False, True)):

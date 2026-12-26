@@ -46,8 +46,10 @@ direction is a sensitivity check on shared measurements.
   three settings. SmolLM2 returned 14 of 144 across four. A higher completion
   rate alone is a poor criterion for this extraction workload.
 - On the development grid, discrete GA gained three capped hits out of ten
-  with duplicate repair at 20 calls. Adding local slots lost two relative
+  with the full uniqueness policy at 20 calls. Adding local slots lost two relative
   to both components. The hybrid has no consistent advantage in these data.
+  The [slot counts](analysis.md#where-the-proposals-came-from) separate
+  rejected draws from fallback evaluations and external replacements.
   For the 11 tree depths, a full sweep already reaches the exact optimum.
 
 All runs used the planned models, caps, profiles, starts and budgets. The
@@ -80,6 +82,7 @@ a constant penalty. They are kept separately.
   substitutes 30,000 ms for a violation. Only feasible choices can win. Ties
   go to the first trial. Failures never win and remain in the denominator.
 - The extra rows change one aspect at a time. Compare balanced vs common starts
+  (externally supplied, separate from the public startup option)
   for local, fixed vs graded excess for local, rank_ga vs ga for selection,
   no_cross and no_mutation vs discrete_ga for variation, and memetic vs both
   components for the two local slots per five. Uniform repeats the Random

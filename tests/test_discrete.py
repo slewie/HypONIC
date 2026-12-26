@@ -461,3 +461,20 @@ def test_exact_limits_cache_and_scaled_excess(tmp_path):
         assert s.trials[0].cost == 1
     with pytest.raises(ValueError):
         Study({"x": [0]}, limits="12")
+
+
+def test_internal_child_rejections_are_free_and_replayable(tmp_path):
+    opts = dict(
+        method="discrete_ga",
+        population_size=2,
+        seed=5,
+        max_evals=4,
+        crossover=False,
+        mutation=0,
+    )
+    for _ in range(2):
+        with Journal(tmp_path / "reject", versions=VERSIONS, cost_bound=1) as j:
+            s = Study({"x": range(6)}, journal=j, **opts)
+            assert s.run(lambda p: Measurement(1, 1)).n_evals == j.budget.confirmed == 4
+            assert s.rejected_children == 16
+            assert [t.source for t in s.trials[2:]] == ["fallback", "fallback"]

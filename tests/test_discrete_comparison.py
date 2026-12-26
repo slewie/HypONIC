@@ -123,3 +123,19 @@ def test_repeated_timing_uses_complete_batch_medians():
     data[k][0] = [4, 3]
     with pytest.raises(ValueError, match="timing"):
         clocks.apply(data, "development", r)
+
+
+def test_operator_counts_match_the_recorded_searches():
+    from benchmarks.discrete import operators
+
+    rows = [
+        line.split("|")[1:-1]
+        for line in operators.render()
+        if line.startswith("| ") and not line.startswith("| Task")
+    ]
+    assert len(rows) == 24
+    assert all(sum(map(int, r[3:8])) == 150 for r in rows)
+    short = next(
+        r for r in rows if r[0].strip() == "short" and r[1].strip() == "no_mutation"
+    )
+    assert int(short[5]) == 75 and int(short[6]) == 0 and int(short[8]) > 0

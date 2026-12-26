@@ -104,6 +104,10 @@ class DiscreteGA(Local):
         self.crossover, self.mutation = crossover, mutation
         super().__init__(**kwargs)
 
+    def _start(self, problem_dict):
+        self.rejected_children = 0
+        return super()._start(problem_dict)
+
     def _genetic(self, ranked, blocked, size):
         pool = ranked[: self.population_size]
         if not pool or size <= 0:
@@ -121,6 +125,7 @@ class DiscreteGA(Local):
                 mutation=self.mutation,
             )
             if point in self.domain.forbidden or self.unique and point in blocked:
+                self.rejected_children += 1
                 continue
             parents = (a, b) if self.crossover else (a,)
             group.append(

@@ -56,6 +56,15 @@ Fresh capped finalists, in protocol block order. Each difference is the long tim
 | smol | 9 | 21 | +2.39 | -20.06 | -0.88 |
 | qwen | 9 | 21 | -0.62 | -18.10 | +5.95 |
 
+### Duplicate replacements in transfer
+
+Capped long workload, 20 unique calls and 50 starts. After the five common initial points there are 750 slots per method. Counts show how many slots were filled by uniform replacement of an unsent duplicate. TPE uses integer axes and receives feedback on the replacement. Local proposes unseen neighbors directly.
+
+| Model | Local | TPE-5 | TPE-1 | Random |
+|---|---:|---:|---:|---:|
+| smol | 0 | 333 | 458 | 365 |
+| qwen | 0 | 310 | 427 | 365 |
+
 ## Default settings and repeated choices
 
 Long and decode results at 20 unique calls, without a cap. Default is the median of four second-pass controls. The modal choice is the most frequent ID for local search. A negative saving means default was faster. A single ID can account for many misses or hits.
@@ -272,7 +281,7 @@ Exploratory seed 1000, capped long workload, 20 unique calls. The table and live
 
 ## Development controls
 
-Exploratory changes on the original M6 training and scoring passes. Each cell gives the change in hits out of ten common seeds, in short / long / capped order. All rows except duplicate control use the unique setting. Fixed uses a 30,000 ms penalty. The balanced start changes initialization. Uniform filling is the random control. Differences across these dependent rows do not add.
+Exploratory changes on the original M6 training and scoring passes. Each cell gives the change in hits out of ten common seeds, in short / long / capped order. All rows except duplicate control use the unique setting. Fixed uses a 30,000 ms penalty. Balanced supplies an external start. Uniform filling is the random control. Differences across these dependent rows do not add.
 
 | Change | Comparison | 10 calls | 20 calls |
 |---|---|---:|---:|
@@ -287,6 +296,39 @@ Exploratory changes on the original M6 training and scoring passes. Each cell gi
 | Local slots | memetic minus discrete_ga | +1 / +0 / +1 | +1 / +0 / -2 |
 | Genetic slots | memetic minus local | +0 / +1 / -1 | +0 / +0 / -2 |
 | Neighbors | local minus uniform | +0 / +0 / +2 | +3 / +1 / +2 |
+
+### Where the proposals came from
+
+First training direction, unique mode, ten starts. Each row has 50 initial slots and 150 later slots. Start replacements are part of the 50. The next five columns partition the 150. Rejected genetic draws are internal attempts and incur no objective calls. External swaps replace a decoded duplicate. Fallback samples an unused point when an operator runs out of proposals.
+
+| Task | Policy | Start swaps | Neighbors | Children | Fallback | External swaps | Other draws | Rejected draws | Hits / 10 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| short | local | 0 | 150 | 0 | 0 | 0 | 0 | 0 | 10 |
+| short | discrete_ga | 0 | 0 | 149 | 1 | 0 | 0 | 246 | 9 |
+| short | memetic | 0 | 74 | 76 | 0 | 0 | 0 | 271 | 10 |
+| short | no_cross | 0 | 0 | 147 | 3 | 0 | 0 | 308 | 10 |
+| short | no_mutation | 0 | 0 | 75 | 75 | 0 | 0 | 924 | 8 |
+| short | uniform | 0 | 0 | 0 | 0 | 61 | 89 | 0 | 7 |
+| short | balanced | 2 | 150 | 0 | 0 | 0 | 0 | 0 | 10 |
+| short | startup | 0 | 150 | 0 | 0 | 0 | 0 | 0 | 10 |
+| long | local | 0 | 150 | 0 | 0 | 0 | 0 | 0 | 10 |
+| long | discrete_ga | 0 | 0 | 150 | 0 | 0 | 0 | 112 | 10 |
+| long | memetic | 0 | 60 | 90 | 0 | 0 | 0 | 117 | 10 |
+| long | no_cross | 0 | 0 | 150 | 0 | 0 | 0 | 143 | 10 |
+| long | no_mutation | 0 | 0 | 79 | 71 | 0 | 0 | 888 | 10 |
+| long | uniform | 0 | 0 | 0 | 0 | 37 | 113 | 0 | 9 |
+| long | balanced | 0 | 150 | 0 | 0 | 0 | 0 | 0 | 10 |
+| long | startup | 0 | 150 | 0 | 0 | 0 | 0 | 0 | 10 |
+| limited | local | 0 | 150 | 0 | 0 | 0 | 0 | 0 | 8 |
+| limited | discrete_ga | 0 | 0 | 150 | 0 | 0 | 0 | 148 | 8 |
+| limited | memetic | 0 | 60 | 90 | 0 | 0 | 0 | 82 | 6 |
+| limited | no_cross | 0 | 0 | 150 | 0 | 0 | 0 | 188 | 8 |
+| limited | no_mutation | 0 | 0 | 104 | 46 | 0 | 0 | 774 | 7 |
+| limited | uniform | 0 | 0 | 0 | 0 | 37 | 113 | 0 | 6 |
+| limited | balanced | 0 | 150 | 0 | 0 | 0 | 0 | 0 | 7 |
+| limited | startup | 0 | 150 | 0 | 0 | 0 | 0 | 0 | 7 |
+
+Balanced uses externally supplied starts (seed + 3107). Startup runs the public `startup="balanced"` option (seed + 4100). The first batches differed in 30 of 30 comparisons. The public option also advances the random stream for later moves. Uniform reuses the Random path. Operator effects include changes to rejection and fallback behavior. They cannot isolate the benefit of a single accepted child.
 
 ## Matched time on validation
 

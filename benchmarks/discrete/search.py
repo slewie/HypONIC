@@ -93,7 +93,18 @@ def start(shape, seed, batch, balanced=False):
     return [index(space, dict(zip(space, v))) for v in zip(*columns)]
 
 
-def walk(shape, seed, method, unique, budget, batch, evaluate, *, constrained=False):
+def walk(
+    shape,
+    seed,
+    method,
+    unique,
+    budget,
+    batch,
+    evaluate,
+    *,
+    constrained=False,
+    trace=None,
+):
     """evaluate(ID) returns objective, positive excess (or zero), and attempt seconds."""
     begin = perf_counter()
     space = axes(shape)
@@ -113,17 +124,19 @@ def walk(shape, seed, method, unique, budget, batch, evaluate, *, constrained=Fa
             "no_cross": "discrete_ga",
             "no_mutation": "discrete_ga",
             "balanced": "local",
+            "startup": "local",
             "fixed": "local",
             "uniform": "random",
         }.get(method, method)
         options = {
             "no_cross": dict(crossover=False),
             "no_mutation": dict(mutation=0),
+            "startup": dict(startup="balanced"),
         }.get(method, {})
         proposer = Study(
             space,
             method=algorithm,
-            initial=initial,
+            initial=() if method == "startup" else initial,
             max_evals=budget,
             population_size=batch,
             limits=(0,) if constraints else (),
@@ -141,7 +154,11 @@ def walk(shape, seed, method, unique, budget, batch, evaluate, *, constrained=Fa
                 for i in range(len(ids), len(ids) + count)
             ]
         else:
-            pairs = [(t, t.source == "duplicate") for t in proposer.ask(count)]
+            before = proposer.rejected_children if trace else 0
+            trials = proposer.ask(count)
+            if trace:
+                trace(trials, proposer.rejected_children - before)
+            pairs = [(t, t.source == "duplicate") for t in trials]
         if len(pairs) != count:
             raise RuntimeError("Unexpected exhaustion")
         outcomes = []
