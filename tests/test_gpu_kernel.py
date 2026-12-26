@@ -104,3 +104,64 @@ def test_replay_must_overwrite_the_entire_output(monkeypatch):
     assert count == SAMPLES + 1
     assert result["error"] == "incorrect_replay" and result["us"] is None
     assert "device_us" not in result
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("initial", [True, False])
+def test_restore_precision_after_reference_and_capture(monkeypatch, initial):
+    torch = pytest.importorskip("torch")
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA required")
+    pytest.importorskip("triton")
+    from benchmarks.gpu.kernel import Product, inputs
+
+    matmul = torch.backends.cuda.matmul
+
+    def settings():
+        return (
+            matmul.allow_fp16_reduced_precision_reduction,
+            getattr(matmul, "allow_fp16_reduced_precision_reduction_split_k", None),
+        )
+
+    original = settings()
+    split = original[1] is not None
+    a, b = inputs((35, 17, 33), 1)
+    mm = torch.mm
+    calls = []
+
+    def checked(*args, **kwargs):
+        calls.append(torch.cuda.is_current_stream_capturing())
+        assert settings() == (False, True if split else None)
+        return mm(*args, **kwargs)
+
+    def fail(*args, **kwargs):
+        assert not settings()[0]
+        raise RuntimeError("reference failed")
+
+    try:
+        matmul.allow_fp16_reduced_precision_reduction = (
+            (initial, initial) if split else initial
+        )
+        before = settings()
+        monkeypatch.setattr(torch, "mm", checked)
+        op = Product(a, b)
+        assert calls == [False] and settings() == before
+        result = op.baseline()
+        assert result["error"] is None and any(calls)
+        assert settings() == before
+
+        monkeypatch.setattr(torch, "mm", fail)
+        with pytest.raises(RuntimeError, match="reference failed"):
+            Product(a, b)
+        assert settings() == before
+        assert "reference failed" in op.baseline()["error"]
+        assert settings() == before
+
+        monkeypatch.setattr(op, "measure", fail)
+        with pytest.raises(RuntimeError, match="reference failed"):
+            op.baseline()
+        assert settings() == before
+    finally:
+        matmul.allow_fp16_reduced_precision_reduction = (
+            original if split else original[0]
+        )

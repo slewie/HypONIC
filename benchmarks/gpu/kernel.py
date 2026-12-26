@@ -124,6 +124,22 @@ def _samples(call, out, valid):
     return dict(us=median(device), device_us=device, host_us=host)
 
 
+@contextmanager
+def _fp32_reductions():
+    """Scope the process-wide cuBLAS setting to reference and baseline calls."""
+    matmul = torch.backends.cuda.matmul
+    previous = matmul.allow_fp16_reduced_precision_reduction
+    # In the pinned PyTorch, setting a bool also enables split-K.
+    split_k = getattr(matmul, "allow_fp16_reduced_precision_reduction_split_k", None)
+    if split_k is not None:
+        previous = (previous, split_k)
+    try:
+        matmul.allow_fp16_reduced_precision_reduction = False
+        yield
+    finally:
+        matmul.allow_fp16_reduced_precision_reduction = previous
+
+
 class Product:
     """Own contiguous output and reference, with positive-stride FP16 operands."""
 
@@ -146,8 +162,8 @@ class Product:
         self.a, self.b = a, b
         self.m, self.k = a.shape
         self.n = b.shape[1]
-        torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = False
-        self.reference = torch.mm(a, b)
+        with _fp32_reductions():
+            self.reference = torch.mm(a, b)
         self.out = torch.empty_like(self.reference)
         torch.cuda.synchronize()
 
@@ -174,7 +190,8 @@ class Product:
         return self.measure(lambda: self.launch(kernel, **params))
 
     def baseline(self):
-        return self.measure(lambda: torch.mm(self.a, self.b, out=self.out))
+        with _fp32_reductions():
+            return self.measure(lambda: torch.mm(self.a, self.b, out=self.out))
 
     def _valid(self):
         return bool(torch.isfinite(self.out).all()) and torch.allclose(

@@ -77,9 +77,11 @@ Checksums guard against accidental file mixing and edits.
 
 Use dense A[M,K] @ B[K,N], contiguous or transposed positive-stride inputs,
 FP16 input and output, FP32 accumulation, reduced precision reductions off
-in torch.mm. Uniform [-1,1] inputs, fixed seed for tuning, new draws for
-verification. Also test zero, signed extremes, NaN and infinity rejection
-and incomplete tiles. Reject nonfinite or missing output and any element
+in torch.mm. The reference and baseline (including graph capture) use the
+standard split-K allowance and restore both settings on exit. Run serially
+because cuBLAS settings are process-wide. Use uniform [-1,1] inputs,
+a fixed seed for tuning and new draws for verification. Also test zero,
+signed extremes, NaN and infinity rejection and incomplete tiles. Reject nonfinite or missing output and any element
 outside atol=0.02, rtol=0.01 against torch.mm with identical operands.
 Check the eager output and replay the captured graph into a poisoned
 buffer before and after timing. Validation is outside CUDA event pairs
