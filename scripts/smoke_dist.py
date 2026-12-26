@@ -68,6 +68,27 @@ plt.close("all")
 """
 
 
+def check_walkthrough(python, work):
+    name = "memory_budget.py"
+    shutil.copyfile(ROOT / "examples" / name, work / name)
+
+    def replay(*args):
+        output = subprocess.check_output(
+            [python, "-I", name, *args], cwd=work, text=True
+        )
+        print(output, end="", flush=True)
+        return output
+
+    journal = ("--journal", "budget.sqlite")
+    paused = replay(*journal, "--pause-after", "7")
+    assert "slots left 13" in paused
+    resumed = replay(*journal)
+    assert "restored 7 | new evaluations 13" in resumed
+    assert "Selected ID 9 " in resumed and "Baseline exceeds the cap" in resumed
+    relaxed = replay("--memory", "800", "--requests", "20000")
+    assert "Selected ID 11 " in relaxed and "Break-even: 13523 requests" in relaxed
+
+
 def smoke(archive, work):
     print(
         f"Testing {archive.name} on {sys.platform} {platform.python_version()}",
@@ -93,6 +114,7 @@ def smoke(archive, work):
     run("-c", CHECK)
     example("function_optimizing.py")
     example("source_replay.py")
+    check_walkthrough(python, work)
     install("parallel")
     example("parallel_search.py")
     install("sklearn")
