@@ -331,3 +331,61 @@ def test_failed_random_starts_keep_their_cost_and_remaining_budget(
         else:
             assert result["errors"] == 2 and result["confirmed"]
             assert result["repeats"] == (0 if rule == "ordinary" else 2)
+
+
+def test_changed_horizon_rejected_before_report_or_csv_write(tmp_path, monkeypatch):
+    import sys
+
+    from benchmarks.noisy import analysis, report
+
+    directory = ROOT / "evaluation"
+    report_file = tmp_path / "results.md"
+    report_file.write_text("unchanged")
+    csv_file = tmp_path / "paths.csv"
+    monkeypatch.setitem(analysis.PLAN, "requests", 1)
+    with pytest.raises(ValueError, match="protocol"):
+        report.build(directory, tmp_path)
+    assert report_file.read_text() == "unchanged"
+    assert not (tmp_path / "pairs.csv").exists()
+    for flag in ([], ["--audit"]):
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["analysis", "evaluation", str(directory), "--csv", str(csv_file), *flag],
+        )
+        with pytest.raises(ValueError, match="protocol"):
+            analysis.main()
+        assert not csv_file.exists()
+
+
+def test_new_collection_locks_analysis_settings_and_rejects_drift(
+    tmp_path, monkeypatch
+):
+    from benchmarks.noisy import analysis, run
+
+    # Exercise the actual parent collector without timing any CPU work.
+    def archived_worker(args, **kwargs):
+        session, series, block, phase, lock, _ = args[-6:]
+        panel = (
+            (ROOT / series / (phase + ".jsonl")).read_text().splitlines()[int(block)]
+        )
+        data = json.loads(panel)
+        data["ledger"]["session"] = session
+        data["lock"] = lock
+        return json.dumps(data)
+
+    monkeypatch.setattr(run.subprocess, "check_output", archived_worker)
+    output = tmp_path / "series"
+    run.collect("development", output)
+    lock = json.loads((output / "frozen.json").read_text())
+    meta, panels = analysis.read_series(output, "development")
+    assert meta["protocol"] == lock["protocol"]
+    assert meta["protocol"]["plan"] == run.PLAN
+    assert len(panels) == 2
+    with pytest.raises(ValueError, match="Missing frozen protocol"):
+        analysis.check_protocol({"source": meta["source"]})
+    monkeypatch.setitem(run.PLAN, "near", 0.9)
+    with pytest.raises(ValueError, match="protocol"):
+        analysis.read_series(output, "development")
+    with pytest.raises(ValueError, match="protocol"):
+        analysis.read_series(ROOT / "development", "development")

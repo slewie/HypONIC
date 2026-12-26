@@ -1,25 +1,50 @@
 """Validate the locked pair of panels before scoring any policy."""
 
 import csv
+import hashlib
 import json
 from statistics import median
 
 from .ledger import PLAN, Ledger, duration
 from .rules import score, shortlist, usable
-from .run import PHASES, digest, schedule, sources
+from .run import PHASES, digest, protocol, schedule, sources
 from .search import compare, order, replay
-from .workload import GRID, Workload
+from .workload import BASE, GRID, Workload
 
-# Version 1 predates the failed-start recovery. Its archived searches never
-# took that branch. Only the reviewed source pair can cross this boundary,
-# and the audit must still reproduce every input and proposal below.
-V1_SOURCE = "9e72c29cf44af6722a95d71468355c93fc25bd0a5d30484ee787d618a7e6a956"
-V1_REPLAY = "8d335a15a0953a40596894efaf528e4ea661ab99070b6b035c0566153b5bb897"
+# Before the protocol snapshot, these collectors used the same v1 settings.
+# Bind those archives to the original parameters without rewriting any lock.
+LEGACY_SOURCES = {
+    "9e72c29cf44af6722a95d71468355c93fc25bd0a5d30484ee787d618a7e6a956",  # 4002b83
+    "8d335a15a0953a40596894efaf528e4ea661ab99070b6b035c0566153b5bb897",  # be0278b
+}
+LEGACY_PROTOCOL = "27fbf00c4d95708bca9aa67fa989124cb7f666abb6d781deccbc92b05baa3f10"
+# Only this reviewed revision can also audit the old collectors. Every
+# proposal and input still has to match the corresponding archive.
+LEGACY_REPLAY = "e441ed3ef58a3c8a88f4d59cc2f9293a6cd2ba0490e7e4ddfbfd7bd9b7e1ff76"
 
 
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def protocol_digest(parameters):
+    encoded = json.dumps(
+        parameters, sort_keys=True, allow_nan=False, separators=(",", ":")
+    )
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def check_protocol(meta):
+    if "protocol" in meta:
+        expected = protocol_digest(meta["protocol"])
+    else:
+        require(meta["source"] in LEGACY_SOURCES, "Missing frozen protocol")
+        expected = LEGACY_PROTOCOL
+    require(
+        protocol_digest(protocol(PLAN)) == expected,
+        "Analysis protocol differs from the frozen search",
+    )
 
 
 def restore(data, meta, phase, block):
@@ -81,11 +106,12 @@ def read_series(directory, series, audit=False):
         },
         "Broken search lock",
     )
+    check_protocol(meta)
     if audit:
         current = sources()
         require(
             current == meta["source"]
-            or (meta["source"], current) == (V1_SOURCE, V1_REPLAY),
+            or (meta["source"] in LEGACY_SOURCES and current == LEGACY_REPLAY),
             "Use the recorded source for full replay",
         )
     panels, inputs, workers = {}, set(), set()
@@ -233,13 +259,14 @@ def summary(rows):
     from statistics import mean
 
     baseline = mean(r["baseline"] for r in rows) * PLAN["requests"] / 1e6
+    deadline_ms = str(PLAN["deadline_ns"] / 1e6).removesuffix(".0")
     return (
-        f"Retaining ID 14 costs {baseline:.2f} ms on average, with zero search cost and zero savings. "
+        f"Retaining ID {BASE} costs {baseline:.2f} ms on average, with zero search cost and zero savings. "
         "Savings include the cost of search. Counts reflect shared panels. "
         "Calls, unique IDs and times are means. Repeat work is the fraction of total search cost spent measuring repeats.\n\n"
-        "### Full budgets (20 calls, 36 for the exhaustive reference)\n\n"
+        f"### Full budgets ({PLAN['budget']} calls, {len(GRID)} for the exhaustive reference)\n\n"
         + table(rows, "calls")
-        + "\n\n### Affordable prefix at 55 ms\n\n"
+        + f"\n\n### Affordable prefix at {deadline_ms} ms\n\n"
         + table(rows, "time")
         + "\n"
     )

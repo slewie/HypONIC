@@ -11,6 +11,16 @@ from .analysis import evaluate, read_series, require, summary, write_csv
 from .ledger import PLAN
 
 
+def start_count():
+    count = len(PLAN["seeds"])
+    return "three" if count == 3 else str(count)
+
+
+def horizon():
+    n = PLAN["requests"]
+    return f"{n:,} request" if n == 1 else f"{n:,} requests"
+
+
 def select(rows, method, rule, mode="calls"):
     return [
         r for r in rows if (r["method"], r["rule"], r["mode"]) == (method, rule, mode)
@@ -75,13 +85,13 @@ def primary(rows):
         f"The practical threshold was {PLAN['practical']:.0%}. Leaving out one block gives "
         f"{loo.min():+.3%} to {loo.max():+.3%}.\n\n"
         f"Across {len(pairs)} paired paths the mean difference was "
-        f"{mean(p['benefit_ns'] for p in pairs) / 1e6:+.3f} ms per 1,000 requests, "
+        f"{mean(p['benefit_ns'] for p in pairs) / 1e6:+.3f} ms per {horizon()}, "
         f"including {mean(p['search_delta_ns'] for p in pairs) / 1e6:+.3f} ms from search cost. "
         f"The selected ID changed in {sum(p['ordinary_id'] != p['adaptive_id'] for p in pairs)} pairs. "
         f"Adaptive cost more in {sum(p['benefit_ns'] < 0 for p in pairs)} pairs.\n\n"
         f"![Paired benefit per block](blocks.svg)\n\n"
         f"The [paired results](pairs.csv) use {n} blocks as resampling units. "
-        "Each averages three starts sharing the same measurements. Positive values favor adaptive. "
+        f"Each averages {start_count()} starts sharing the same measurements. Positive values favor adaptive. "
         "Conditional means by seed were "
         + ", ".join(f"{seed} ({v:+.3%})" for seed, v in zip(seeds, matrix.mean(axis=0)))
         + ". These are checks on start sensitivity on one host.\n"
@@ -96,11 +106,11 @@ def figure(blocks):
     lines = [
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 364" role="img" aria-labelledby="title desc">',
         '<title id="title">Local search, adaptive savings versus ordinary by block</title>',
-        '<desc id="desc">Percentage of baseline cost saved, averaged over three paired starts. Negative values favor ordinary selection.</desc>',
+        f'<desc id="desc">Percentage of baseline cost saved, averaged over {start_count()} paired starts. Negative values favor ordinary selection.</desc>',
         '<rect width="860" height="364" rx="12" fill="#f8fafc"/>',
         '<g font-family="system-ui, sans-serif" fill="#16293f">',
         '<text x="26" y="33" font-size="20" font-weight="600">Local search · savings from adaptive selection</text>',
-        '<text x="26" y="56" font-size="14">Share of baseline cost, averaged over three starts per block</text>',
+        f'<text x="26" y="56" font-size="14">Share of baseline cost, averaged over {start_count()} starts per block</text>',
     ]
     for j in range(-3, 4):
         y = zero - 38 * j
@@ -163,7 +173,7 @@ def build(directory, output):
         "## Exploratory comparisons\n\n"
         + summary(rows)
         + "\n### Full-budget service economics\n\n"
-        "Mean total cost includes tuning and 1,000 requests. Losses compare with keeping the baseline. "
+        f"Mean total cost includes tuning and {horizon()}. Losses compare with keeping the baseline. "
         "Retention includes fallback. Break-even is the median of finite per-path counts. "
         "Equal or slower service has no finite break-even. Hit time is the median among hits only. "
         "See the counts above for misses.\n\n" + service_table(rows)

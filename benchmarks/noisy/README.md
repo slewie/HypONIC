@@ -149,6 +149,14 @@ the excess in bytes. Use the same feasible-first score transformation for TPE
 and the library. Every decision is based on the recorded first or second
 physical measurement. A replay performs no new workload calls.
 
+Each new `frozen.json` includes the protocol, grid order, baseline ID, tile
+cap and timeout. Both analysis and report check these parameters against
+the running configuration before writing anything. For archives predating
+this snapshot the original collector digest identifies the v1 settings.
+An unknown collector without a snapshot is rejected. Restore the matching
+protocol to read an existing run. Use a new directory when collecting with
+different settings.
+
 The CSV includes complete ID sequences, service times, errors, repeat costs,
 fallback, time to target (blank for misses) and break-even request counts.
 Durations are integer ns. Checkpoints append JSON records to a temporary file

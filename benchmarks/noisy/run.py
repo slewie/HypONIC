@@ -17,7 +17,7 @@ from threadpoolctl import threadpool_info, threadpool_limits
 
 from .ledger import PLAN, Ledger
 from .search import compare
-from .workload import BASE, GRID, Workload
+from .workload import BASE, CAP, GRID, TIMEOUT, Workload
 
 ROOT = Path(__file__).resolve().parent
 PHASES = ("search", "validation")
@@ -44,6 +44,13 @@ def sources():
     files.extend((base / "hyponic").rglob("*.py"))
     entries = [(p.relative_to(base).as_posix(), digest(p)) for p in files]
     return hashlib.sha256(json.dumps(sorted(entries)).encode()).hexdigest()
+
+
+def protocol(plan):
+    """Keep the analysis parameters with the observations, including tile IDs."""
+    return dict(
+        plan=plan, baseline_id=BASE, grid=GRID, cap_bytes=CAP, timeout_ns=TIMEOUT
+    )
 
 
 def schedule(seed, phase):
@@ -128,6 +135,7 @@ def collect(series, directory):
         session=session,
         source=source,
         version=PLAN["version"],
+        protocol=protocol(PLAN),
         started_utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     )
     for phase in PHASES:
