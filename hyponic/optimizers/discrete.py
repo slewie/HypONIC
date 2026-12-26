@@ -146,3 +146,25 @@ class RankGA(GA):
         weights = np.zeros(len(self.scores))
         weights[ranked] = np.arange(len(valid), 0, -1)
         return weights / weights.sum()
+
+
+class Memetic(DiscreteGA):
+    """Allocate local slots first and pass unused capacity to the other policy."""
+
+    def __init__(self, *, local_slots=2, **kwargs):
+        super().__init__(**kwargs)
+        if type(local_slots) is not int or not 0 <= local_slots <= self.population_size:
+            raise ValueError("local_slots must fit the population")
+        self.local_slots = local_slots
+
+    def _select(self, ranked, blocked, size):
+        if self.local_slots == 0:
+            return self._genetic(ranked, blocked, size)
+        if self.local_slots == self.population_size:
+            return self._local(ranked, blocked, size)
+        local = self._local(ranked, blocked, min(self.local_slots, size))
+        children = self._genetic(ranked, blocked, size - len(local))
+        group = local + children
+        if len(group) < size:
+            group.extend(self._local(ranked, blocked, size - len(group)))
+        return group

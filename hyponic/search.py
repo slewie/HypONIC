@@ -9,7 +9,7 @@ import numpy as np
 
 from hyponic.finite import Domain
 from hyponic.journal import Measurement, encode, units
-from hyponic.optimizers.discrete import DiscreteGA, Local, RankGA
+from hyponic.optimizers.discrete import DiscreteGA, Local, Memetic, RankGA
 from hyponic.optimizers.genetic_based.GA import GA
 from hyponic.optimizers.random_search import Random
 from hyponic.optimizers.swarm_based.PSO import IWPSO, PSO
@@ -96,6 +96,7 @@ _METHODS = {
     "random": Random,
     "local": Local,
     "discrete_ga": DiscreteGA,
+    "memetic": Memetic,
     "rank_ga": RankGA,
 }
 

@@ -96,3 +96,19 @@ After at most eight attempts per requested child on average, remaining slots
 use the uniform fallback. A fallback is not a child. Inspect `source` and
 `parents` on each trial. Set `unique=False` to charge repeated children.
 The journal binds the operator options and records actual parent IDs.
+
+
+## Hybrid search
+
+Set `method="memetic", population_size=5, local_slots=2` to reserve the first
+two positions for neighbors and the other three for genetic children. A partial
+batch takes the local slots first. If neighbors run out, children fill the spare
+slots. Unfilled genetic slots return to local search before the uniform fallback.
+Both policies use one budget, the same archive and pending set. Local improvements
+are eligible parents in the next batch. With no feasible points, the smallest
+measured violations lead. Slots of 0 or the full population reproduce discrete
+GA or local search, respectively, including the random streams.
+
+Run `python -m examples.memetic` to see trial sources, parents, charges and
+incumbent changes on a landscape with two basins. The final confirmation is
+charged separately and does not change the search.

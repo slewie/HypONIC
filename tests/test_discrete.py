@@ -287,3 +287,52 @@ def test_rank_control_and_no_mutation():
         assert [t.params["x"] for t in s.trials[:2]] == [0, 2]
         if method == "discrete_ga":
             assert all(t.source == "fallback" for t in s.trials[2:])
+
+
+@pytest.mark.parametrize("budget", [1, 5, 10, 17, 20])
+def test_shared_budget_and_component_extremes(budget):
+    def trace(method, **opts):
+        s = Study(
+            {"x": range(5), "y": range(5)},
+            method=method,
+            seed=5,
+            population_size=5,
+            max_evals=budget,
+            **opts,
+        )
+        s.run(lambda p: Measurement(sum(p.values()), 2))
+        assert len({encode(t.params) for t in s.trials}) == budget
+        assert sum(t.cost for t in s.trials) == budget * 2
+        return [(t.params, t.parents, t.source) for t in s.trials]
+
+    assert trace("local") == trace("memetic", local_slots=5)
+    assert trace("discrete_ga") == trace("memetic", local_slots=0)
+    mixed = trace("memetic")
+    if budget >= 10:
+        assert all(r[2] == "neighbor" for r in mixed[5:7])
+
+
+def test_transfer_spare_slots_and_resume(tmp_path):
+    opts = dict(
+        method="memetic",
+        seed=6,
+        population_size=5,
+        max_evals=17,
+        mutation=0,
+        crossover=False,
+    )
+    space = {"id": range(20)}
+    s = Study(space, **opts)
+    result = s.run(lambda p: p["id"])
+    assert all(t.source == "neighbor" for t in s.trials[5:])
+    with Journal(tmp_path / "mixed", versions=VERSIONS) as j:
+        first = Study(space, journal=j, **opts)
+        for _ in range(7):
+            (t,) = first.ask()
+            first.tell(t.id, t.params["id"])
+    with Journal(tmp_path / "mixed", versions=VERSIONS) as j:
+        rest = Study(space, journal=j, **opts)
+        assert rest.run(lambda p: p["id"]) == result
+        assert [(t.params, t.parents) for t in rest.trials] == [
+            (t.params, t.parents) for t in s.trials
+        ]
