@@ -72,21 +72,47 @@ def check_walkthrough(python, work):
     name = "memory_budget.py"
     shutil.copyfile(ROOT / "examples" / name, work / name)
 
-    def replay(*args):
+    def replay(args, *expected):
         output = subprocess.check_output(
             [python, "-I", name, *args], cwd=work, text=True
         )
         print(output, end="", flush=True)
-        return output
+        # Compare whole lines, excluding the repr of the selected parameters.
+        actual = tuple(
+            line.partition(" | {")[0] if line.startswith("Selected ID ") else line
+            for line in output.splitlines()
+        )
+        if actual != expected:
+            raise AssertionError(
+                f"Unexpected {name} output for {args!r}: {actual!r}, expected {expected!r}"
+            )
 
     journal = ("--journal", "budget.sqlite")
-    paused = replay(*journal, "--pause-after", "7")
-    assert "slots left 13" in paused
-    resumed = replay(*journal)
-    assert "restored 7 | new evaluations 13" in resumed
-    assert "Selected ID 9 " in resumed and "Baseline exceeds the cap" in resumed
-    relaxed = replay("--memory", "800", "--requests", "20000")
-    assert "Selected ID 11 " in relaxed and "Break-even: 13523 requests" in relaxed
+    replay(
+        (*journal, "--pause-after", "7"),
+        "Run default | restored 0 | new evaluations 7 | new cache hits 0 | slots left 13",
+        "Confirmed 21166 ms | reserved 0 ms",
+        "Paused. Repeat the command without --pause-after to continue.",
+    )
+    replay(
+        journal,
+        "Run default | restored 7 | new evaluations 13 | new cache hits 0 | slots left 0",
+        "Confirmed 63223 ms | reserved 0 ms",
+        "SmolLM2 replay | 737 MiB cap | 20/20 slots | 20 evaluations | recorded run cost 63.223 s",
+        "Selection only | above cap 5/20 | highest observed peak 809 MiB",
+        "Selected ID 9 | 210.512 ms in search",
+        "Check | baseline ID 23: 134.625 ms, 767 MiB | ID 9: 196.757 ms, 691 MiB",
+        "Selection fits. Baseline exceeds the cap. Payback is undefined.",
+    )
+    replay(
+        ("--memory", "800", "--requests", "20000"),
+        "SmolLM2 replay | 800 MiB cap | 20/20 slots | 20 evaluations | recorded run cost 62.797 s",
+        "Selection only | above cap 4/20 | highest observed peak 813 MiB",
+        "Selected ID 11 | 130.230 ms in search",
+        "Check | baseline ID 23: 134.625 ms, 767 MiB | ID 11: 129.981 ms, 767 MiB",
+        "Net time saved over 20000 requests: +30.083 s",
+        "Break-even: 13523 requests (estimate from one check pair)",
+    )
 
 
 def smoke(archive, work):
