@@ -1,28 +1,29 @@
 """Check sensitivity to a second timing session with all choices frozen."""
 
 import argparse
-import json
 from pathlib import Path
 from statistics import median
 
 from .analysis import references
 from .protocol import HOLDOUT, METHODS, SEEDS, SLOWDOWN, SOURCES
+from .provenance import frozen_selection, load_series, store_series
 from .transfer import frozen
 
 
 def collect(folder):
     from .kernel import Product, inputs, isolated_kernel
-    from .tune import allowed, check_grid, save
+    from .tune import allowed, check_grid
 
     for name, shapes in (("source", SOURCES), ("transfer", HOLDOUT)):
         for scale, shape in shapes.items():
+            frozen_selection(folder, scale)
             with isolated_kernel() as kernel:
                 op = Product(*inputs(shape, 42))
                 for tile in allowed(scale):
                     if op.evaluate(kernel, tile)["error"]:
                         raise RuntimeError("Repeat verification failed")
                 checks = check_grid(shape, scale, kernel)
-            save(folder / "repeat" / f"{name}-{scale}.json", checks)
+            store_series(folder / "repeat", name, checks, scale)
             print(name, scale, flush=True)
 
 
@@ -41,7 +42,7 @@ def render(folder):
     for name in ("source", "transfer"):
         for scale in SOURCES:
             _, table, _, eligible = frozen(folder, scale)
-            data = json.loads((folder / "repeat" / f"{name}-{scale}.json").read_text())
+            data = load_series(folder / "repeat", name, scale)
             times = references(data, eligible)
             best = min(v for i, v in times.items() if i is not None)
             cols = [name + " " + scale, f"{times[None]:.3f}", f"{best:.3f}"]

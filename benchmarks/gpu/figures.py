@@ -1,7 +1,6 @@
 """Offline figures. All plotted values come from the verified run logs."""
 
 import argparse
-import json
 from math import log10
 from pathlib import Path
 from statistics import median
@@ -10,6 +9,7 @@ from .analysis import summary
 from .profile import BACKENDS, CASES
 from .profile_report import checked
 from .protocol import METHODS, SEEDS, SOURCES
+from .provenance import load_series
 
 COLORS = ("#206a86", "#ae5028", "#258064", "#7056a1")
 
@@ -40,7 +40,7 @@ def tuning(folder):
         300,
     )
     for j, scale in enumerate(SOURCES):
-        _, table = summary(json.loads((folder / f"{scale}.json").read_text()), scale)
+        _, table = summary(load_series(folder, "source", scale), scale)
         x = 24 + 410 * j
         lines.append(label(x, 98, scale.title() + " grid"))
         for k, method in enumerate(METHODS):
@@ -57,7 +57,7 @@ def tuning(folder):
 
 
 def population(folder):
-    rows = checked(json.loads((folder / "population.json").read_text()))
+    rows = checked(load_series(folder, "population"))
     lines = figure(
         "Full search time by population and dimension",
         "Steady-state milliseconds, logarithmic scale. Points show medians, lines show the range over five seeds.",

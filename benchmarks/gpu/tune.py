@@ -1,6 +1,5 @@
 """Search one immutable product. Log each unique evaluation before aggregating."""
 
-import json
 from dataclasses import asdict
 from pathlib import Path
 from random import Random
@@ -11,6 +10,7 @@ import optuna
 from hyponic import Study
 
 from .protocol import BUDGET, METHODS, SEEDS, SHARED_BYTES, SOURCES, Tile, grid, space
+from .provenance import store_series
 
 
 def allowed(scale):
@@ -196,14 +196,6 @@ def run(scale):
     return data
 
 
-def save(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(data, allow_nan=False, separators=(",", ":")) + "\n",
-        encoding="utf-8",
-    )
-
-
 if __name__ == "__main__":
     import argparse
 
@@ -212,4 +204,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     for scale in SOURCES:
-        save(args.directory / f"{scale}.json", run(scale))
+        store_series(args.directory, "source", run(scale), scale)

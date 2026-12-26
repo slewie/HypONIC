@@ -201,10 +201,10 @@ def collect():
 
 
 if __name__ == "__main__":
-    from .tune import save
+    from .provenance import store_series
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     folder = parser.parse_args().directory
     with threadpool_limits(limits=1):
-        save(folder / "population.json", collect())
+        store_series(folder, "population", collect())

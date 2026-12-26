@@ -1,7 +1,6 @@
 """Distinguish hardware selections from a controlled replay on shared costs."""
 
 import argparse
-import json
 from collections import Counter
 from itertools import product
 from pathlib import Path
@@ -11,6 +10,7 @@ import optuna
 
 from .analysis import summary
 from .protocol import METHODS, SEEDS, SLOWDOWN, SOURCES, grid
+from .provenance import load_series
 from .tune import allowed, search
 
 
@@ -73,7 +73,7 @@ def render(folder):
         "|---|---|---|---|---:|---:|",
     ]
     for scale in SOURCES:
-        data = json.loads((folder / f"{scale}.json").read_text())
+        data = load_series(folder, "source", scale)
         times, table = summary(data, scale)
         limit = SLOWDOWN * min(t for i, t in times.items() if i is not None)
         for mode in ("cold", "warm"):

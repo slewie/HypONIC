@@ -1,7 +1,6 @@
 """Offline accounting for full searches and synchronized quality traces."""
 
 import argparse
-import json
 from itertools import product
 from math import isclose, isfinite
 from pathlib import Path
@@ -10,6 +9,7 @@ from statistics import median
 from .analysis import require, spread
 from .profile import BACKENDS, CASES
 from .protocol import GENERATIONS, SEEDS, TARGETS
+from .provenance import load_series
 
 STAGES = ("inputs", "rng", "motion", "objective", "records", "sync", "result")
 
@@ -82,7 +82,7 @@ def checked(rows):
 
 
 def render(folder):
-    runs = checked(json.loads((folder / "population.json").read_text(encoding="utf-8")))
+    runs = checked(load_series(folder, "population"))
     lines = [
         "# Running IWPSO in batches",
         "",

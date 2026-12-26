@@ -10,7 +10,7 @@ from subprocess import check_output
 import torch
 import triton
 
-from .tune import save
+from .provenance import begin
 
 
 def manifest():
@@ -63,5 +63,6 @@ def manifest():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    folder = parser.parse_args().directory
-    save(folder / "environment.json", manifest())
+    parser.add_argument("--repeat", action="store_true")
+    args = parser.parse_args()
+    begin(args.directory, manifest(), repeat=args.repeat)

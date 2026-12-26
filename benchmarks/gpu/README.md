@@ -31,6 +31,7 @@ python -m benchmarks.gpu.transfer "$out" --collect
 
 # Separate timing session with frozen choices
 export TORCHINDUCTOR_CACHE_DIR="$(mktemp -d)"
+python -m benchmarks.gpu.environment "$out" --repeat
 python -m benchmarks.gpu.profile "$out/repeat"
 python -m benchmarks.gpu.repeat "$out" --collect
 ```
@@ -53,6 +54,20 @@ python -m benchmarks.gpu.figures "$out"
 python -m benchmarks.gpu.profile_report "$out/repeat"
 python -m benchmarks.gpu.repeat "$out"
 ```
+
+### Log identity
+
+The archived JSON from commit 199d006 predates graph replay validation
+and session identifiers. [Content digests](archive.json) pin those files
+to their original paths. They cannot establish missing device telemetry
+or the time at which decisions were frozen.
+
+Fresh runs write a new environment manifest for each session. The repeated
+session references the first. Each log binds its role, shape, grid, input
+seeds, protocol version and measurements to the manifest. Selection files
+pin source scores and per-method, mode and seed choices before transfer.
+Use a new directory for each experiment. Existing measurements stay intact.
+Checksums guard against accidental file mixing and edits.
 
 ## A. How much does tuning a matrix product cost?
 

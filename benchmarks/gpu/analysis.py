@@ -1,7 +1,6 @@
 """Rebuild the GEMM tables without importing a GPU runtime."""
 
 import argparse
-import json
 from dataclasses import asdict
 from itertools import product
 from math import isfinite
@@ -18,6 +17,7 @@ from .protocol import (
     SOURCES,
     grid,
 )
+from .provenance import load_series
 
 
 def require(condition, message):
@@ -143,7 +143,7 @@ def render(folder):
         "",
     ]
     for scale in SOURCES:
-        data = json.loads((folder / f"{scale}.json").read_text(encoding="utf-8"))
+        data = load_series(folder, "source", scale)
         times, table = summary(data, scale)
         best = min((i for i in times if i is not None), key=times.get)
         n = sum(not t["excluded"] for t in data["grid"])

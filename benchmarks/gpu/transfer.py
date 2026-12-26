@@ -1,7 +1,6 @@
 """Freeze source winners, measure carry-over, then independently retune."""
 
 import argparse
-import json
 from math import ceil, isfinite
 from pathlib import Path
 from statistics import median
@@ -9,6 +8,7 @@ from time import perf_counter
 
 from .analysis import inspect_run, references, require, summary
 from .protocol import HOLDOUT, METHODS, SEEDS, grid
+from .provenance import frozen_selection, load_series, store_series
 
 
 def break_even(setup_ms, baseline_us, selected_us):
@@ -23,7 +23,7 @@ def break_even(setup_ms, baseline_us, selected_us):
 
 
 def frozen(folder, scale):
-    data = json.loads((folder / f"{scale}.json").read_text(encoding="utf-8"))
+    data = load_series(folder, "source", scale)
     times, table = summary(data, scale)
     ids = sorted({r["winner"] for r in table.values() if r["winner"] is not None})
     eligible = {i for i, t in enumerate(data["grid"]) if t["excluded"] is None}
@@ -35,6 +35,7 @@ def transfer(folder, scale):
     from .tune import check_grid, ms, tune
 
     _, _, ids, _ = frozen(folder, scale)
+    frozen_selection(folder, scale, create_new=True)
     shape = HOLDOUT[scale]
     op = Product(*inputs(shape, 42))
     tiles = grid(scale)
@@ -79,9 +80,7 @@ def render(folder):
     ]
     for scale, shape in HOLDOUT.items():
         source, table, ids, eligible = frozen(folder, scale)
-        log = json.loads(
-            (folder / f"transfer-{scale}.json").read_text(encoding="utf-8")
-        )
+        log = load_series(folder, "transfer", scale)
         require(
             tuple(log["shape"]) == shape and [r["tile"] for r in log["carried"]] == ids,
             "Wrong transfer cohort",
@@ -140,12 +139,9 @@ if __name__ == "__main__":
     parser.add_argument("--collect", action="store_true")
     args = parser.parse_args()
     if args.collect:
-        from .tune import save
-
         for scale in HOLDOUT:
-            save(
-                args.directory / f"transfer-{scale}.json",
-                transfer(args.directory, scale),
+            store_series(
+                args.directory, "transfer", transfer(args.directory, scale), scale
             )
     (args.directory / "transfer.md").write_text(
         render(args.directory), encoding="utf-8"
