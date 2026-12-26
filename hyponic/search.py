@@ -262,6 +262,11 @@ class Study:
                 self._solver.origins.append(self._solver.origins[index])
         self._points[index] = point
 
+    def _ensure_batch(self):
+        if self._points is None:
+            self._points = self._solver._propose()
+            self._prepare()
+
     def _params(self, i, repeat):
         if self.unique and repeat and i:
             return deepcopy(self._trials[i - 1].params)
@@ -320,6 +325,7 @@ class Study:
 
     def _candidate(self, i, repeat, params=None):
         if params is None:
+            self._ensure_batch()
             params = self._params(i, repeat)
         source = "optimizer"
         parents = ()
@@ -384,6 +390,7 @@ class Study:
         issued = []
         while not self.done and not self._unknown and len(issued) < n:
             i = len(self._trials)
+            self._ensure_batch()
             if i == self._offset + len(self._points):
                 break
             params = self._params(i, repeat)
@@ -568,8 +575,8 @@ class Study:
         self._offset = len(self._trials)
         self._received = 0
         self._started = perf_counter()
-        self._points = solver._propose()
-        self._prepare()
+        # Charge constructing the next population to the ask that needs it.
+        self._points = None
 
     @property
     def result(self):

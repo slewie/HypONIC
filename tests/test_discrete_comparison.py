@@ -85,3 +85,41 @@ def test_development_verify_checks_decisions_and_leaves_file_intact(
     for bad in ([-1], [3], [1, 1], [True]):
         with pytest.raises(ValueError, match="replacement"):
             search.check_repairs(dict(row, repairs=bad), 1)
+
+
+def test_next_proposal_is_charged_at_next_ask(monkeypatch):
+    from hyponic.optimizers.discrete import Local
+
+    original = Local._propose
+    now = 0
+
+    def delayed(self):
+        nonlocal now
+        now += 1
+        return original(self)
+
+    monkeypatch.setattr(Local, "_propose", delayed)
+    monkeypatch.setattr(search, "perf_counter", lambda: now)
+    row = search.walk((4, 4), 2, "local", True, 15, 5, lambda i: (i, 0, 1.0))
+    assert row["cpu_us"] == [0] * 5 + [1000000] * 5 + [2000000] * 5
+    assert dev.prefix(row, [(i, 0, 1) for i in range(16)], 10.5) == 5
+
+
+def test_repeated_timing_uses_complete_batch_medians():
+    from benchmarks.discrete import clocks
+
+    r = dict(
+        task="short",
+        k=0,
+        seed=1,
+        unique=True,
+        method="local",
+        ids=[0, 1, 2, 3],
+        width=2,
+    )
+    k = clocks.key("development", r)
+    data = {k: [[2, 9], [3, 7], [20, 21]]}
+    assert clocks.apply(data, "development", r)["cpu_us"] == [3, 3, 9, 9]
+    data[k][0] = [4, 3]
+    with pytest.raises(ValueError, match="timing"):
+        clocks.apply(data, "development", r)

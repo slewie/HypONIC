@@ -88,11 +88,18 @@ a constant penalty. They are kept separately.
   optimizer microseconds and the sum of observed attempt seconds. Each ID
   counts as a call including duplicates. The tables have no cache hits or
   failed measurements. PG total time estimates serial cost from the stored
-  first-pass attempts plus measured coordinator time. At each budget the
-  shortest matched time includes whole batches, even when a faster method
-  can finish more proposals. The RouterBench development table reports coordinator overhead alone.
+  first-pass attempts plus measured coordinator time. Each fixed PG horizon
+  is the call budget times the training panel's median attempt duration.
+  Count complete batches up to the end of each saved trajectory. The
+  RouterBench development table reports coordinator overhead alone.
   The matched-time analysis also prices each call from the corresponding
-  validation sweep increment. The recorded times are specific to this run.
+  validation sweep increment, with shared horizons of 10, 50 and 200 ms.
+- The original `cpu_us` fields are historical elapsed times. The comparison
+  uses [three shuffled replays](timings.jsonl) of the same decisions. At
+  each completed batch take the median cumulative coordinator wall time
+  (microseconds, excluding the callback). The next proposal is built on ask.
+  This removes look-ahead work from shorter budgets. Timing includes
+  scheduling delays. Wall budgets are exploratory and machine-specific.
 
 ## Selection and independent check
 
@@ -119,12 +126,17 @@ python -m benchmarks.discrete.development verify
 python -m benchmarks.discrete.trees
 python -m benchmarks.discrete.development export --router build/routerbench
 python -m benchmarks.discrete.development search
+python -m benchmarks.discrete.clocks
+python -m benchmarks.discrete.development replay
+python -m benchmarks.discrete.analysis
 ```
 
 The verify command regenerates all decisions and replacement positions,
 leaving the recorded timings intact. The optional export reads the existing [RouterBench](../routerbench/README.md)
-validation journal and verifies its binding to the original split. The final
-command replaces optimizer timings. The tree sweep uses the same 20 data seeds
+validation journal and verifies its binding to the original split. The search command
+replaces the development paths. Run clocks after changing any source panel
+or path file, then rebuild both reports. Regenerating clocks takes several
+minutes and changes the saved elapsed times. The tree sweep uses the same 20 data seeds
 and five folds as the depth comparison. The journal replay reserves charges for
 five fits per candidate and reconciles the unanswered trial before continuing.
 

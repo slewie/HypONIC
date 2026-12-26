@@ -8,8 +8,8 @@ from statistics import mean, median
 
 import numpy as np
 
+from . import clocks, report, search
 from . import development as dev
-from . import report, search
 from .transfer import PLAN, ROOT, TASKS, observation
 
 
@@ -142,7 +142,7 @@ def comparisons(data, name):
     return lines
 
 
-def timed_routing():
+def timed_routing(timings):
     source = json.loads((ROOT / "validation.json").read_bytes())
     limits = dev.Limits(**source["limits"])
     scores = [dev.Score(**s) for s in source["scores"]]
@@ -151,32 +151,29 @@ def timed_routing():
         raise ValueError("Invalid reference timing")
     table = [(None, None, v) for v in seconds]
     _, _, budgets, _, _, paths = next(dev.replay(ROOT / "paths.jsonl"))
+    paths = [clocks.apply(timings, "development", r) for r in paths]
     lines = [
         "",
         "## Matched time on validation",
         "",
         "Exploratory RouterBench quality-floor comparison. Each call is priced by the corresponding "
         "policy's elapsed increment in the exhaustive validation sweep, plus recorded search overhead. "
-        "The horizon is the shortest time to the indicated budget per seed among the nine methods. "
-        "A method can make fewer calls within that time. Incomplete batches cannot select a winner. "
+        "Common wall budgets of 10, 50 and 200 ms apply to all seeds, modes and methods. "
+        "Each trajectory is capped at 200 calls. Incomplete batches cannot select a winner. "
         "A zero-call prefix counts as unsuccessful. Differences of microseconds are machine-dependent.",
         "",
-        "| Budget | Mode | Method | Mean completed | Feasible / 10 | Mean feasible cost (nanodollars) |",
+        "| Time ms | Mode | Method | Mean completed | Feasible / 10 | Mean feasible cost (nanodollars) |",
         "|---:|---|---|---:|---:|---:|",
     ]
-    for n, u in product(budgets, (False, True)):
+    for n, u in product((10, 50, 200), (False, True)):
         runs = [r for r in paths if r["unique"] == u]
-        horizons = {
-            s: min(dev.elapsed(r, table, n) for r in runs if r["seed"] == s)
-            for s in dev.SEEDS
-        }
         for m in search.METHODS:
             counts = []
             costs = []
             for row in runs:
                 if row["method"] != m:
                     continue
-                count = dev.prefix(row, table, horizons[row["seed"]])
+                count = dev.prefix(row, table, n / 1000)
                 counts.append(count)
                 values = [
                     scores[p].cost
@@ -412,6 +409,11 @@ def confirmation(models):
 def render(models):
     if set(models) != set(PLAN["models"]):
         raise ValueError("Missing model")
+    timings = clocks.read()
+    models = {
+        name: dict(d, paths=[clocks.apply(timings, name, r) for r in d["paths"]])
+        for name, d in models.items()
+    }
     effects = []
     lines = [
         "# Does local search improve capped prompt latency?",
@@ -464,13 +466,13 @@ def render(models):
         "in both modes. Raw charges repeated calls. Unsuccessful starts stay in the hit denominator. "
         "Gap means and medians condition on a feasible checked pick. First feasible time includes "
         "the whole first successful training batch and averages only starts that found one. Total seconds "
-        "sum first-pass process costs for each call and measured coordinator overhead. Proposal ms "
-        "include feedback handling. Confirmation is separate. IDs count distinct selected configurations.",
+        "sum first-pass process costs for each call and median coordinator elapsed time from three shuffled replays. Proposal ms "
+        "include feedback handling through this batch. The next batch is charged on request. Confirmation is separate. IDs count distinct selected configurations.",
     ]
     lines += diagnostics(models) + defaults(models) + confirmation(models)
     for name, data in models.items():
         lines += comparisons(data, name)
-    return "\n".join(lines + ablations() + timed_routing()) + "\n"
+    return "\n".join(lines + ablations() + timed_routing(timings)) + "\n"
 
 
 def chart(models):

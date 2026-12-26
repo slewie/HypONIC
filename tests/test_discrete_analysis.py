@@ -70,3 +70,9 @@ def test_uniform_success_includes_ties_and_ineligible_points():
     assert a.uniform_success(train, [(1, 1, 1)] * 4, 2) is None
     with pytest.raises(ValueError):
         a.uniform_success(train, test, 5)
+
+
+def test_development_report_is_derived():
+    assert a.dev.render(a.ROOT / "paths.jsonl") == (
+        a.ROOT / "development.md"
+    ).read_text(encoding="utf-8")

@@ -4,7 +4,7 @@ import argparse
 import json
 from itertools import product
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 
 from benchmarks.llama_cpp import grid
 from benchmarks.routerbench.protocol import Limits, Score
@@ -176,6 +176,9 @@ def hit(p, test):
 
 
 def render(path):
+    from . import clocks
+
+    timings = clocks.read()
     trees = json.loads((ROOT / "trees.json").read_bytes())
     assert len(trees) == 20 and all(
         sorted(t["unique"]) == list(range(11)) and len(t["original"]) == 60
@@ -201,35 +204,29 @@ def render(path):
         "",
         "The same 688 policies and validation outcomes are reused. The quality target minimizes cost in nanodollars "
         "at the hit floor. The price target maximizes hits at the cost cap. Counts include infeasible searches. "
-        "Means use feasible selections. No test labels enter selection.",
+        "Means use feasible selections. No test labels enter selection. "
+        "Coordinator times use median elapsed time at each complete batch across three shuffled replays.",
         "",
-        "| Calls | Unique | Method | Distinct | Quality feasible | Mean cost | Price feasible | Mean hits | CPU ms |",
+        "| Calls | Unique | Method | Distinct | Quality feasible | Mean cost | Price feasible | Mean hits | Coordinator ms |",
         "|---:|---|---|---:|---:|---:|---:|---:|---:|",
         f"| 688 | yes | full sweep | 688 | 1 | {pick(range(688), 'quality').cost} | 1 | {pick(range(688), 'price').hits} | — |",
     ]
     for task, k, budgets, table, test, rows in replay(path):
+        rows = [clocks.apply(timings, "development", r) for r in rows]
+        seconds = median(t[2] for t in table)
         if test:
             lines += [
                 "",
                 f"## {task.title()}, training pass {k + 1}",
                 "",
-                "Hits are within 5% of the other pass minimum. The matched time column uses the shortest total time "
-                "across the nine main methods per seed and budget. Only complete feedback batches count.",
+                "Hits are within 5% of the other pass minimum. The fixed horizon equals the budget times the "
+                f"median training attempt ({seconds:.4f} s). Only complete feedback batches count.",
                 "",
-                "| Calls | Unique | Method | Distinct | Repairs | Hit / 10 | Matched time hits | CPU ms | Total s |",
+                "| Calls | Unique | Method | Distinct | Repairs | Hit / 10 | Matched time hits | Coordinator ms | Total s |",
                 "|---:|---|---|---:|---:|---:|---:|---:|---:|",
             ]
         for n, u in product(budgets, (False, True)):
-            horizons = {
-                s: min(
-                    elapsed(r, table, n)
-                    for r in rows
-                    if r["seed"] == s
-                    and r["unique"] == u
-                    and r["method"] in search.METHODS
-                )
-                for s in SEEDS
-            }
+            horizon = n * seconds
             for m in search.METHODS + search.ABLATIONS:
                 runs = [r for r in rows if r["method"] == m and r["unique"] == u]
                 if not runs:
@@ -240,7 +237,7 @@ def render(path):
                 if test:
                     hits = sum(hit(search.best(r, n), test) for r in runs)
                     timed = sum(
-                        hit(search.best(r, prefix(r, table, horizons[r["seed"]])), test)
+                        hit(search.best(r, prefix(r, table, horizon)), test)
                         for r in runs
                     )
                     repairs = mean(sum(i < n for i in r["repairs"]) for r in runs)
@@ -276,6 +273,7 @@ def main():
         return
     if args.mode == "search":
         freeze(path)
+        return
     (ROOT / "development.md").write_text(render(path), encoding="utf-8", newline="\n")
 
 

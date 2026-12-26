@@ -19,7 +19,7 @@ The 95% percentile intervals resample paired seed outcomes 20,000 times with see
 
 ## Reading the tables
 
-Long is PG1536+24. Decode is PG128+96. Limited applies the device cap to long. TPE means batches of five, tpe1 gives immediate feedback. Random samples without replacement in both modes. Raw charges repeated calls. Unsuccessful starts stay in the hit denominator. Gap means and medians condition on a feasible checked pick. First feasible time includes the whole first successful training batch and averages only starts that found one. Total seconds sum first-pass process costs for each call and measured coordinator overhead. Proposal ms include feedback handling. Confirmation is separate. IDs count distinct selected configurations.
+Long is PG1536+24. Decode is PG128+96. Limited applies the device cap to long. TPE means batches of five, tpe1 gives immediate feedback. Random samples without replacement in both modes. Raw charges repeated calls. Unsuccessful starts stay in the hit denominator. Gap means and medians condition on a feasible checked pick. First feasible time includes the whole first successful training batch and averages only starts that found one. Total seconds sum first-pass process costs for each call and median coordinator elapsed time from three shuffled replays. Proposal ms include feedback handling through this batch. The next batch is charged on request. Confirmation is separate. IDs count distinct selected configurations.
 
 ## Exploratory sensitivity checks
 
@@ -86,54 +86,54 @@ Exploratory seed 1000, capped long workload, 20 unique calls. The table and live
 
 | Profile | Mode | Calls | Method | Hit / 50 | Feasible / 50 | Gap mean / median % | First feasible s (count) | Total s | Proposal ms | IDs | Modal ID (count) |
 |---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---|
-| long | unique | 10 | local | 47 | 50 | 2.44 / 0.00 | 16.10 (50) | 30.97 | 2.20 | 4 | 11 (35) |
-| long | unique | 10 | tpe | 38 | 50 | 5.06 / 0.00 | 16.10 (50) | 31.81 | 25.90 | 5 | 11 (33) |
-| long | unique | 10 | tpe1 | 35 | 50 | 7.80 / 0.00 | 3.20 (50) | 31.83 | 27.13 | 6 | 11 (32) |
-| long | unique | 10 | random | 36 | 50 | 10.43 / 3.57 | 16.10 (50) | 32.05 | 2.14 | 6 | 11 (23) |
-| long | unique | 20 | local | 50 | 50 | 0.00 / 0.00 | 16.10 (50) | 62.85 | 3.56 | 1 | 11 (50) |
-| long | unique | 20 | tpe | 49 | 50 | 0.36 / 0.00 | 16.10 (50) | 64.31 | 74.87 | 3 | 11 (47) |
-| long | unique | 20 | tpe1 | 48 | 50 | 0.65 / 0.00 | 3.20 (50) | 64.42 | 78.17 | 3 | 11 (45) |
-| long | unique | 20 | random | 49 | 50 | 0.50 / 0.00 | 16.10 (50) | 64.56 | 3.36 | 3 | 11 (45) |
-| long | raw | 10 | local | 47 | 50 | 2.44 / 0.00 | 16.10 (50) | 30.97 | 2.61 | 4 | 11 (35) |
-| long | raw | 10 | tpe | 35 | 50 | 7.80 / 0.00 | 16.10 (50) | 31.55 | 25.67 | 5 | 11 (30) |
-| long | raw | 10 | tpe1 | 35 | 50 | 7.24 / 0.00 | 3.20 (50) | 31.29 | 27.42 | 5 | 11 (33) |
-| long | raw | 10 | random | 36 | 50 | 10.43 / 3.57 | 16.10 (50) | 32.05 | 2.12 | 6 | 11 (23) |
-| long | raw | 20 | local | 50 | 50 | 0.00 / 0.00 | 16.10 (50) | 62.85 | 3.96 | 1 | 11 (50) |
-| long | raw | 20 | tpe | 49 | 50 | 0.43 / 0.00 | 16.10 (50) | 61.90 | 74.35 | 3 | 11 (46) |
-| long | raw | 20 | tpe1 | 49 | 50 | 0.43 / 0.00 | 3.20 (50) | 60.96 | 76.17 | 3 | 11 (46) |
-| long | raw | 20 | random | 49 | 50 | 0.50 / 0.00 | 16.10 (50) | 64.56 | 3.31 | 3 | 11 (45) |
-| decode | unique | 10 | local | 13 | 50 | 4.46 / 5.86 | 16.10 (50) | 31.10 | 1.95 | 4 | 23 (37) |
-| decode | unique | 10 | tpe | 37 | 50 | 2.04 / 0.57 | 16.10 (50) | 31.91 | 23.79 | 6 | 11 (23) |
-| decode | unique | 10 | tpe1 | 34 | 50 | 2.21 / 0.57 | 3.20 (50) | 31.83 | 24.13 | 4 | 11 (18) |
-| decode | unique | 10 | random | 25 | 50 | 3.39 / 4.96 | 16.10 (50) | 32.05 | 1.89 | 7 | 23 (24) |
-| decode | unique | 20 | local | 0 | 50 | 5.86 / 5.86 | 16.10 (50) | 63.40 | 3.19 | 1 | 23 (50) |
-| decode | unique | 20 | tpe | 10 | 50 | 4.80 / 5.86 | 16.10 (50) | 64.49 | 68.64 | 3 | 23 (40) |
-| decode | unique | 20 | tpe1 | 12 | 50 | 4.58 / 5.86 | 3.20 (50) | 64.59 | 70.06 | 3 | 23 (38) |
-| decode | unique | 20 | random | 10 | 50 | 4.80 / 5.86 | 16.10 (50) | 64.56 | 2.98 | 3 | 23 (40) |
-| decode | raw | 10 | local | 13 | 50 | 4.46 / 5.86 | 16.10 (50) | 31.10 | 2.00 | 4 | 23 (37) |
-| decode | raw | 10 | tpe | 40 | 50 | 1.71 / 0.57 | 16.10 (50) | 31.65 | 23.16 | 5 | 11 (23) |
-| decode | raw | 10 | tpe1 | 39 | 50 | 1.74 / 0.57 | 3.20 (50) | 31.43 | 23.88 | 5 | 11 (21) |
-| decode | raw | 10 | random | 25 | 50 | 3.39 / 4.96 | 16.10 (50) | 32.05 | 1.91 | 7 | 23 (24) |
-| decode | raw | 20 | local | 0 | 50 | 5.86 / 5.86 | 16.10 (50) | 63.40 | 3.23 | 1 | 23 (50) |
-| decode | raw | 20 | tpe | 16 | 50 | 4.14 / 5.86 | 16.10 (50) | 62.43 | 67.02 | 3 | 23 (34) |
-| decode | raw | 20 | tpe1 | 24 | 50 | 3.27 / 5.86 | 3.20 (50) | 61.92 | 67.04 | 3 | 23 (26) |
-| decode | raw | 20 | random | 10 | 50 | 4.80 / 5.86 | 16.10 (50) | 64.56 | 2.99 | 3 | 23 (40) |
-| limited | unique | 10 | local | 37 | 50 | 5.66 / 0.00 | 16.10 (50) | 31.43 | 1.73 | 4 | 9 (36) |
-| limited | unique | 10 | tpe | 36 | 50 | 6.36 / 0.00 | 16.10 (50) | 31.98 | 18.79 | 5 | 9 (26) |
-| limited | unique | 10 | tpe1 | 38 | 50 | 5.58 / 1.27 | 4.36 (50) | 32.05 | 18.96 | 5 | 9 (25) |
-| limited | unique | 10 | random | 34 | 50 | 8.58 / 2.53 | 16.10 (50) | 32.05 | 1.69 | 6 | 9 (19) |
-| limited | unique | 20 | local | 50 | 50 | 0.00 / 0.00 | 16.10 (50) | 64.02 | 2.82 | 1 | 9 (50) |
-| limited | unique | 20 | tpe | 50 | 50 | 0.20 / 0.00 | 16.10 (50) | 64.75 | 54.55 | 2 | 9 (46) |
-| limited | unique | 20 | tpe1 | 50 | 50 | 0.00 / 0.00 | 4.36 (50) | 64.72 | 55.58 | 1 | 9 (50) |
-| limited | unique | 20 | random | 50 | 50 | 0.35 / 0.00 | 16.10 (50) | 64.56 | 2.70 | 2 | 9 (43) |
-| limited | raw | 10 | local | 37 | 50 | 5.66 / 0.00 | 16.10 (50) | 31.43 | 1.75 | 4 | 9 (36) |
-| limited | raw | 10 | tpe | 37 | 50 | 6.36 / 0.00 | 16.10 (50) | 31.92 | 18.71 | 6 | 9 (27) |
-| limited | raw | 10 | tpe1 | 38 | 50 | 5.93 / 0.00 | 4.36 (50) | 31.92 | 18.72 | 6 | 9 (26) |
-| limited | raw | 10 | random | 34 | 50 | 8.58 / 2.53 | 16.10 (50) | 32.05 | 1.69 | 6 | 9 (19) |
-| limited | raw | 20 | local | 50 | 50 | 0.00 / 0.00 | 16.10 (50) | 64.02 | 2.86 | 1 | 9 (50) |
-| limited | raw | 20 | tpe | 50 | 50 | 0.15 / 0.00 | 16.10 (50) | 63.61 | 52.86 | 2 | 9 (47) |
-| limited | raw | 20 | tpe1 | 49 | 50 | 0.61 / 0.00 | 4.36 (50) | 63.30 | 53.30 | 3 | 9 (45) |
-| limited | raw | 20 | random | 50 | 50 | 0.35 / 0.00 | 16.10 (50) | 64.56 | 2.65 | 2 | 9 (43) |
+| long | unique | 10 | local | 47 | 50 | 2.44 / 0.00 | 16.10 (50) | 30.97 | 1.60 | 4 | 11 (35) |
+| long | unique | 10 | tpe | 38 | 50 | 5.06 / 0.00 | 16.10 (50) | 31.80 | 18.56 | 5 | 11 (33) |
+| long | unique | 10 | tpe1 | 35 | 50 | 7.80 / 0.00 | 3.20 (50) | 31.82 | 18.77 | 6 | 11 (32) |
+| long | unique | 10 | random | 36 | 50 | 10.43 / 3.57 | 16.10 (50) | 32.05 | 1.44 | 6 | 11 (23) |
+| long | unique | 20 | local | 50 | 50 | 0.00 / 0.00 | 16.10 (50) | 62.85 | 2.68 | 1 | 11 (50) |
+| long | unique | 20 | tpe | 49 | 50 | 0.36 / 0.00 | 16.10 (50) | 64.29 | 53.55 | 3 | 11 (47) |
+| long | unique | 20 | tpe1 | 48 | 50 | 0.65 / 0.00 | 3.20 (50) | 64.40 | 54.51 | 3 | 11 (45) |
+| long | unique | 20 | random | 49 | 50 | 0.50 / 0.00 | 16.10 (50) | 64.56 | 2.37 | 3 | 11 (45) |
+| long | raw | 10 | local | 47 | 50 | 2.44 / 0.00 | 16.10 (50) | 30.97 | 1.59 | 4 | 11 (35) |
+| long | raw | 10 | tpe | 35 | 50 | 7.80 / 0.00 | 16.10 (50) | 31.55 | 18.39 | 5 | 11 (30) |
+| long | raw | 10 | tpe1 | 35 | 50 | 7.24 / 0.00 | 3.20 (50) | 31.28 | 18.53 | 5 | 11 (33) |
+| long | raw | 10 | random | 36 | 50 | 10.43 / 3.57 | 16.10 (50) | 32.05 | 1.44 | 6 | 11 (23) |
+| long | raw | 20 | local | 50 | 50 | 0.00 / 0.00 | 16.10 (50) | 62.85 | 2.67 | 1 | 11 (50) |
+| long | raw | 20 | tpe | 49 | 50 | 0.43 / 0.00 | 16.10 (50) | 61.88 | 51.75 | 3 | 11 (46) |
+| long | raw | 20 | tpe1 | 49 | 50 | 0.43 / 0.00 | 3.20 (50) | 60.93 | 52.27 | 3 | 11 (46) |
+| long | raw | 20 | random | 49 | 50 | 0.50 / 0.00 | 16.10 (50) | 64.56 | 2.37 | 3 | 11 (45) |
+| decode | unique | 10 | local | 13 | 50 | 4.46 / 5.86 | 16.10 (50) | 31.10 | 1.58 | 4 | 23 (37) |
+| decode | unique | 10 | tpe | 37 | 50 | 2.04 / 0.57 | 16.10 (50) | 31.90 | 18.72 | 6 | 11 (23) |
+| decode | unique | 10 | tpe1 | 34 | 50 | 2.21 / 0.57 | 3.20 (50) | 31.83 | 18.50 | 4 | 11 (18) |
+| decode | unique | 10 | random | 25 | 50 | 3.39 / 4.96 | 16.10 (50) | 32.05 | 1.44 | 7 | 23 (24) |
+| decode | unique | 20 | local | 0 | 50 | 5.86 / 5.86 | 16.10 (50) | 63.40 | 2.66 | 1 | 23 (50) |
+| decode | unique | 20 | tpe | 10 | 50 | 4.80 / 5.86 | 16.10 (50) | 64.47 | 53.93 | 3 | 23 (40) |
+| decode | unique | 20 | tpe1 | 12 | 50 | 4.58 / 5.86 | 3.20 (50) | 64.57 | 53.99 | 3 | 23 (38) |
+| decode | unique | 20 | random | 10 | 50 | 4.80 / 5.86 | 16.10 (50) | 64.56 | 2.38 | 3 | 23 (40) |
+| decode | raw | 10 | local | 13 | 50 | 4.46 / 5.86 | 16.10 (50) | 31.10 | 1.59 | 4 | 23 (37) |
+| decode | raw | 10 | tpe | 40 | 50 | 1.71 / 0.57 | 16.10 (50) | 31.64 | 18.26 | 5 | 11 (23) |
+| decode | raw | 10 | tpe1 | 39 | 50 | 1.74 / 0.57 | 3.20 (50) | 31.42 | 18.38 | 5 | 11 (21) |
+| decode | raw | 10 | random | 25 | 50 | 3.39 / 4.96 | 16.10 (50) | 32.05 | 1.43 | 7 | 23 (24) |
+| decode | raw | 20 | local | 0 | 50 | 5.86 / 5.86 | 16.10 (50) | 63.40 | 2.67 | 1 | 23 (50) |
+| decode | raw | 20 | tpe | 16 | 50 | 4.14 / 5.86 | 16.10 (50) | 62.41 | 51.64 | 3 | 23 (34) |
+| decode | raw | 20 | tpe1 | 24 | 50 | 3.27 / 5.86 | 3.20 (50) | 61.91 | 51.97 | 3 | 23 (26) |
+| decode | raw | 20 | random | 10 | 50 | 4.80 / 5.86 | 16.10 (50) | 64.56 | 2.37 | 3 | 23 (40) |
+| limited | unique | 10 | local | 37 | 50 | 5.66 / 0.00 | 16.10 (50) | 31.43 | 1.68 | 4 | 9 (36) |
+| limited | unique | 10 | tpe | 36 | 50 | 6.36 / 0.00 | 16.10 (50) | 31.98 | 18.57 | 5 | 9 (26) |
+| limited | unique | 10 | tpe1 | 38 | 50 | 5.58 / 1.27 | 4.36 (50) | 32.05 | 18.76 | 5 | 9 (25) |
+| limited | unique | 10 | random | 34 | 50 | 8.58 / 2.53 | 16.10 (50) | 32.05 | 1.52 | 6 | 9 (19) |
+| limited | unique | 20 | local | 50 | 50 | 0.00 / 0.00 | 16.10 (50) | 64.02 | 2.84 | 1 | 9 (50) |
+| limited | unique | 20 | tpe | 50 | 50 | 0.20 / 0.00 | 16.10 (50) | 64.75 | 53.80 | 2 | 9 (46) |
+| limited | unique | 20 | tpe1 | 50 | 50 | 0.00 / 0.00 | 4.36 (50) | 64.72 | 54.71 | 1 | 9 (50) |
+| limited | unique | 20 | random | 50 | 50 | 0.35 / 0.00 | 16.10 (50) | 64.56 | 2.54 | 2 | 9 (43) |
+| limited | raw | 10 | local | 37 | 50 | 5.66 / 0.00 | 16.10 (50) | 31.43 | 1.66 | 4 | 9 (36) |
+| limited | raw | 10 | tpe | 37 | 50 | 6.36 / 0.00 | 16.10 (50) | 31.92 | 18.51 | 6 | 9 (27) |
+| limited | raw | 10 | tpe1 | 38 | 50 | 5.93 / 0.00 | 4.36 (50) | 31.92 | 18.39 | 6 | 9 (26) |
+| limited | raw | 10 | random | 34 | 50 | 8.58 / 2.53 | 16.10 (50) | 32.05 | 1.54 | 6 | 9 (19) |
+| limited | raw | 20 | local | 50 | 50 | 0.00 / 0.00 | 16.10 (50) | 64.02 | 2.81 | 1 | 9 (50) |
+| limited | raw | 20 | tpe | 50 | 50 | 0.15 / 0.00 | 16.10 (50) | 63.61 | 52.37 | 2 | 9 (47) |
+| limited | raw | 20 | tpe1 | 49 | 50 | 0.61 / 0.00 | 4.36 (50) | 63.30 | 52.02 | 3 | 9 (45) |
+| limited | raw | 20 | random | 50 | 50 | 0.35 / 0.00 | 16.10 (50) | 64.56 | 2.56 | 2 | 9 (43) |
 
 ### Paired local minus comparator
 
@@ -180,54 +180,54 @@ Exploratory seed 1000, capped long workload, 20 unique calls. The table and live
 
 | Profile | Mode | Calls | Method | Hit / 50 | Feasible / 50 | Gap mean / median % | First feasible s (count) | Total s | Proposal ms | IDs | Modal ID (count) |
 |---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---|
-| long | unique | 10 | local | 49 | 50 | 0.47 / 0.22 | 27.92 (50) | 54.40 | 2.29 | 3 | 11 (29) |
-| long | unique | 10 | tpe | 38 | 50 | 4.68 / 0.22 | 27.92 (50) | 55.27 | 27.78 | 6 | 11 (32) |
-| long | unique | 10 | tpe1 | 37 | 50 | 5.09 / 0.22 | 5.68 (50) | 55.37 | 27.93 | 6 | 11 (31) |
-| long | unique | 10 | random | 36 | 50 | 5.93 / 0.22 | 27.92 (50) | 55.69 | 2.34 | 7 | 11 (23) |
-| long | unique | 20 | local | 50 | 50 | 0.22 / 0.22 | 27.92 (50) | 109.09 | 3.72 | 1 | 11 (50) |
-| long | unique | 20 | tpe | 50 | 50 | 0.20 / 0.22 | 27.92 (50) | 111.54 | 80.11 | 2 | 11 (47) |
-| long | unique | 20 | tpe1 | 49 | 50 | 0.54 / 0.22 | 5.68 (50) | 111.26 | 83.00 | 3 | 11 (46) |
-| long | unique | 20 | random | 49 | 50 | 0.54 / 0.22 | 27.92 (50) | 111.88 | 3.67 | 3 | 11 (45) |
-| long | raw | 10 | local | 49 | 50 | 0.47 / 0.22 | 27.92 (50) | 54.40 | 2.46 | 3 | 11 (29) |
-| long | raw | 10 | tpe | 34 | 50 | 6.38 / 0.22 | 27.92 (50) | 55.01 | 28.88 | 7 | 11 (29) |
-| long | raw | 10 | tpe1 | 32 | 50 | 7.03 / 0.22 | 5.68 (50) | 54.98 | 27.70 | 6 | 11 (26) |
-| long | raw | 10 | random | 36 | 50 | 5.93 / 0.22 | 27.92 (50) | 55.69 | 2.20 | 7 | 11 (23) |
-| long | raw | 20 | local | 50 | 50 | 0.22 / 0.22 | 27.92 (50) | 109.09 | 3.94 | 1 | 11 (50) |
-| long | raw | 20 | tpe | 50 | 50 | 0.19 / 0.22 | 27.92 (50) | 108.64 | 79.71 | 2 | 11 (45) |
-| long | raw | 20 | tpe1 | 48 | 50 | 0.87 / 0.22 | 5.68 (50) | 107.58 | 78.88 | 3 | 11 (43) |
-| long | raw | 20 | random | 49 | 50 | 0.54 / 0.22 | 27.92 (50) | 111.88 | 3.47 | 3 | 11 (45) |
-| decode | unique | 10 | local | 50 | 50 | 1.75 / 1.67 | 27.92 (50) | 54.28 | 2.12 | 5 | 11 (30) |
-| decode | unique | 10 | tpe | 43 | 50 | 2.28 / 1.67 | 27.92 (50) | 55.36 | 24.67 | 6 | 11 (30) |
-| decode | unique | 10 | tpe1 | 44 | 50 | 2.26 / 1.67 | 5.68 (50) | 55.37 | 25.50 | 5 | 11 (29) |
-| decode | unique | 10 | random | 41 | 50 | 2.47 / 1.93 | 27.92 (50) | 55.69 | 2.13 | 7 | 11 (23) |
-| decode | unique | 20 | local | 50 | 50 | 1.67 / 1.67 | 27.92 (50) | 108.98 | 3.46 | 1 | 11 (50) |
-| decode | unique | 20 | tpe | 50 | 50 | 1.68 / 1.67 | 27.92 (50) | 111.35 | 72.94 | 2 | 11 (47) |
-| decode | unique | 20 | tpe1 | 50 | 50 | 1.69 / 1.67 | 5.68 (50) | 111.09 | 75.17 | 2 | 11 (45) |
-| decode | unique | 20 | random | 48 | 50 | 1.84 / 1.67 | 27.92 (50) | 111.88 | 3.31 | 3 | 11 (45) |
-| decode | raw | 10 | local | 50 | 50 | 1.75 / 1.67 | 27.92 (50) | 54.28 | 2.17 | 5 | 11 (30) |
-| decode | raw | 10 | tpe | 43 | 50 | 2.30 / 1.67 | 27.92 (50) | 54.94 | 24.57 | 6 | 11 (29) |
-| decode | raw | 10 | tpe1 | 44 | 50 | 2.30 / 1.67 | 5.68 (50) | 54.92 | 24.57 | 5 | 11 (29) |
-| decode | raw | 10 | random | 41 | 50 | 2.47 / 1.93 | 27.92 (50) | 55.69 | 2.07 | 7 | 11 (23) |
-| decode | raw | 20 | local | 50 | 50 | 1.67 / 1.67 | 27.92 (50) | 108.98 | 3.53 | 1 | 11 (50) |
-| decode | raw | 20 | tpe | 49 | 50 | 1.76 / 1.67 | 27.92 (50) | 108.34 | 70.17 | 3 | 11 (46) |
-| decode | raw | 20 | tpe1 | 49 | 50 | 1.78 / 1.67 | 5.68 (50) | 107.25 | 69.90 | 3 | 11 (42) |
-| decode | raw | 20 | random | 48 | 50 | 1.84 / 1.67 | 27.92 (50) | 111.88 | 3.23 | 3 | 11 (45) |
-| limited | unique | 10 | local | 47 | 50 | 1.51 / 0.14 | 27.92 (50) | 54.83 | 2.34 | 4 | 21 (29) |
-| limited | unique | 10 | tpe | 40 | 50 | 3.56 / 0.14 | 27.92 (50) | 55.55 | 25.35 | 6 | 21 (25) |
-| limited | unique | 10 | tpe1 | 44 | 50 | 2.40 / 0.14 | 7.64 (50) | 55.41 | 25.68 | 5 | 21 (30) |
-| limited | unique | 10 | random | 38 | 50 | 4.82 / 0.14 | 27.92 (50) | 55.69 | 2.32 | 6 | 21 (24) |
-| limited | unique | 20 | local | 50 | 50 | 0.14 / 0.14 | 27.92 (50) | 110.29 | 3.81 | 1 | 21 (50) |
-| limited | unique | 20 | tpe | 50 | 50 | 0.33 / 0.14 | 27.92 (50) | 111.72 | 73.69 | 2 | 21 (46) |
-| limited | unique | 20 | tpe1 | 50 | 50 | 0.33 / 0.14 | 7.64 (50) | 111.64 | 75.56 | 2 | 21 (46) |
-| limited | unique | 20 | random | 49 | 50 | 0.52 / 0.14 | 27.92 (50) | 111.88 | 3.65 | 3 | 21 (46) |
-| limited | raw | 10 | local | 47 | 50 | 1.51 / 0.14 | 27.92 (50) | 54.83 | 2.34 | 4 | 21 (29) |
-| limited | raw | 10 | tpe | 42 | 50 | 3.16 / 0.14 | 27.92 (50) | 55.32 | 25.70 | 7 | 21 (28) |
-| limited | raw | 10 | tpe1 | 43 | 50 | 2.67 / 0.14 | 7.64 (50) | 55.19 | 25.63 | 6 | 21 (31) |
-| limited | raw | 10 | random | 38 | 50 | 4.82 / 0.14 | 27.92 (50) | 55.69 | 2.23 | 6 | 21 (24) |
-| limited | raw | 20 | local | 50 | 50 | 0.14 / 0.14 | 27.92 (50) | 110.29 | 3.81 | 1 | 21 (50) |
-| limited | raw | 20 | tpe | 50 | 50 | 0.33 / 0.14 | 27.92 (50) | 109.17 | 72.16 | 2 | 21 (46) |
-| limited | raw | 20 | tpe1 | 49 | 50 | 0.43 / 0.14 | 7.64 (50) | 109.02 | 72.50 | 3 | 21 (48) |
-| limited | raw | 20 | random | 49 | 50 | 0.52 / 0.14 | 27.92 (50) | 111.88 | 3.51 | 3 | 21 (46) |
+| long | unique | 10 | local | 49 | 50 | 0.47 / 0.22 | 27.92 (50) | 54.40 | 1.61 | 3 | 11 (29) |
+| long | unique | 10 | tpe | 38 | 50 | 4.68 / 0.22 | 27.92 (50) | 55.26 | 18.50 | 6 | 11 (32) |
+| long | unique | 10 | tpe1 | 37 | 50 | 5.09 / 0.22 | 5.68 (50) | 55.36 | 18.69 | 6 | 11 (31) |
+| long | unique | 10 | random | 36 | 50 | 5.93 / 0.22 | 27.92 (50) | 55.69 | 1.42 | 7 | 11 (23) |
+| long | unique | 20 | local | 50 | 50 | 0.22 / 0.22 | 27.92 (50) | 109.09 | 2.68 | 1 | 11 (50) |
+| long | unique | 20 | tpe | 50 | 50 | 0.20 / 0.22 | 27.92 (50) | 111.51 | 53.11 | 2 | 11 (47) |
+| long | unique | 20 | tpe1 | 49 | 50 | 0.54 / 0.22 | 5.68 (50) | 111.23 | 53.99 | 3 | 11 (46) |
+| long | unique | 20 | random | 49 | 50 | 0.54 / 0.22 | 27.92 (50) | 111.88 | 2.36 | 3 | 11 (45) |
+| long | raw | 10 | local | 49 | 50 | 0.47 / 0.22 | 27.92 (50) | 54.40 | 1.58 | 3 | 11 (29) |
+| long | raw | 10 | tpe | 34 | 50 | 6.38 / 0.22 | 27.92 (50) | 55.00 | 18.44 | 7 | 11 (29) |
+| long | raw | 10 | tpe1 | 32 | 50 | 7.03 / 0.22 | 5.68 (50) | 54.97 | 18.50 | 6 | 11 (26) |
+| long | raw | 10 | random | 36 | 50 | 5.93 / 0.22 | 27.92 (50) | 55.69 | 1.43 | 7 | 11 (23) |
+| long | raw | 20 | local | 50 | 50 | 0.22 / 0.22 | 27.92 (50) | 109.09 | 2.66 | 1 | 11 (50) |
+| long | raw | 20 | tpe | 50 | 50 | 0.19 / 0.22 | 27.92 (50) | 108.61 | 52.07 | 2 | 11 (45) |
+| long | raw | 20 | tpe1 | 48 | 50 | 0.87 / 0.22 | 5.68 (50) | 107.55 | 52.12 | 3 | 11 (43) |
+| long | raw | 20 | random | 49 | 50 | 0.54 / 0.22 | 27.92 (50) | 111.88 | 2.36 | 3 | 11 (45) |
+| decode | unique | 10 | local | 50 | 50 | 1.75 / 1.67 | 27.92 (50) | 54.28 | 1.60 | 5 | 11 (30) |
+| decode | unique | 10 | tpe | 43 | 50 | 2.28 / 1.67 | 27.92 (50) | 55.36 | 18.46 | 6 | 11 (30) |
+| decode | unique | 10 | tpe1 | 44 | 50 | 2.26 / 1.67 | 5.68 (50) | 55.36 | 18.55 | 5 | 11 (29) |
+| decode | unique | 10 | random | 41 | 50 | 2.47 / 1.93 | 27.92 (50) | 55.69 | 1.44 | 7 | 11 (23) |
+| decode | unique | 20 | local | 50 | 50 | 1.67 / 1.67 | 27.92 (50) | 108.98 | 2.67 | 1 | 11 (50) |
+| decode | unique | 20 | tpe | 50 | 50 | 1.68 / 1.67 | 27.92 (50) | 111.33 | 53.05 | 2 | 11 (47) |
+| decode | unique | 20 | tpe1 | 50 | 50 | 1.69 / 1.67 | 5.68 (50) | 111.07 | 53.86 | 2 | 11 (45) |
+| decode | unique | 20 | random | 48 | 50 | 1.84 / 1.67 | 27.92 (50) | 111.88 | 2.38 | 3 | 11 (45) |
+| decode | raw | 10 | local | 50 | 50 | 1.75 / 1.67 | 27.92 (50) | 54.28 | 1.58 | 5 | 11 (30) |
+| decode | raw | 10 | tpe | 43 | 50 | 2.30 / 1.67 | 27.92 (50) | 54.93 | 18.26 | 6 | 11 (29) |
+| decode | raw | 10 | tpe1 | 44 | 50 | 2.30 / 1.67 | 5.68 (50) | 54.91 | 18.43 | 5 | 11 (29) |
+| decode | raw | 10 | random | 41 | 50 | 2.47 / 1.93 | 27.92 (50) | 55.69 | 1.43 | 7 | 11 (23) |
+| decode | raw | 20 | local | 50 | 50 | 1.67 / 1.67 | 27.92 (50) | 108.98 | 2.67 | 1 | 11 (50) |
+| decode | raw | 20 | tpe | 49 | 50 | 1.76 / 1.67 | 27.92 (50) | 108.32 | 51.40 | 3 | 11 (46) |
+| decode | raw | 20 | tpe1 | 49 | 50 | 1.78 / 1.67 | 5.68 (50) | 107.23 | 51.94 | 3 | 11 (42) |
+| decode | raw | 20 | random | 48 | 50 | 1.84 / 1.67 | 27.92 (50) | 111.88 | 2.37 | 3 | 11 (45) |
+| limited | unique | 10 | local | 47 | 50 | 1.51 / 0.14 | 27.92 (50) | 54.83 | 1.68 | 4 | 21 (29) |
+| limited | unique | 10 | tpe | 40 | 50 | 3.56 / 0.14 | 27.92 (50) | 55.54 | 18.31 | 6 | 21 (25) |
+| limited | unique | 10 | tpe1 | 44 | 50 | 2.40 / 0.14 | 7.64 (50) | 55.40 | 18.63 | 5 | 21 (30) |
+| limited | unique | 10 | random | 38 | 50 | 4.82 / 0.14 | 27.92 (50) | 55.69 | 1.50 | 6 | 21 (24) |
+| limited | unique | 20 | local | 50 | 50 | 0.14 / 0.14 | 27.92 (50) | 110.29 | 2.84 | 1 | 21 (50) |
+| limited | unique | 20 | tpe | 50 | 50 | 0.33 / 0.14 | 27.92 (50) | 111.70 | 52.79 | 2 | 21 (46) |
+| limited | unique | 20 | tpe1 | 50 | 50 | 0.33 / 0.14 | 7.64 (50) | 111.62 | 54.19 | 2 | 21 (46) |
+| limited | unique | 20 | random | 49 | 50 | 0.52 / 0.14 | 27.92 (50) | 111.88 | 2.52 | 3 | 21 (46) |
+| limited | raw | 10 | local | 47 | 50 | 1.51 / 0.14 | 27.92 (50) | 54.83 | 1.67 | 4 | 21 (29) |
+| limited | raw | 10 | tpe | 42 | 50 | 3.16 / 0.14 | 27.92 (50) | 55.32 | 18.30 | 7 | 21 (28) |
+| limited | raw | 10 | tpe1 | 43 | 50 | 2.67 / 0.14 | 7.64 (50) | 55.18 | 18.40 | 6 | 21 (31) |
+| limited | raw | 10 | random | 38 | 50 | 4.82 / 0.14 | 27.92 (50) | 55.69 | 1.54 | 6 | 21 (24) |
+| limited | raw | 20 | local | 50 | 50 | 0.14 / 0.14 | 27.92 (50) | 110.29 | 2.83 | 1 | 21 (50) |
+| limited | raw | 20 | tpe | 50 | 50 | 0.33 / 0.14 | 27.92 (50) | 109.15 | 51.53 | 2 | 21 (46) |
+| limited | raw | 20 | tpe1 | 49 | 50 | 0.43 / 0.14 | 7.64 (50) | 109.00 | 51.94 | 3 | 21 (48) |
+| limited | raw | 20 | random | 49 | 50 | 0.52 / 0.14 | 27.92 (50) | 111.88 | 2.56 | 3 | 21 (46) |
 
 ### Paired local minus comparator
 
@@ -290,61 +290,61 @@ Exploratory changes on the original M6 training and scoring passes. Each cell gi
 
 ## Matched time on validation
 
-Exploratory RouterBench quality-floor comparison. Each call is priced by the corresponding policy's elapsed increment in the exhaustive validation sweep, plus recorded search overhead. The horizon is the shortest time to the indicated budget per seed among the nine methods. A method can make fewer calls within that time. Incomplete batches cannot select a winner. A zero-call prefix counts as unsuccessful. Differences of microseconds are machine-dependent.
+Exploratory RouterBench quality-floor comparison. Each call is priced by the corresponding policy's elapsed increment in the exhaustive validation sweep, plus recorded search overhead. Common wall budgets of 10, 50 and 200 ms apply to all seeds, modes and methods. Each trajectory is capped at 200 calls. Incomplete batches cannot select a winner. A zero-call prefix counts as unsuccessful. Differences of microseconds are machine-dependent.
 
-| Budget | Mode | Method | Mean completed | Feasible / 10 | Mean feasible cost (nanodollars) |
+| Time ms | Mode | Method | Mean completed | Feasible / 10 | Mean feasible cost (nanodollars) |
 |---:|---|---|---:|---:|---:|
-| 20 | raw | random | 15.0 | 9 | 8196648333.33 |
-| 20 | raw | ga | 9.0 | 9 | 8245976444.44 |
-| 20 | raw | pso | 11.0 | 9 | 8218286111.11 |
-| 20 | raw | iwpso | 11.0 | 10 | 8238191900.00 |
-| 20 | raw | tpe1 | 9.7 | 10 | 8238191900.00 |
-| 20 | raw | tpe | 8.0 | 8 | 8258762750.00 |
-| 20 | raw | local | 10.0 | 10 | 8238191900.00 |
-| 20 | raw | discrete_ga | 10.0 | 10 | 8238191900.00 |
-| 20 | raw | memetic | 11.0 | 10 | 8237719800.00 |
-| 20 | unique | random | 17.0 | 10 | 8182052300.00 |
-| 20 | unique | ga | 10.0 | 10 | 8238191900.00 |
-| 20 | unique | pso | 10.0 | 10 | 8238191900.00 |
-| 20 | unique | iwpso | 12.0 | 10 | 8238191900.00 |
-| 20 | unique | tpe1 | 9.9 | 10 | 8275145000.00 |
-| 20 | unique | tpe | 9.0 | 9 | 8238499777.78 |
-| 20 | unique | local | 10.0 | 10 | 8238191900.00 |
-| 20 | unique | discrete_ga | 11.0 | 10 | 8238191900.00 |
-| 20 | unique | memetic | 10.0 | 10 | 8238191900.00 |
-| 60 | raw | random | 52.0 | 9 | 8004654000.00 |
-| 60 | raw | ga | 42.0 | 10 | 8131839700.00 |
-| 60 | raw | pso | 48.0 | 10 | 8127464400.00 |
-| 60 | raw | iwpso | 51.0 | 10 | 8051656100.00 |
-| 60 | raw | tpe1 | 11.0 | 10 | 8220771100.00 |
-| 60 | raw | tpe | 10.0 | 10 | 8238191900.00 |
-| 60 | raw | local | 47.0 | 10 | 8064442300.00 |
-| 60 | raw | discrete_ga | 48.0 | 10 | 8033372200.00 |
-| 60 | raw | memetic | 46.0 | 10 | 8022935400.00 |
-| 60 | unique | random | 56.0 | 10 | 8016972400.00 |
-| 60 | unique | ga | 47.0 | 10 | 8073205600.00 |
-| 60 | unique | pso | 51.0 | 10 | 8061640200.00 |
-| 60 | unique | iwpso | 51.0 | 10 | 8021205000.00 |
-| 60 | unique | tpe1 | 11.2 | 10 | 8220771100.00 |
-| 60 | unique | tpe | 10.0 | 10 | 8238191900.00 |
-| 60 | unique | local | 51.0 | 10 | 8043524500.00 |
-| 60 | unique | discrete_ga | 49.0 | 10 | 8035219000.00 |
-| 60 | unique | memetic | 49.0 | 10 | 8017029000.00 |
-| 200 | raw | random | 181.0 | 10 | 7984170200.00 |
-| 200 | raw | ga | 153.0 | 10 | 8035701800.00 |
-| 200 | raw | pso | 178.0 | 10 | 8005392200.00 |
-| 200 | raw | iwpso | 188.0 | 10 | 7976291700.00 |
-| 200 | raw | tpe1 | 17.3 | 10 | 8156912900.00 |
-| 200 | raw | tpe | 10.0 | 10 | 8238191900.00 |
-| 200 | raw | local | 164.0 | 10 | 7982672100.00 |
-| 200 | raw | discrete_ga | 167.0 | 10 | 8000650800.00 |
-| 200 | raw | memetic | 160.0 | 10 | 7992772600.00 |
-| 200 | unique | random | 192.0 | 10 | 7970249600.00 |
-| 200 | unique | ga | 164.0 | 10 | 8001273400.00 |
-| 200 | unique | pso | 188.0 | 10 | 7998512400.00 |
-| 200 | unique | iwpso | 189.0 | 10 | 7972854600.00 |
-| 200 | unique | tpe1 | 17.7 | 10 | 8156912900.00 |
-| 200 | unique | tpe | 10.0 | 10 | 8238191900.00 |
-| 200 | unique | local | 174.0 | 10 | 7982672100.00 |
-| 200 | unique | discrete_ga | 168.0 | 10 | 7986001300.00 |
-| 200 | unique | memetic | 168.0 | 10 | 7988705000.00 |
+| 10 | raw | random | 60.0 | 10 | 8013434400.00 |
+| 10 | raw | ga | 50.0 | 10 | 8119493800.00 |
+| 10 | raw | pso | 50.0 | 10 | 8127464400.00 |
+| 10 | raw | iwpso | 50.0 | 10 | 8051656100.00 |
+| 10 | raw | tpe1 | 11.9 | 10 | 8201674100.00 |
+| 10 | raw | tpe | 10.0 | 10 | 8238191900.00 |
+| 10 | raw | local | 50.0 | 10 | 8043524500.00 |
+| 10 | raw | discrete_ga | 50.0 | 10 | 8033372200.00 |
+| 10 | raw | memetic | 50.0 | 10 | 8021267300.00 |
+| 10 | unique | random | 60.0 | 10 | 8013434400.00 |
+| 10 | unique | ga | 50.0 | 10 | 8073205600.00 |
+| 10 | unique | pso | 50.0 | 10 | 8061640200.00 |
+| 10 | unique | iwpso | 50.0 | 10 | 8021205000.00 |
+| 10 | unique | tpe1 | 11.8 | 10 | 8201674100.00 |
+| 10 | unique | tpe | 10.0 | 10 | 8238191900.00 |
+| 10 | unique | local | 50.0 | 10 | 8043524500.00 |
+| 10 | unique | discrete_ga | 50.0 | 10 | 8035219000.00 |
+| 10 | unique | memetic | 50.0 | 10 | 8017029000.00 |
+| 50 | raw | random | 200.0 | 10 | 7970249600.00 |
+| 50 | raw | ga | 200.0 | 10 | 8028593700.00 |
+| 50 | raw | pso | 200.0 | 10 | 7991471600.00 |
+| 50 | raw | iwpso | 200.0 | 10 | 7976291700.00 |
+| 50 | raw | tpe1 | 24.7 | 10 | 8092758900.00 |
+| 50 | raw | tpe | 20.0 | 10 | 8169782400.00 |
+| 50 | raw | local | 200.0 | 10 | 7977825400.00 |
+| 50 | raw | discrete_ga | 200.0 | 10 | 8000650800.00 |
+| 50 | raw | memetic | 200.0 | 10 | 7992772600.00 |
+| 50 | unique | random | 200.0 | 10 | 7970249600.00 |
+| 50 | unique | ga | 200.0 | 10 | 7979882600.00 |
+| 50 | unique | pso | 200.0 | 10 | 7998512400.00 |
+| 50 | unique | iwpso | 200.0 | 10 | 7972854600.00 |
+| 50 | unique | tpe1 | 24.8 | 10 | 8096060700.00 |
+| 50 | unique | tpe | 20.0 | 10 | 8169782400.00 |
+| 50 | unique | local | 200.0 | 10 | 7977825400.00 |
+| 50 | unique | discrete_ga | 200.0 | 10 | 7983185200.00 |
+| 50 | unique | memetic | 200.0 | 10 | 7988705000.00 |
+| 200 | raw | random | 200.0 | 10 | 7970249600.00 |
+| 200 | raw | ga | 200.0 | 10 | 8028593700.00 |
+| 200 | raw | pso | 200.0 | 10 | 7991471600.00 |
+| 200 | raw | iwpso | 200.0 | 10 | 7976291700.00 |
+| 200 | raw | tpe1 | 70.0 | 10 | 7987324100.00 |
+| 200 | raw | tpe | 66.0 | 10 | 8006485400.00 |
+| 200 | raw | local | 200.0 | 10 | 7977825400.00 |
+| 200 | raw | discrete_ga | 200.0 | 10 | 8000650800.00 |
+| 200 | raw | memetic | 200.0 | 10 | 7992772600.00 |
+| 200 | unique | random | 200.0 | 10 | 7970249600.00 |
+| 200 | unique | ga | 200.0 | 10 | 7979882600.00 |
+| 200 | unique | pso | 200.0 | 10 | 7998512400.00 |
+| 200 | unique | iwpso | 200.0 | 10 | 7972854600.00 |
+| 200 | unique | tpe1 | 69.9 | 10 | 7984200100.00 |
+| 200 | unique | tpe | 66.0 | 10 | 8011020400.00 |
+| 200 | unique | local | 200.0 | 10 | 7977825400.00 |
+| 200 | unique | discrete_ga | 200.0 | 10 | 7983185200.00 |
+| 200 | unique | memetic | 200.0 | 10 | 7988705000.00 |
