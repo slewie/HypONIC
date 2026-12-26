@@ -1,17 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
+
+### Finite search
 
 - Added optional duplicate repair and explicit starts on finite grids in
   `Study` and `minimize`. Added local, discrete genetic and hybrid search.
 - Added measured constraints, forbidden configurations, trial origins and
   parent IDs. Journal replay restores readings and checks the search settings.
-- Compared finite search policies on tree depths, routing policies and local
-  inference, including repeated measurements on two new models.
-- Added source-only GPU experiments on Triton matrix product tuning
-  and full batch IWPSO runs, with CPU checks and offline reports.
-
-## 0.2.0
+- Use `unique=True` for grids of discrete choices. Supply complete initial
+  points with `initial` and exclude known invalid ones with `forbidden`.
+  Measured violations still consume a slot and their reported cost.
 
 ### Function search
 
@@ -47,6 +46,10 @@
 
 - Added a reproducible comparison of Random, IWPSO and Optuna TPE under
   fixed evaluation budgets and a synthetic source selection example.
+- Added offline routing and llama.cpp benchmarks, including independent
+  verification on two additional models. The source checkout also includes
+  Triton matrix product tuning and a batched IWPSO experiment. GPU runtimes,
+  example scripts and benchmark data stay outside the installed library.
 - Switched to pyproject.toml and added checks for wheel and source installs.
 
 ### Migration from 0.1.1
@@ -57,6 +60,9 @@
 - For a Study, `max_evals` limits proposals, including initialization.
   `n_evals` counts evaluated calls, including failures. Cache hits and
   cancellations before dispatch consume a slot but add no calls.
+- When moving from a development build, finish or reconcile old runs before
+  switching. Use a fresh run ID for constrained journals written before the
+  constraints-v2 format. Keep the same environment and settings for replay.
 - Install `hyponic[sklearn]` for estimator search or `hyponic[plot]` to plot
   histories. Both extras can be combined as `hyponic[sklearn,plot]`.
 - Compare new results against a fresh baseline. The score returned by

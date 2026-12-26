@@ -1,5 +1,6 @@
 """Install each archive into its own disposable environment outside the checkout."""
 
+import os
 import platform
 import shutil
 import subprocess
@@ -30,6 +31,11 @@ result = hp.minimize(
 )
 assert result.best_params == {"x": 1, "y": 2}
 assert result.n_evals == 9
+grid = hp.Study({"size": range(1, 5)}, method="local", unique=True,
+                initial=[{"size": 4}], limits=(300,), max_evals=4, seed=7)
+result = grid.run(lambda p: hp.Measurement(8 - p["size"], 1, (100 * p["size"],)))
+assert grid.trials[0].params == {"size": 4}
+assert result.best_params == {"size": 3} and result.n_evals == 4
 try:
     hp.minimize(abs, {"x": [1]}, backend="process", max_evals=1)
 except ImportError as exc:
@@ -63,12 +69,60 @@ plt.close("all")
 """
 
 
+def check_walkthrough(python, work):
+    name = "memory_budget.py"
+    shutil.copyfile(ROOT / "examples" / name, work / name)
+
+    def replay(args, *expected):
+        output = subprocess.check_output(
+            [python, "-I", name, *args], cwd=work, text=True
+        )
+        print(output, end="", flush=True)
+        # Compare whole lines, excluding the repr of the selected parameters.
+        actual = tuple(
+            line.partition(" | {")[0] if line.startswith("Selected ID ") else line
+            for line in output.splitlines()
+        )
+        if actual != expected:
+            raise AssertionError(
+                f"Unexpected {name} output for {args!r}: {actual!r}, expected {expected!r}"
+            )
+
+    journal = ("--journal", "budget.sqlite")
+    replay(
+        (*journal, "--pause-after", "7"),
+        "Run default | restored 0 | new evaluations 7 | new cache hits 0 | slots left 13",
+        "Confirmed 21166 ms | reserved 0 ms",
+        "Paused. Repeat the command without --pause-after to continue.",
+    )
+    replay(
+        journal,
+        "Run default | restored 7 | new evaluations 13 | new cache hits 0 | slots left 0",
+        "Confirmed 63223 ms | reserved 0 ms",
+        "SmolLM2 replay | 737 MiB cap | 20/20 slots | 20 evaluations | recorded run cost 63.223 s",
+        "Selection only | above cap 5/20 | highest observed peak 809 MiB",
+        "Selected ID 9 | 210.512 ms in search",
+        "Check | baseline ID 23: 134.625 ms, 767 MiB | ID 9: 196.757 ms, 691 MiB",
+        "Selection fits. Baseline exceeds the cap. Payback is undefined.",
+    )
+    replay(
+        ("--memory", "800", "--requests", "20000"),
+        "SmolLM2 replay | 800 MiB cap | 20/20 slots | 20 evaluations | recorded run cost 62.797 s",
+        "Selection only | above cap 4/20 | highest observed peak 813 MiB",
+        "Selected ID 11 | 130.230 ms in search",
+        "Check | baseline ID 23: 134.625 ms, 767 MiB | ID 11: 129.981 ms, 767 MiB",
+        "Net time saved over 20000 requests: +30.083 s",
+        "Break-even: 13523 requests (estimate from one check pair)",
+    )
+
+
 def smoke(archive, work):
     print(
         f"Testing {archive.name} on {sys.platform} {platform.python_version()}",
         flush=True,
     )
-    env = venv.EnvBuilder(with_pip=True)
+    # Match python -m venv. Some POSIX builds locate libpython relative to the executable.
+    env = venv.EnvBuilder(with_pip=True, symlinks=os.name != "nt")
     env.create(work)
     python = env.ensure_directories(work).env_exe
 
@@ -88,6 +142,7 @@ def smoke(archive, work):
     run("-c", CHECK)
     example("function_optimizing.py")
     example("source_replay.py")
+    check_walkthrough(python, work)
     install("parallel")
     example("parallel_search.py")
     install("sklearn")

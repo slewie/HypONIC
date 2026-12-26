@@ -25,7 +25,7 @@ the installed versions.
 
 | Installation stage | Check outside the source tree |
 | --- | --- |
-| Base | Search all nine pairs once and check missing `parallel` and `plot` hints. Run the function and source selection examples. |
+| Base | Check the nine pairs, constrained search and missing `parallel` and `plot` hints. Run the function and source selection examples. Resume the [memory walkthrough](docs/finite-search.md#memory-budget-walkthrough) after seven trials and verify the decision at both caps. |
 | Add `parallel` | Compare process and async results, reopen the SQLite journal and check the recorded trials. |
 | Add `sklearn` | Use shared folds, count the cached refit and evaluate on a held-out test set. |
 | Add `plot` | Render fitness and timing figures with the non-interactive Agg backend. |

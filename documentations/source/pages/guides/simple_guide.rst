@@ -10,6 +10,40 @@ From a source checkout, install the model search dependencies.
 
    python -m pip install ".[sklearn]"
 
+Function search and SQLite recovery use the base installation. The finite
+grid methods in the 0.2.0 candidate support measured limits and duplicate
+repair. Use a list, range or Choice for every axis with ``unique=True``.
+
+.. code-block:: python
+
+   import hyponic as hp
+
+   result = hp.minimize(
+       lambda p: hp.Measurement(8 - p["size"], 1, (100 * p["size"],)),
+       {"size": range(1, 5)}, method="local", unique=True,
+       initial=[{"size": 4}], limits=(300,), max_evals=4, seed=7,
+   )
+   assert result.best_params == {"size": 3}
+
+Memory budget example
+---------------------
+
+After installing from the checkout, run the archived SmolLM2 example
+with the same interpreter. It uses only the base package. The first
+pass chooses from 20 visited settings. A second pass checks the winner.
+
+.. code-block:: sh
+
+   python -I examples/memory_budget.py
+   python -I examples/memory_budget.py --memory 800 --requests 20000
+
+The cap filters measured settings. Individual trials can exceed it.
+At 737 MiB the original configuration and four other trials exceed the cap.
+At 800 MiB both settings fit, so the example can estimate break-even
+from the recorded process costs and the per-request time saved.
+See the `walkthrough <https://github.com/slewie/HypONIC/blob/main/docs/finite-search.md#memory-budget-walkthrough>`_
+for the measurement units and journal recovery.
+
 Model selection
 ---------------
 
