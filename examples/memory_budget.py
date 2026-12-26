@@ -11,6 +11,7 @@ row avoids missing a feasible setting.
 import argparse
 import hashlib
 import json
+import sqlite3
 from contextlib import nullcontext
 from itertools import product
 
@@ -197,6 +198,8 @@ def main():
         "--pause-after", type=int, help="stop after this many new evaluations"
     )
     args = parser.parse_args()
+    if args.journal is not None and not args.journal.strip():
+        parser.error("--journal requires a file path")
     if (args.pause_after is not None or args.run_id is not None) and not args.journal:
         parser.error("--pause-after and --run-id require --journal")
     if args.pause_after is not None and not 1 <= args.pause_after < SLOTS:
@@ -212,11 +215,19 @@ def main():
     )
     try:
         with session as log:
+            # SQLite reports an empty filename for in-memory and temporary databases.
+            if (
+                log is not None
+                and not log.db.execute("PRAGMA database_list").fetchone()[2]
+            ):
+                parser.error("--journal requires a persistent SQLite file")
             study = search(args.memory, log, args.pause_after)
             if study.done:
                 report(study, args.requests)
             else:
                 print("Paused. Repeat the command without --pause-after to continue.")
+    except sqlite3.Error as error:
+        parser.error(f"Cannot use SQLite journal {args.journal!r}: {error}")
     except (ValueError, RuntimeError) as error:
         parser.error(str(error))
 

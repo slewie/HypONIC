@@ -76,12 +76,24 @@ def test_independent_check_never_changes_selection(monkeypatch, capsys):
     assert "failed the independent memory check" in capsys.readouterr().out
 
 
+def test_invalid_journal_stops_before_search(tmp_path, monkeypatch, capsys):
+    for path in (":memory:", "", tmp_path, tmp_path / "missing" / "log.sqlite"):
+        monkeypatch.setattr(
+            sys, "argv", ["demo", "--journal", str(path), "--pause-after", "7"]
+        )
+        with pytest.raises(SystemExit) as exc:
+            demo.main()
+        output = capsys.readouterr()
+        assert exc.value.code == 2 and not output.out
+        assert "journal" in output.err and "Traceback" not in output.err
+
+
 @pytest.mark.slow
 def test_two_process_recovery_and_cache(tmp_path):
     file = tmp_path / "budget.sqlite"
 
-    def run(*extra):
-        return subprocess.check_output(
+    def run(*extra, locked=False):
+        process = subprocess.run(
             [
                 sys.executable,
                 "-m",
@@ -92,12 +104,21 @@ def test_two_process_recovery_and_cache(tmp_path):
             ],
             cwd=ROOT,
             text=True,
+            capture_output=True,
         )
+        if locked:
+            assert process.returncode == 2 and not process.stdout
+            assert "locked" in process.stderr and "Traceback" not in process.stderr
+        else:
+            process.check_returncode()
+        return process.stdout
 
     first = run("--pause-after", "7")
     assert (
         "new evaluations 7" in first and "slots left 13" in first and "Paused" in first
     )
+    with demo.journal(file, "default"):
+        run(locked=True)
     resumed = run()
     assert "restored 7 | new evaluations 13" in resumed
     reference = demo.search(737)

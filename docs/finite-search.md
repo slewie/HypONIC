@@ -91,7 +91,10 @@ clients. They describe the recorded hardware and workload.
 
 ### Resume and reuse
 
-In a writable directory, choose a new SQLite filename for this exercise.
+Choose a new SQLite file in an existing writable directory. Use the same
+file for both processes. The CLI rejects temporary databases such as
+`:memory:`. If another process holds the journal open, wait for it to
+close and retry the same command.
 
 ```sh
 python -I examples/memory_budget.py --journal run.sqlite --pause-after 7
