@@ -8,6 +8,51 @@ memory), driver 617.14, CUDA runtime 13.2, PyTorch 2.15.0+cu132, Triton 3.9.0,
 bundled ptxas 12.9.86, GCC 9.4 and CPython 3.12.11 on Linux x86-64.
 The [protocol constants](protocol.py) are shared with offline tests.
 
+## Reproduce the measurements
+
+Run from the root of a source checkout with one visible NVIDIA GPU.
+Use a fresh output directory to keep the archived logs intact. Keep other
+GPU jobs idle. The CPU runner and graph capture both need a host compiler.
+
+```bash
+uv venv --python 3.12.11 /tmp/hyponic-gpu
+source /tmp/hyponic-gpu/bin/activate
+uv pip install -r benchmarks/gpu/requirements.txt
+export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
+export TRITON_DEFAULT_FP_FUSION=1 TORCHINDUCTOR_COMPILE_THREADS=2
+export TORCHINDUCTOR_CACHE_DIR="$(mktemp -d)"
+python -m pytest -q tests/test_gpu_*.py
+python -m benchmarks.gpu.demo
+out=build/gpu
+python -m benchmarks.gpu.environment "$out"
+python -m benchmarks.gpu.tune "$out"
+python -m benchmarks.gpu.profile "$out"
+python -m benchmarks.gpu.transfer "$out" --collect
+
+# Separate timing session with frozen choices
+export TORCHINDUCTOR_CACHE_DIR="$(mktemp -d)"
+python -m benchmarks.gpu.profile "$out/repeat"
+python -m benchmarks.gpu.repeat "$out" --collect
+```
+
+[Environment manifest](data/environment.json) · [Archived logs](data) ·
+[Technical note](results.md). The demonstration runs eight cold trials on
+one shape and checks the winner on fresh operands. CUDA tests skip when
+the runtime or the device is unavailable.
+
+Rebuild the offline outputs using the normal test dependencies.
+Use `out=build/gpu` to analyze your own logs.
+
+```bash
+out=benchmarks/gpu/data
+python -m benchmarks.gpu.analysis "$out"
+python -m benchmarks.gpu.profile_report "$out"
+python -m benchmarks.gpu.transfer "$out"
+python -m benchmarks.gpu.figures "$out"
+python -m benchmarks.gpu.profile_report "$out/repeat"
+python -m benchmarks.gpu.repeat "$out"
+```
+
 ## A. How much does tuning a matrix product cost?
 
 Use dense A[M,K] @ B[K,N], contiguous or transposed positive-stride inputs,
@@ -33,6 +78,17 @@ domain and record repairs. Use seeds 0–4 and rotate method order. Keep
 cold compilation caches private. Precompile every legal tile for warm
 runs and discard all prior scores. Exclude imports, context creation,
 input and reference preparation from all tuning clocks.
+
+The native tuner receives all admissible configs in shuffled order and a
+custom `do_bench` callback sharing the validity gate and timer with the
+budgeted methods. A fresh JIT function and temporary disk cache isolate
+each cold search. The warm series shares one fully populated cache per
+shape. No scores or optimizer state carry over. The compilation listener
+counts completed builds and disk hits. First-launch time includes loading
+and dispatch. The source logs also contain the preheating measurements in
+eligible grid order. The `origin` field identifies repairs. For TPE a
+replaced suggestion is marked failed in Optuna and the measured replacement
+is added as a completed trial. Each proposal spends one evaluation slot.
 
 Use 5 warmups and the median of 7 synchronized CUDA event samples, each
 with 32 calls in a CUDA graph, to reduce Python launch gaps. Record host
@@ -75,6 +131,18 @@ and instrumented profiles. Compare peak working memory and distinguish
 allocator accounting. A custom optimizer kernel requires a stage taking at
 least 30% of full time and a demonstrated 20% full-cycle improvement on
 two sizes before adoption. Keep the prototype outside the package.
+
+For the ensemble use NumPy seed 42. Each predictor adds a fixed bias
+(64 evenly spaced values from −1.12 to 1.88) and independent Gaussian
+noise (standard deviation 1.3) to a common standard normal target.
+Generate the dataset outside the clock. Transfer it at each GPU search.
+Compile motion, objective and record updates separately with dynamic
+shapes. The first call uses seed 777. The same process can reuse graphs
+across sizes. Rotate backend order during steady-state measurement.
+Use one replay for synchronized target checks and one for per-stage
+events. Trace CPU memory in an additional pass. The independent second
+session repeats the search profile and the verification grids for all
+four matrix shapes. It reuses seeds and frozen tuning choices.
 
 CPU CI checks scheduling, numerical semantics and report calculations.
 CUDA accuracy, event timings, compilation and memory require a real GPU.

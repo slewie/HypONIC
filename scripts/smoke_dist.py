@@ -19,7 +19,7 @@ import hyponic as hp
 assert hp.__version__ == version("hyponic")
 print("Installed", hp.__version__, "numpy", version("numpy"), "numexpr", version("numexpr"))
 assert Path(hp.__file__).is_relative_to(sys.prefix)
-for name in ("sklearn", "matplotlib", "optuna", "torch", "cupy", "threadpoolctl"):
+for name in ("sklearn", "matplotlib", "optuna", "torch", "triton", "cupy", "threadpoolctl"):
     assert find_spec(name) is None, name
 result = hp.minimize(
     lambda p: (p["x"] - 1) ** 2 + (p["y"] - 2) ** 2,

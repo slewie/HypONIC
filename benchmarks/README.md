@@ -19,6 +19,9 @@ The [finite search comparison](discrete/README.md) uses shared starting points,
 charges repeated proposals, and measures the effect of duplicate repair and
 categorical operators on routing and local inference.
 
+The [GPU experiments](gpu/README.md) separate tuning Triton kernels from
+running a population search on the GPU. Both reports rebuild offline.
+
 ## Protocol
 
 * Each method starts from its own seeded generator. Seeds pair runs, not initial points.

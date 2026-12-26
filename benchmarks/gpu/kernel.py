@@ -201,7 +201,7 @@ class Product:
                     + ":"
                     + type(exc).__name__
                     + ":"
-                    + str(exc).splitlines()[0][:160]
+                    + str(exc).partition("\n")[0][:160]
                 )
         peak = torch.cuda.max_memory_allocated()
         if peak > MEMORY_LIMIT:
