@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 364" role="img" aria-labelledby="title desc">
+<title id="title">Local search, adaptive savings versus ordinary by block</title>
+<desc id="desc">Percentage of baseline cost saved, averaged over three paired starts. Negative values favor ordinary selection.</desc>
+<rect width="860" height="364" rx="12" fill="#f8fafc"/>
+<g font-family="system-ui, sans-serif" fill="#16293f">
+<text x="26" y="33" font-size="20" font-weight="600">Local search · savings from adaptive selection</text>
+<text x="26" y="56" font-size="14">Share of baseline cost, averaged over three starts per block</text>
+<path d="M75 310H838" stroke="#dce4ec"/><text x="66" y="314" text-anchor="end" font-size="12">-1.5%</text>
+<path d="M75 272H838" stroke="#dce4ec"/><text x="66" y="276" text-anchor="end" font-size="12">-1.0%</text>
+<path d="M75 234H838" stroke="#dce4ec"/><text x="66" y="238" text-anchor="end" font-size="12">-0.5%</text>
+<path d="M75 196H838" stroke="#8396ab"/><text x="66" y="200" text-anchor="end" font-size="12">0.0%</text>
+<path d="M75 158H838" stroke="#dce4ec"/><text x="66" y="162" text-anchor="end" font-size="12">0.5%</text>
+<path d="M75 120H838" stroke="#dce4ec"/><text x="66" y="124" text-anchor="end" font-size="12">1.0%</text>
+<path d="M75 82H838" stroke="#dce4ec"/><text x="66" y="86" text-anchor="end" font-size="12">1.5%</text>
+<rect x="81.34" y="186.66" width="18.46" height="9.34" fill="#087e79"><title>Block 0, +0.123%</title></rect>
+<text x="90.57" y="331" font-size="12" text-anchor="middle">0</text>
+<rect x="108.49" y="190.41" width="18.46" height="5.59" fill="#087e79"><title>Block 1, +0.074%</title></rect>
+<text x="117.71" y="331" font-size="12" text-anchor="middle">1</text>
+<rect x="135.63" y="97.66" width="18.46" height="98.34" fill="#087e79"><title>Block 2, +1.294%</title></rect>
+<text x="144.86" y="331" font-size="12" text-anchor="middle">2</text>
+<rect x="162.77" y="186.94" width="18.46" height="9.06" fill="#087e79"><title>Block 3, +0.119%</title></rect>
+<text x="172.00" y="331" font-size="12" text-anchor="middle">3</text>
+<rect x="189.91" y="188.88" width="18.46" height="7.12" fill="#087e79"><title>Block 4, +0.094%</title></rect>
+<text x="199.14" y="331" font-size="12" text-anchor="middle">4</text>
+<rect x="217.06" y="187.48" width="18.46" height="8.52" fill="#087e79"><title>Block 5, +0.112%</title></rect>
+<text x="226.29" y="331" font-size="12" text-anchor="middle">5</text>
+<rect x="244.20" y="189.06" width="18.46" height="6.94" fill="#087e79"><title>Block 6, +0.091%</title></rect>
+<text x="253.43" y="331" font-size="12" text-anchor="middle">6</text>
+<rect x="271.34" y="193.92" width="18.46" height="2.08" fill="#087e79"><title>Block 7, +0.027%</title></rect>
+<text x="280.57" y="331" font-size="12" text-anchor="middle">7</text>
+<rect x="298.49" y="186.68" width="18.46" height="9.32" fill="#087e79"><title>Block 8, +0.123%</title></rect>
+<text x="307.71" y="331" font-size="12" text-anchor="middle">8</text>
+<rect x="325.63" y="193.09" width="18.46" height="2.91" fill="#087e79"><title>Block 9, +0.038%</title></rect>
+<text x="334.86" y="331" font-size="12" text-anchor="middle">9</text>
+<rect x="352.77" y="186.62" width="18.46" height="9.38" fill="#087e79"><title>Block 10, +0.123%</title></rect>
+<text x="362.00" y="331" font-size="12" text-anchor="middle">10</text>
+<rect x="379.91" y="189.03" width="18.46" height="6.97" fill="#087e79"><title>Block 11, +0.092%</title></rect>
+<text x="389.14" y="331" font-size="12" text-anchor="middle">11</text>
+<rect x="407.06" y="189.09" width="18.46" height="6.91" fill="#087e79"><title>Block 12, +0.091%</title></rect>
+<text x="416.29" y="331" font-size="12" text-anchor="middle">12</text>
+<rect x="434.20" y="196.00" width="18.46" height="14.09" fill="#be4b29"><title>Block 13, -0.185%</title></rect>
+<text x="443.43" y="331" font-size="12" text-anchor="middle">13</text>
+<rect x="461.34" y="196.00" width="18.46" height="10.12" fill="#be4b29"><title>Block 14, -0.133%</title></rect>
+<text x="470.57" y="331" font-size="12" text-anchor="middle">14</text>
+<rect x="488.49" y="188.11" width="18.46" height="7.89" fill="#087e79"><title>Block 15, +0.104%</title></rect>
+<text x="497.71" y="331" font-size="12" text-anchor="middle">15</text>
+<rect x="515.63" y="189.59" width="18.46" height="6.41" fill="#087e79"><title>Block 16, +0.084%</title></rect>
+<text x="524.86" y="331" font-size="12" text-anchor="middle">16</text>
+<rect x="542.77" y="186.91" width="18.46" height="9.09" fill="#087e79"><title>Block 17, +0.120%</title></rect>
+<text x="552.00" y="331" font-size="12" text-anchor="middle">17</text>
+<rect x="569.91" y="188.99" width="18.46" height="7.01" fill="#087e79"><title>Block 18, +0.092%</title></rect>
+<text x="579.14" y="331" font-size="12" text-anchor="middle">18</text>
+<rect x="597.06" y="121.19" width="18.46" height="74.81" fill="#087e79"><title>Block 19, +0.984%</title></rect>
+<text x="606.29" y="331" font-size="12" text-anchor="middle">19</text>
+<rect x="624.20" y="188.83" width="18.46" height="7.17" fill="#087e79"><title>Block 20, +0.094%</title></rect>
+<text x="633.43" y="331" font-size="12" text-anchor="middle">20</text>
+<rect x="651.34" y="196.00" width="18.46" height="26.85" fill="#be4b29"><title>Block 21, -0.353%</title></rect>
+<text x="660.57" y="331" font-size="12" text-anchor="middle">21</text>
+<rect x="678.49" y="188.68" width="18.46" height="7.32" fill="#087e79"><title>Block 22, +0.096%</title></rect>
+<text x="687.71" y="331" font-size="12" text-anchor="middle">22</text>
+<rect x="705.63" y="117.35" width="18.46" height="78.65" fill="#087e79"><title>Block 23, +1.035%</title></rect>
+<text x="714.86" y="331" font-size="12" text-anchor="middle">23</text>
+<rect x="732.77" y="189.13" width="18.46" height="6.87" fill="#087e79"><title>Block 24, +0.090%</title></rect>
+<text x="742.00" y="331" font-size="12" text-anchor="middle">24</text>
+<rect x="759.91" y="188.37" width="18.46" height="7.63" fill="#087e79"><title>Block 25, +0.100%</title></rect>
+<text x="769.14" y="331" font-size="12" text-anchor="middle">25</text>
+<rect x="787.06" y="196.00" width="18.46" height="44.94" fill="#be4b29"><title>Block 26, -0.591%</title></rect>
+<text x="796.29" y="331" font-size="12" text-anchor="middle">26</text>
+<rect x="814.20" y="188.62" width="18.46" height="7.38" fill="#087e79"><title>Block 27, +0.097%</title></rect>
+<text x="823.43" y="331" font-size="12" text-anchor="middle">27</text>
+<text x="455" y="353" font-size="13" text-anchor="middle">Block</text></g></svg>
