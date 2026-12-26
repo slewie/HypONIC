@@ -83,3 +83,38 @@ warm grid six of fifteen searches saw a good tile and all six chose it.
 Repeats have no selection headroom on those six paths. Neither archive supplies
 fresh repeats. Faster service can also lose money. Saving 4.644 ms on each
 of 100 requests recovers only 0.4644 s of a 62.797 s search.
+
+
+## Reproduce the comparison
+
+Use the repository root and the [benchmark dependencies](../requirements.txt)
+for full replay. The development and evaluation directories contain recorded
+data. Choose an unused output path for a new run.
+
+```sh
+python -m benchmarks.noisy.run --series development --output scratch-dev
+python -m benchmarks.noisy.analysis development scratch-dev --audit --csv dev.csv
+python -m benchmarks.noisy.analysis development benchmarks/noisy/development --audit
+```
+
+[Development table](development/table.md) uses two blocks. Each JSONL line
+contains one input, worker identity, environment and ordered ledger. The
+first and last control probes and probes between sweeps are excluded from
+decisions. Physical attempt numbers index the ledger from zero. The session,
+phase and block scope those numbers. The search file also stores each path's
+method, seed, prefix, last batches and rule-specific branch and decision cost.
+The first ID in a batch's `top` is the current winner. Read `tpe` as pairs
+of raw ID and actual Optuna trial number. A replaced duplicate gets FAIL on
+the preceding trial. Resolve `attempts` through the ledger for the evaluated
+IDs. Failures get no objective. Successful over-cap measurements feed back
+the excess in bytes. Use the same feasible-first score transformation for TPE
+and the library. Every decision is based on the recorded first or second
+physical measurement. A replay performs no new workload calls.
+
+The CSV includes complete ID sequences, service times, errors, repeat costs,
+fallback, time to target (blank for misses) and break-even request counts.
+Durations are integer ns. Checkpoints append JSON records to a temporary file
+and flush to the OS. There is no durable storage or remote executor in the
+priced path. The file hashes detect accidental changes, without attesting
+to the origin of the data. The optional audit regenerates every proposal
+and input digest and requires the recorded source and compatible packages.

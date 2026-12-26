@@ -141,3 +141,59 @@ def test_common_prefix_and_two_slot_cap():
     assert allocation(prefix, "ordinary", [5]) == ("exhausted", [])
     assert allocation(prefix, "ordinary", [5, 18]) == ("explore", [18])
     assert [r["config"] for r in prefix] == list(range(18))
+
+
+def test_paired_search_reconstructs_all_nine_rules_and_tpe_replacements():
+    from benchmarks.noisy.ledger import PLAN, Ledger
+    from benchmarks.noisy.search import compare, replay
+
+    log = Ledger("synthetic", 0, "search", 2 * len(GRID))
+    for role in ("first", "repeat"):
+        for i in range(len(GRID)):
+            log.settle(log.reserve(i, role), outcome(i, 100 + i))
+    runs = compare(log)
+    assert len(runs["paths"]) == 3 * len(PLAN["seeds"])
+    replacements = 0
+    for path in runs["paths"]:
+        bills = [log.bill(replay(log, path, rule), 20) for rule in PLAN["rules"]]
+        assert all(
+            len(bill["rows"]) == 20 and bill["rows"][:18] == bills[0]["rows"][:18]
+            for bill in bills
+        )
+        assert bills[0]["repeat"] == 0 and bills[1]["repeat"] > 0
+        if path["method"] == "tpe":
+            for batch in replay(log, path, "ordinary"):
+                replacements += batch["sources"].count("duplicate")
+            path["prefix"][0]["tpe"][0][1] += 1
+            with pytest.raises(ValueError, match="TPE"):
+                replay(log, path, "ordinary")
+    assert replacements > 0
+    assert len(log.bill(runs["grid"], len(GRID))["rows"]) == len(GRID)
+
+
+def test_development_panels_are_paired_and_independently_priced():
+    from benchmarks.noisy.analysis import evaluate, read_series, summary
+
+    directory = ROOT / "development"
+    _, pairs = read_series(directory, "development")
+    rows = list(evaluate(pairs))
+    assert len(rows) == 112
+    row = next(
+        r
+        for r in rows
+        if (r["block"], r["seed"], r["method"], r["rule"], r["mode"])
+        == (0, 17, "local", "ordinary", "calls")
+    )
+    assert row["winner"] == 22
+    assert row["cost"] == 35_454_100 + 4_046_600
+    assert row["saving"] == (1_875_800 - 1_467_500) * 1000 - row["cost"]
+    assert row["payback"] == 97
+    assert summary(rows) == (directory / "table.md").read_text(encoding="utf-8")
+    assert all(
+        r["cost"] <= 55_000_000 and r["attempts"] % 2 == 0
+        for r in rows
+        if r["mode"] == "time"
+    )
+    # Three starts still have just one first measurement of the baseline.
+    for (log, _), _ in pairs:
+        assert sum(r["config"] == BASE and r["role"] == "first" for r in log.rows) == 1
