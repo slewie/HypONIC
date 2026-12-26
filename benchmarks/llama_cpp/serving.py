@@ -112,6 +112,7 @@ def stream(response, start, *, allow_limit=False):
             prompt=prompt,
             generated=generated,
             answer="".join(parts),
+            **({"stop_type": event["stop_type"]} if allow_limit else {}),
             ttft_ms=1000 * (first - start),
             elapsed_ms=1000 * (now - start),
         )

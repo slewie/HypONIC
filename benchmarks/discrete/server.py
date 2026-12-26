@@ -1,5 +1,6 @@
 """Check the transfer of frozen live choices to a two-client extraction task."""
 
+import hashlib
 import json
 import random
 import re
@@ -64,7 +65,12 @@ def workload(port, key, notes, order):
     def send(i):
         result = post(port, key, "/completion", requests[i])
         answer = result.pop("answer")
-        return dict(index=i, exact=answer.strip() == notes[i]["code"], **result)
+        return dict(
+            index=i,
+            exact=answer.strip() == notes[i]["code"],
+            answer_sha256=answer_digest(answer),
+            **result,
+        )
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         list(pool.map(send, order[:2]))
@@ -100,14 +106,38 @@ def schedule(data):
             yield seed, p, order
 
 
-def design():
-    return dict(
+def answer_digest(answer):
+    return hashlib.sha256(answer.strip().encode("utf-8")).hexdigest()
+
+
+def check_answer(row, code, legacy):
+    if legacy:
+        if "stop_type" in row or "answer_sha256" in row:
+            raise ValueError("Mixed server formats")
+        return
+    fingerprint = row.get("answer_sha256")
+    stop = row.get("stop_type")
+    if (
+        not isinstance(fingerprint, str)
+        or not re.fullmatch("[0-9a-f]{64}", fingerprint)
+        or (fingerprint == answer_digest(code)) != row["exact"]
+        or stop not in ("eos", "word", "limit")
+        or (stop == "limit" and row["generated"] != serving.LIMIT)
+    ):
+        raise ValueError("Invalid answer digest or stop reason")
+
+
+def design(*, legacy=False):
+    data = dict(
         corpus=text_digest(CORPUS),
         flags=serving.flags(),
         system=SYSTEM,
         clients=2,
         request=dict(serving.request(""), prompt="model template"),
     )
+    if not legacy:
+        data["response"] = "sha256-stripped-utf8-stop-v2"
+    return data
 
 
 def collect(session):

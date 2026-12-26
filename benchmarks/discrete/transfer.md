@@ -39,6 +39,8 @@ Union of seed-1000 live and table choices at 10 and 20 calls for the capped task
 
 Default and final live IDs with two concurrent clients. Report median and range of completions/s, worst round p95 time to first content, peak memory, token ranges and exact answers. The benchmark cap applies only to the joint workloads. Incorrect replies still count as completions.
 
+These rounds reuse the same 12 notes. Only the recorded correctness flags are available. The response text cannot be rechecked.
+
 | ID | Completions/s | p95 ms | RAM / VRAM MiB | Prompt / generated | Exact |
 |---|---|---:|---:|---:|---:|
 | -1 | 20.29 [19.71, 28.08] | 61.84 | 745.05 / 780.62 | 57–59 / 7–12 | 3/36 |
@@ -95,6 +97,8 @@ Union of seed-1000 live and table choices at 10 and 20 calls for the capped task
 
 Default and final live IDs with two concurrent clients. Report median and range of completions/s, worst round p95 time to first content, peak memory, token ranges and exact answers. The benchmark cap applies only to the joint workloads. Incorrect replies still count as completions.
 
+These rounds reuse the same 12 notes. Only the recorded correctness flags are available. The response text cannot be rechecked.
+
 | ID | Completions/s | p95 ms | RAM / VRAM MiB | Prompt / generated | Exact |
 |---|---|---:|---:|---:|---:|
 | -1 | 19.06 [17.69, 19.54] | 65.12 | 1457.79 / 1452.62 | 55–57 / 7–7 | 36/36 |
@@ -113,3 +117,7 @@ Each process counts once, including shared finalists. The total excludes compati
 | Fresh checks | 9 | 46.01 |
 | Warm servers | 9 | 26.56 |
 | Total | 156 | 842.76 |
+
+## Combined process time
+
+Across both models, 318 measured processes took 1,335.94 seconds. This sum uses unrounded durations and counts shared checks once.

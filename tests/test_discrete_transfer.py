@@ -113,3 +113,64 @@ def test_phase_evidence_detects_mixed_inputs_before_replay():
     qwen["server"][0]["rows"][0]["exact"] = False
     with pytest.raises(ValueError, match="evidence"):
         report.validate(qwen, "qwen")
+
+
+def test_live_and_server_wall_bounds():
+    data = report.load("smol")
+    run = data["live"][0]
+    wall = run["wall_s"]
+    run["wall_s"] = run["seconds"]
+    with pytest.raises(ValueError, match="Impossible duration"):
+        report.validate_structure(data, "smol")
+    run["wall_s"] = wall
+    sample = data["server"][0]
+    sample["rows"][0]["elapsed_ms"] = 1001 * sample["seconds"]
+    with pytest.raises(ValueError, match="server duration"):
+        report.validate_structure(data, "smol")
+    for response in sample["rows"]:
+        response["elapsed_ms"] = 500 * sample["seconds"]
+    with pytest.raises(ValueError, match="server duration"):
+        report.validate_structure(data, "smol")
+
+
+def test_synthetic_response_evidence_round_trip(monkeypatch):
+    from benchmarks.llama_cpp import serving
+
+    notes = server.corpus()
+
+    def post(port, key, path, body):
+        if path == "/apply-template":
+            return "assistant " + server.SYSTEM + " " + body["messages"][1]["content"]
+        code = next(r["code"] for r in notes if r["text"] in body["prompt"])
+        event = dict(
+            content=" " + code + " ",
+            stop=True,
+            truncated=False,
+            stop_type="limit",
+            tokens_evaluated=51,
+            tokens_predicted=12,
+            timings=dict(prompt_n=51, predicted_n=12, cache_n=0),
+        )
+        return serving.stream(
+            [b"data: " + json.dumps(event).encode()], 0, allow_limit=True
+        )
+
+    monkeypatch.setattr(server, "post", post)
+    rows = server.workload(0, "", notes, list(range(12)))["rows"]
+    for row, note in zip(rows, notes, strict=True):
+        assert row["exact"] and "answer" not in row
+        server.check_answer(row, note["code"], False)
+    for change in (
+        dict(exact=False),
+        dict(answer_sha256="0" * 64),
+        dict(generated=10),
+        dict(stop_type="unknown"),
+    ):
+        with pytest.raises(ValueError, match="answer"):
+            server.check_answer(dict(rows[0], **change), notes[0]["code"], False)
+    with pytest.raises(ValueError, match="Mixed"):
+        server.check_answer(rows[0], notes[0]["code"], True)
+
+
+def test_combined_cost_rounds_only_at_the_end():
+    assert "318 measured processes took 1,335.94 seconds" in report.render()

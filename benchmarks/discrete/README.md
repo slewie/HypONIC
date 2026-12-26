@@ -53,7 +53,7 @@ direction is a sensitivity check on shared measurements.
   For the 11 tree depths, a full sweep already reaches the exact optimum.
 
 All runs used the planned models, caps, profiles, starts and budgets. The
-318 measured processes took 1,335.95 seconds combined, excluding compatibility
+318 measured processes took 1,335.94 seconds combined, excluding compatibility
 checks and offline search. The 2,400 table searches reuse two panels per
 model. Only seed 1000 incurred live search costs. Results apply to these
 specific models, workloads and one GPU. Local, discrete GA and memetic
@@ -203,3 +203,7 @@ not authenticate a coordinated rewrite of both measurements and checksums.
   two clients. Responses are greedy, capped at 12 tokens and checked against
   the expected six digits after trimming whitespace. Reaching the token limit
   still counts as a response. Time to first content is measured by the client.
+  The original series retains only exact-match flags. New server runs store
+  the SHA-256 digest of the trimmed UTF-8 reply and the stop reason. Use a
+  fresh output directory for the new format. The collector does not mix
+  response formats within a series.

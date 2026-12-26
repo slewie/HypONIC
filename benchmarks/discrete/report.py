@@ -3,6 +3,7 @@
 import argparse
 import json
 import random
+from math import fsum
 from pathlib import Path
 from statistics import median
 
@@ -34,10 +35,13 @@ def validate_path(row, records, cap):
     if (
         len(clocks) != 20
         or clocks != sorted(clocks)
-        or any(type(v) is not int or v < 0 for v in clocks)
+        or any(type(v) is not int or v <= 0 for v in clocks)
         or row["width"] != (1 if row["method"] == "tpe1" else 5)
     ):
         raise ValueError("Invalid clocks")
+    width = row["width"]
+    if any(len(set(clocks[i : i + width])) != 1 for i in range(0, len(ids), width)):
+        raise ValueError("Inconsistent batch clocks")
     actual = dict(row, observed=[observation(r, task, cap)[:2] for r in records])
     if row["picks"] != [search.best(actual, n) for n in PLAN["budgets"]]:
         raise ValueError("Changed shortlist")
@@ -80,7 +84,8 @@ def validate_structure(data, name):
         validate_path(row, row["records"], cap)
         if row["wall_s"] is not None and (
             not protocol.positive(row["wall_s"])
-            or row["wall_s"] + 1e-5 < row["seconds"]
+            or row["wall_s"] + 1e-6
+            < fsum(t["cost_s"] for t in row["records"]) + row["cpu_us"][-1] / 1e6
         ):
             raise ValueError("Impossible duration")
     selected = finalists(data)
@@ -101,7 +106,12 @@ def validate_structure(data, name):
         if r["status"] != "ok":
             raise ValueError(f"Unusable observation {r['status']}")
         joint.validate_observation(r, 2, f"{name} ID {r['id']}")
-    if data["server_design"] != server.design():
+        # At least half the repetitions reach the median on each profile.
+        if r["wall_s"] + 1e-6 < (PLAN["repetitions"] // 2 + 1) * sum(r["ms"]) / 1000:
+            raise ValueError("Impossible profile duration")
+    legacy = data["server_design"] == server.design(legacy=True)
+    notes = server.corpus()
+    if not legacy and data["server_design"] != server.design():
         raise ValueError("Server inputs changed")
     for r, (seed, p, order) in zip(data["server"], server.schedule(data), strict=True):
         if (r["block"], r["id"], [t["index"] for t in r["rows"]]) != (seed, p, order):
@@ -122,6 +132,14 @@ def validate_structure(data, name):
                 or t["ttft_ms"] > t["elapsed_ms"]
             ):
                 raise ValueError("Invalid server response")
+            server.check_answer(t, notes[t["index"]]["code"], legacy)
+        elapsed = [t["elapsed_ms"] for t in r["rows"]]
+        window = r["seconds"] * 1000 + 0.001
+        if (
+            max(elapsed) > window
+            or fsum(elapsed) > window * data["server_design"]["clients"]
+        ):
+            raise ValueError("Impossible server duration")
 
 
 def load(name, root=ROOT):
@@ -204,6 +222,13 @@ def summary(name, data):
         "worst round p95 time to first content, peak memory, token ranges and exact answers. The benchmark cap "
         "applies only to the joint workloads. Incorrect replies still count as completions.",
         "",
+        "These rounds reuse the same 12 notes. "
+        + (
+            "Only the recorded correctness flags are available. The response text cannot be rechecked."
+            if data["server_design"] == server.design(legacy=True)
+            else "Answer digests and stop reasons are checked against the corpus and token limit."
+        ),
+        "",
         "| ID | Completions/s | p95 ms | RAM / VRAM MiB | Prompt / generated | Exact |",
         "|---|---|---:|---:|---:|---:|",
     ]
@@ -229,6 +254,15 @@ def summary(name, data):
         "| Phase | Processes | Seconds |",
         "|---|---:|---:|",
     ]
+    phases = cost_phases(data)
+    for phase, rows in phases.items():
+        lines.append(
+            f"| {phase} | {len(rows)} | {fsum(r['cost_s'] for r in rows):.2f} |"
+        )
+    return lines
+
+
+def cost_phases(data):
     phases = {
         "Calibration": data["calibration"],
         "Paired panels": data["pass0"] + data["pass1"],
@@ -237,11 +271,7 @@ def summary(name, data):
         "Warm servers": data["server"],
     }
     phases["Total"] = [r for rows in phases.values() for r in rows]
-    for phase, rows in phases.items():
-        lines.append(
-            f"| {phase} | {len(rows)} | {sum(r['cost_s'] for r in rows):.2f} |"
-        )
-    return lines
+    return phases
 
 
 def verify(data):
@@ -288,8 +318,18 @@ def render():
         "Each time is a median of three repetitions. Brackets give process ranges. "
         "ID −1 is the unmodified default. See the [fixed protocol](protocol.json) and [commands](README.md).",
     ]
+    physical = []
     for name in PLAN["models"]:
-        lines += ["", *summary(name, load(name))]
+        data = load(name)
+        physical.extend(cost_phases(data)["Total"])
+        lines += ["", *summary(name, data)]
+    lines += [
+        "",
+        "## Combined process time",
+        "",
+        f"Across both models, {len(physical)} measured processes took {fsum(r['cost_s'] for r in physical):,.2f} seconds. "
+        "This sum uses unrounded durations and counts shared checks once.",
+    ]
     return "\n".join(lines) + "\n"
 
 
