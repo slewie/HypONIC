@@ -275,3 +275,49 @@ def test_constant_ant_trails_make_trajectory_independent_of_alpha():
         return log
 
     np.testing.assert_array_equal(trace(0.0), trace(1e18))
+
+
+def test_cuckoo_flight_respects_rescaling_before_clipping():
+    def trace(scale):
+        points = []
+        s = hp.CS(epoch=1, population_size=2, seed=14, pa=0, alpha=0.01)
+        _, score = s.solve(
+            dict(
+                lb=[0.0],
+                ub=[1.6 * scale],
+                minmax="min",
+                fit_func=lambda x: points.append(x[0] / scale) or x[0],
+            )
+        )
+        return points, score / scale
+
+    ref, best = trace(1.0)
+    with np.errstate(all="raise"):
+        points, score = trace(1e308)
+    np.testing.assert_allclose(points, ref, rtol=1e-14)
+    assert score == pytest.approx(best) and score > 0
+
+
+def test_cuckoo_extreme_products_keep_sign_and_zero():
+    from unittest.mock import Mock
+
+    for alpha, k, best, expected in [
+        (1e-200, 1e-200, -8e307, 8e-93),
+        (1e300, 1.0, -1e-320, 1e-320 * 1e300),
+        (1e308, 1.0, -8e307, 8e307),
+        (0.0, 1.0, -8e307, 0.0),
+    ]:
+        for sign in (-1, 1):
+            solver = hp.CS(population_size=1, seed=0, alpha=alpha, k=k)
+            solver.initialize(
+                dict(lb=[-8e307], ub=[8e307], minmax="min", fit_func=lambda x: x[0])
+            )
+            solver.best_solution[:] = best
+            solver.rng = Mock()
+            solver.rng.normal.side_effect = [
+                np.array([sign / 0.6965745025576968]),
+                np.array([1.0]),
+            ]
+            with np.errstate(all="raise"):
+                actual = solver._levy_flight(np.zeros(1))[0]
+            assert actual == pytest.approx(sign * expected, rel=1e-12, abs=0)

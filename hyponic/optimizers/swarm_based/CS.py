@@ -1,4 +1,4 @@
-from math import gamma, pi, sin
+from math import frexp, gamma, pi, sin
 
 import numpy as np
 
@@ -110,24 +110,37 @@ class CS(PopulationOptimizer):
         self.pa = nonnegative(self.pa, "pa")
         if self.pa > 1:
             raise ValueError("pa must be in [0, 1]")
-        self._scale = nonnegative(self.alpha, "alpha") * nonnegative(self.k, "k")
-        if not np.isfinite(self._scale):
+        alpha = nonnegative(self.alpha, "alpha")
+        k = nonnegative(self.k, "k")
+        if not np.isfinite(alpha * k):
             raise ValueError("alpha * k must be finite")
+        a, pa = frexp(alpha)
+        b, pb = frexp(k)
+        self._mantissa, self._exponent = a * b, pa + pb
 
     def _levy_flight(self, x):
-        if not self._scale:
+        if not self._mantissa:
             return x.copy()
         delta = x - self.best_solution
+        factor = self._mantissa
         if not np.any(delta):
-            # A record nest (including a singleton) still needs room to explore.
-            delta = self.intervals * 0.1
+            # Keep even a subnormal interval intact until the final scaling.
+            delta = self.intervals
+            factor *= 0.1
         u = self.rng.normal(size=self.dimensions) * _SIGMA
         v = np.maximum(
             np.abs(self.rng.normal(size=self.dimensions)), np.finfo(float).eps
         )
-        with np.errstate(over="ignore"):
-            step = u / v ** (1 / _BETA)
-            return np.clip(x + (step * delta) * self._scale, self.lb, self.ub)
+        # Multiply bounded mantissas first. Scaling an intermediate product
+        # can overflow or round to zero even when the final move fits.
+        step, step_power = np.frexp(u / v ** (1 / _BETA))
+        distance, distance_power = np.frexp(delta)
+        with np.errstate(over="ignore", under="ignore"):
+            move = np.ldexp(
+                step * distance * factor, step_power + distance_power + self._exponent
+            )
+            # An overflowing final move exceeds every allowed interval width.
+            return np.clip(x + move, self.lb, self.ub)
 
     def evolve(self, current_epoch):
         size = len(self.coords)
