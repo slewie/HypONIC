@@ -18,7 +18,7 @@ class CS(PopulationOptimizer):
     Cuckoo Search (CS) algorithm
 
     Hyperparameters:
-        + pa(float), default=0.25: probability of cuckoo's egg to be discovered
+        + pa(float), default=0.25: expected fraction of nests to replace per epoch
         + alpha(float), default=0.5: step size
         + k(float), default=1: Levy multiplication coefficient
 
@@ -67,11 +67,11 @@ class CS(PopulationOptimizer):
         :param population_size: number of individuals in the population
         :param minmax: 'min' or 'max', depending on whether the problem is a minimization or maximization problem
         :param verbose: whether to print the progress, default is False
-        :param mode: 'single' or 'multithread', depending on whether to use multithreading or not
-        :param n_workers: number of workers to use in multithreading mode
+        :param mode: 'single' or 'multithread', both execute sequentially
+        :param n_workers: positive worker count accepted for compatibility only
         :param early_stopping: number of epochs to wait before stopping the optimization process. If None, then early
         stopping is not used
-        :param pa: probability of cuckoo's egg to be discovered
+        :param pa: expected fraction of nests to replace per epoch
         :param alpha: step size
         :param k: Levy multiplication coefficient
         """

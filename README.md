@@ -238,7 +238,7 @@ is active. For repeated random draws set `replace=True` and `unique=False`.
 
 ## Reproducible runs
 
-PSO, IWPSO, GA and Random accept a local random seed and a limit on objective calls.
+All built-in numeric solvers accept a local random seed and a limit on objective calls.
 The finite search policies accept both options through `Study` and `minimize`.
 
 ```python
@@ -260,10 +260,9 @@ truncates the initial or final batch. The epoch limit and early stopping can
 end the search sooner. An initialization-only run has no epoch entries.
 
 Low-level `solve` and model search evaluate objectives sequentially.
-PSO, IWPSO, GA and Random accept `mode="multithread"` and positive
-`n_workers` for compatibility and create no worker threads. In this mode
-the experimental SA, ABC, ACO, CS and GWO use a thread pool only to draw
-initial coordinates.
+The built-in numeric solvers accept `mode="multithread"` and positive
+`n_workers` for compatibility. They draw initial points in a single array
+and create no worker threads.
 
 ### Objective and results
 
@@ -281,7 +280,7 @@ solution getters return `None`. Reading results never calls the objective.
 
 Save `history = solver.history` after a successful run. Its best-point getters
 keep that run's results when you reuse the solver, even with no completed epochs.
-If a later batch has no finite score, the global record survives. Both current
+If the current population has no finite score, the global record survives. Both current
 best getters return `None`, `history.get_current_best()` returns `(None, None)`,
 and the current point and score arrays contain `NaN` for that epoch.
 History contains only completed epochs, including after an objective raises.
@@ -417,11 +416,29 @@ assert median_absolute_error([1, 4], [2, 5]) == 1
 
 ## Experimental optimizers
 
-SA, ABC, ACO, CS and GWO are experimental. They track the best evaluation
-across the whole run, including initialization, and support both objective
-directions. The current record refers to the surviving population. These
-optimizers use NumPy's global RNG and accept an epoch limit. For a local
-seed or an evaluation budget choose PSO, IWPSO, GA or Random.
+SA, ABC, ACO, CS and GWO support direct `solve` and model selection with
+`HypONIC`. Pass the class as `optimizer=hp.GWO` for model selection. These
+five methods are experimental and unavailable in `Study` and `minimize`.
+
+```python
+import hyponic as hp
+
+solver = hp.GWO(population_size=8, epoch=10, max_evals=37, seed=7)
+point, score = solver.solve({
+    "lb": [-5, -5], "ub": [5, 5], "minmax": "min",
+    "fit_func": lambda x: (x[0] - 1)**2 + (x[1] + 2)**2,
+})
+assert solver.n_evals == 37
+print(point, score)
+```
+
+The global best includes initialization and all later evaluations. The
+current best describes the surviving population. A budget can interrupt an
+epoch partway through a group of scouts or replacement nests. Compare
+solvers by actual calls when each evaluation has the same cost.
+
+See the [algorithm variants and limitations](https://github.com/slewie/HypONIC/blob/main/docs/experimental-optimizers.md)
+and [paired results against Random](https://github.com/slewie/HypONIC/tree/main/benchmarks/legacy).
 
 ## Examples and checks
 
