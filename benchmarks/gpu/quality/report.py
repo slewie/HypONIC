@@ -2,17 +2,17 @@
 
 import argparse
 from pathlib import Path
-from statistics import median
+from statistics import mean, median
 
 from . import protocol as p
 from . import workload as w
 from .analysis import (
     capped,
     comparison,
-    crossover,
     eligible,
     leave_one_out,
     load,
+    projection,
     stats,
     summary,
     timely,
@@ -72,6 +72,41 @@ def stability(sessions, scores):
                 lines.append(
                     f"| {size} | {s['session']} | {key} | {reached}/{len(runs)} | {hits} | {cost:.2f} | {full:.2f} |"
                 )
+    return lines
+
+
+def costs(sessions, scores):
+    lines = [
+        "",
+        "### When does compilation pay for itself?",
+        "",
+        "For N full searches, charge N times the estimated warm duration",
+        "plus positive first-use excess over that duration. Subtract the",
+        "alternative's own startup when comparing costs. Compiler callbacks",
+        "are already included. Compare against the faster warm alternative",
+        "under each estimator. Round up to the first whole search at parity.",
+        "A dash means no steady saving. This assumes one reusable set of",
+        "graphs and stable runtimes. It ignores target attainment.",
+        "",
+        "The original projection uses medians. Means estimate cumulative",
+        "cost including slower runs. Savings in seconds at 1,000 full searches",
+        "favor compiled when positive. Ranges omit one warm block at a time",
+        "and keep the same cold observations. Each session has just one",
+        "first use per method. These scenarios carry no confidence bounds.",
+        "",
+        "| Panel | Session | Warm estimate | Alternative | Searches to parity | Saved at 1,000 (s) | Omit one block (s) |",
+        "|---|---:|---|---|---:|---:|---:|",
+    ]
+    methods = summary(sessions, scores)
+    for s in sessions:
+        key = s["size"], s["session"]
+        reduced = list(leave_one_out(s, scores))
+        for estimator in (median, mean):
+            other, n, net = projection(methods[key], estimator)
+            estimates = [projection(m, estimator)[2] for m in reduced]
+            lines.append(
+                f"| {key[0]} | {key[1]} | {estimator.__name__} | {other} | {n or '—'} | {net:+.3f} | {min(estimates):+.3f} to {max(estimates):+.3f} |"
+            )
     return lines
 
 
@@ -148,30 +183,13 @@ def table(sessions, holdout, scores, host):
         "| Panel | Session | Method | First | Compiler | Warm full | Timely | Capped | Adjusted | Test |",
         "|---|---:|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
-    payback = []
     for (size, session), methods in summary(sessions, scores).items():
         for name, a in methods.items():
             lines.append(
                 f"| {size} | {session} | {name} | {a['cold']:.2f} | {a['compiler']:.2f} | {a['full']:.2f} | {a['hits']}/{a['n']} | {a['time']:.2f} | {a['adjusted']:.2f} | {a['test']:.1f} |"
             )
-        other, count = crossover(methods)
-        payback.append(
-            f"| {size} | {session} | {other} | {count if count else 'no steady saving'} |"
-        )
     lines += [
-        "",
-        "### When does compilation pay for itself?",
-        "",
-        "Compare total cost for N full runs as startup excess plus N times",
-        "the warm median. Use the faster warm alternative. Round up the",
-        "difference in startup excess divided by the steady saving. This",
-        "projection assumes stable medians and one cached shape. It ignores",
-        "target attainment and cannot establish a time-to-quality benefit.",
-        "",
-        "| Panel | Session | Alternative | Full searches to parity |",
-        "|---|---:|---|---:|",
-        *payback,
-        "",
+        *costs(sessions, scores),
         *stability(sessions, scores),
         "",
         "## Within-block differences",

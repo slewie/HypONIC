@@ -79,19 +79,30 @@ searches per session. Test is mean final test loss.
 
 ### When does compilation pay for itself?
 
-Compare total cost for N full runs as startup excess plus N times
-the warm median. Use the faster warm alternative. Round up the
-difference in startup excess divided by the steady saving. This
-projection assumes stable medians and one cached shape. It ignores
-target attainment and cannot establish a time-to-quality benefit.
+For N full searches, charge N times the estimated warm duration
+plus positive first-use excess over that duration. Subtract the
+alternative's own startup when comparing costs. Compiler callbacks
+are already included. Compare against the faster warm alternative
+under each estimator. Round up to the first whole search at parity.
+A dash means no steady saving. This assumes one reusable set of
+graphs and stable runtimes. It ignores target attainment.
 
-| Panel | Session | Alternative | Full searches to parity |
-|---|---:|---|---:|
-| arc | 0 | numpy | no steady saving |
-| arc | 1 | numpy | no steady saving |
-| pool | 0 | numpy | 1305 |
-| pool | 1 | numpy | 662 |
+The original projection uses medians. Means estimate cumulative
+cost including slower runs. Savings in seconds at 1,000 full searches
+favor compiled when positive. Ranges omit one warm block at a time
+and keep the same cold observations. Each session has just one
+first use per method. These scenarios carry no confidence bounds.
 
+| Panel | Session | Warm estimate | Alternative | Searches to parity | Saved at 1,000 (s) | Omit one block (s) |
+|---|---:|---|---|---:|---:|---:|
+| arc | 0 | median | numpy | — | -22.945 | -23.193 to -22.697 |
+| arc | 0 | mean | numpy | — | -22.835 | -23.278 to -22.382 |
+| arc | 1 | median | numpy | — | -17.792 | -18.123 to -17.460 |
+| arc | 1 | mean | numpy | — | -18.147 | -18.372 to -17.905 |
+| pool | 0 | median | numpy | 1305 | -2.229 | -2.554 to -1.905 |
+| pool | 0 | mean | numpy | 1337 | -2.404 | -3.243 to -1.315 |
+| pool | 1 | median | numpy | 662 | +4.950 | +4.534 to +5.366 |
+| pool | 1 | mean | numpy | 861 | +1.565 | +0.274 to +4.035 |
 
 ## What drove the deadline result?
 

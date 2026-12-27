@@ -48,6 +48,7 @@ def summary(sessions, scores):
             methods[name] = dict(
                 **warm,
                 cold=cold["ms"],
+                full_runs=[r["ms"] for r in runs],
                 compiler=sum(cold["compiler_ms"]),
                 startup=startup,
                 adjusted=warm["time"] + startup / p.REUSE,
@@ -72,6 +73,20 @@ def crossover(methods):
     saving = alt["full"] - compiled["full"]
     extra = compiled["startup"] - alt["startup"]
     return other, max(1, ceil(extra / saving)) if saving > 0 else None
+
+
+def projection(methods, estimator):
+    """Charge each alternative its own positive first-use excess exactly once."""
+    costs = {}
+    for name, row in methods.items():
+        typical = estimator(row["full_runs"])
+        costs[name] = dict(full=typical, startup=max(0, row["cold"] - typical))
+    alt, n = crossover(costs)
+
+    def total(method):
+        return costs[method]["startup"] + p.REUSE * costs[method]["full"]
+
+    return alt, n, (total(alt) - total("compiled")) / 1000
 
 
 def load(directory=DATA):

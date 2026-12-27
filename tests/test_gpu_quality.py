@@ -235,3 +235,27 @@ def test_one_complete_block_can_change_the_screen():
     assert all(m["compiled"]["cold"] == all_rows["compiled"]["cold"] for m in reduced)
     assert analysis.comparison("pool", all_rows["numpy"], all_rows["eager"])[-1]
     assert analysis.comparison("pool", reduced[4]["numpy"], reduced[4]["eager"])[0] < 0
+
+
+def test_projected_cost_includes_both_first_uses_once():
+    from statistics import mean
+
+    methods = {
+        "numpy": dict(cold=20, full_runs=[8, 8, 8]),
+        "eager": dict(cold=100, full_runs=[10, 10, 10]),
+        "compiled": dict(cold=33, full_runs=[5, 5, 20]),
+    }
+    # The full-use costs by median are 12+8N and 28+5N.
+    assert analysis.projection(methods, median) == ("numpy", 6, 2.984)
+    assert analysis.projection(methods, mean) == ("numpy", None, -2.011)
+
+
+def test_archive_payback_sensitivity():
+    s, _, _, scores = analysis.load()
+    from statistics import mean
+
+    methods = analysis.summary(s, scores)
+    for sid, by_med, by_mean in [(0, 1305, 1337), (1, 662, 861)]:
+        assert analysis.projection(methods["pool", sid], median)[1] == by_med
+        assert analysis.projection(methods["pool", sid], mean)[1] == by_mean
+        assert analysis.projection(methods["arc", sid], mean)[1] is None
