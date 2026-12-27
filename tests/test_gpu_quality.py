@@ -259,3 +259,39 @@ def test_archive_payback_sensitivity():
         assert analysis.projection(methods["pool", sid], median)[1] == by_med
         assert analysis.projection(methods["pool", sid], mean)[1] == by_mean
         assert analysis.projection(methods["arc", sid], mean)[1] is None
+
+
+def test_exact_cost_parity_includes_equality():
+    methods = {
+        "numpy": dict(full=17.3, startup=0),
+        "eager": dict(full=25, startup=1),
+        "compiled": dict(full=17.1, startup=10000),
+    }
+    assert analysis.crossover(methods) == ("numpy", 50000)
+    methods["compiled"]["startup"] += 0.000001
+    assert analysis.crossover(methods) == ("numpy", 50001)
+
+
+def test_payback_is_the_first_affordable_search():
+    from fractions import Fraction
+    from statistics import mean
+
+    sessions, _, _, scores = analysis.load()
+    for methods in analysis.summary(sessions, scores).values():
+        for estimator in (mean, median):
+            alt, count, _ = analysis.projection(methods, estimator)
+
+            def cost(name, n):
+                row = methods[name]
+                durations = [round(t * 10**6) for t in row["full_runs"]]
+                durations.sort()
+                warm = (
+                    Fraction(sum(durations), len(durations))
+                    if estimator == mean
+                    else Fraction(sum(durations[2:4]), 2)
+                )
+                return max(round(row["cold"] * 10**6), warm) + (n - 1) * warm
+
+            if count is not None:
+                assert cost("compiled", count) <= cost(alt, count)
+                assert count == 1 or cost("compiled", count - 1) > cost(alt, count - 1)

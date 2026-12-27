@@ -1,5 +1,6 @@
 """Descriptive summaries. One observation per search, including every miss."""
 
+from fractions import Fraction
 from math import ceil
 from statistics import mean, median
 
@@ -66,12 +67,17 @@ def leave_one_out(session, scores):
         yield summary([reduced], scores)[session["size"], session["session"]]
 
 
+def exact(ms):
+    """Preserve decimal timer readings and nonintegral medians or means."""
+    return Fraction(str(ms)) if isinstance(ms, float) else Fraction(ms)
+
+
 def crossover(methods):
     """Minimum full searches at cost parity against the faster warm alternative."""
     other = min(("numpy", "eager"), key=lambda k: methods[k]["full"])
     alt, compiled = methods[other], methods["compiled"]
-    saving = alt["full"] - compiled["full"]
-    extra = compiled["startup"] - alt["startup"]
+    saving = exact(alt["full"]) - exact(compiled["full"])
+    extra = exact(compiled["startup"]) - exact(alt["startup"])
     return other, max(1, ceil(extra / saving)) if saving > 0 else None
 
 
@@ -79,14 +85,14 @@ def projection(methods, estimator):
     """Charge each alternative its own positive first-use excess exactly once."""
     costs = {}
     for name, row in methods.items():
-        typical = estimator(row["full_runs"])
-        costs[name] = dict(full=typical, startup=max(0, row["cold"] - typical))
+        typical = estimator([exact(t) for t in row["full_runs"]])
+        costs[name] = dict(full=typical, startup=max(0, exact(row["cold"]) - typical))
     alt, n = crossover(costs)
 
     def total(method):
         return costs[method]["startup"] + p.REUSE * costs[method]["full"]
 
-    return alt, n, (total(alt) - total("compiled")) / 1000
+    return alt, n, float((total(alt) - total("compiled")) / 1000)
 
 
 def load(directory=DATA):
