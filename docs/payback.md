@@ -186,3 +186,44 @@ search = optuna_receipts(json.loads(Path("trials.json").read_text(encoding="utf-
 The converters preserve executor charges. Include any separately measured
 coordination cost once under a fresh search ID for serial billing. If
 pricing a parallel interval, use the measured elapsed time instead.
+
+
+## Checks against recorded workloads
+
+[Regression tests](../tests/test_payback_archives.py) reconstruct the
+following costs from the archived runs. The selected configurations and
+the host are fixed. Varying the projected volume does not measure new
+performance.
+
+| Workload | Included in the comparison | Result |
+| --- | --- | --- |
+| [SmolLM2](../benchmarks/discrete/transfer.md) | 20 recorded search calls, offline checks excluded | At 800 MiB, 62,797 ms of search saves 4.644 ms per request. The first strict saving is at 13,523 requests. |
+| [CPU retrieval](../benchmarks/noisy/results.md) | Evaluation work and coordinator time. Independent checks excluded | At 20 calls, the lowest mean total changes from baseline to local at 81 requests and to TPE at 568. With a separate 36-call budget, grid takes over at 433. |
+| [Concurrent orders](../benchmarks/llama_cpp/payback/data/results.md) | Setup, coordination, eight launches and their journal time. Shared calibration and acceptance excluded | Over ten windows, skipping costs 1,541.60 s on average. Deploying the local pick would cost 1,483.92 s. Keeping the original after search costs 1,578.54 s. |
+
+In retrieval, each method has three starts in each of 28 blocks, except
+for the single grid path and the baseline. The median individual threshold
+for local search is **74**. To find the cheapest method at a fixed volume,
+average the totals for each method at that volume. This gives **81** for
+the first change. The two statistics answer different questions.
+
+In concurrent serving, keep all six paired blocks. The strict thresholds
+in restart windows are shown below. The archived report counts equality
+as recovery. The strict calculation here gives the same finite thresholds
+on these observations.
+
+| Reference | Block 0 | 1 | 2 | 3 | 4 | 5 | Losses at 10 windows |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Primary | Never | 20 | 4 | 4 | 3 | 3 | 2/6 |
+| Control | Never | 3 | 3 | 12 | 11 | 3 | 3/6 |
+
+The mean paired savings are 3.60% and 2.76%. Both miss the recorded
+minimum of about 8.10%. The rule also requires positive savings in every
+block and a mean above that minimum after omitting any one block. Pass
+`allow_switch=False` for this decision. The 36.947 s spent searching
+remains in the price of keeping the original.
+
+Setting the search price to zero while keeping every other observation
+fixed raises the means to 6.00% and 5.18%. That change describes a
+different cost assumption. It gives no estimate of timing uncertainty.
+The six blocks reuse one selected configuration.
