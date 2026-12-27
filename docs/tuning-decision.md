@@ -21,6 +21,10 @@ for search and verification. For one request, keeping A costs 35 ms and
 loses 32 ms against skipping. The unused 41 ms deployment is shown only
 as an alternative.
 
+For a structured result from existing trials, see
+[pricing a fixed choice](payback.md). The same calculation powers the
+serial comparisons here.
+
 ## Use your own observations
 
 Copy [decision_ledger.csv](../examples/decision_ledger.csv) to `my-run.csv`.

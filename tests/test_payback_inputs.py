@@ -148,3 +148,12 @@ def test_export_requires_billing_facts_and_completed_states():
     for state in ("WAITING", "RUNNING"):
         with pytest.raises(ValueError, match="finished"):
             optuna_receipts([{**r, "state": state}])
+
+
+def test_wrong_input_shape_identifies_the_required_conversion():
+    with pytest.raises(ValueError, match="Receipt"):
+        account([{"cost": 6}], unit="ms", switch=0)
+    with pytest.raises(ValueError, match="Bill"):
+        project(manual(), Check(3, "ms"), Check(1, "ms"), 5)
+    with pytest.raises(ValueError, match="user_attrs"):
+        optuna_receipts({"number": 0, "state": "COMPLETE"})

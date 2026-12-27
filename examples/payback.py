@@ -59,11 +59,13 @@ def account(receipts, *, unit, switch, parallel=False, search_elapsed=None):
     seen = {}
     longest = 0
     for row in receipts:
+        if not isinstance(row, Receipt):
+            raise ValueError("Supply Receipt objects with confirmed costs and units")
         key = row.key
         _label(key, "receipt ID")
         if row.unit != unit:
             raise ValueError(f"{key}: expected unit {unit}")
-        if row.stage not in totals:
+        if not isinstance(row.stage, str) or row.stage not in totals:
             raise ValueError(f"{key}: invalid stage")
         if row.status in ("unknown", "pending") or row.cost is None:
             raise ValueError(f"{key}: reconcile unconfirmed charge before pricing")
@@ -147,6 +149,8 @@ def project(bill, baseline, candidate, volume, *, allow_switch=True):
     None means no such setting. Only pass a different setting as candidate.
     Break-even fields describe strict cost savings, independent of policy.
     """
+    if not isinstance(bill, Bill):
+        raise ValueError("Supply a Bill or use account() to total the receipts")
     volume = integer(volume, "volume", 1)
     if type(allow_switch) is not bool:
         raise ValueError("Specify allow_switch as a boolean")

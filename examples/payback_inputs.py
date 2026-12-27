@@ -76,9 +76,13 @@ def optuna_receipts(rows):
     states = {"COMPLETE": "completed", "FAIL": "failed", "PRUNED": "pruned"}
     result = []
     for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError(
+                "Supply exported records with number, state and user_attrs"
+            )
         key = f"trial-{integer(row.get('number'), 'trial number')}"
         state = row.get("state")
-        if state not in states:
+        if not isinstance(state, str) or state not in states:
             raise ValueError(f"{key}: expected a finished trial")
         attrs = row.get("user_attrs")
         if not isinstance(attrs, dict) or type(attrs.get("dispatched")) is not bool:

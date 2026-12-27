@@ -1,5 +1,9 @@
 # Pricing a fixed choice
 
+Run `python -m examples.payback_inputs` from the repository root to
+[try a recorded search](#convert-an-existing-search). For verified totals
+only, start with [a single projection](#read-a-projection).
+
 The same two decisions arise in the [small ledger](decision-ledger.md)
 and in recorded searches. Before tuning, compare the cost of running the
 baseline with the entire procedure. Once the trials have been paid for,
@@ -57,7 +61,6 @@ A reusable example can carry those steps across sources. It cannot infer
 which charges were shared, reconstruct missing measurements, select an
 optimizer or determine whether the evidence is sufficient to deploy.
 
-
 ## Receipt rules
 
 Use one ledger per decision and globally unique string IDs within it.
@@ -81,7 +84,6 @@ the executor before calling `account`. A reservation is an upper bound.
   from search and verification. Use `Check(None, "ms", eligible=False)`
   for a failed check. Missing checks on eligible finalists must be
   collected before pricing. Cached search values provide no fresh evidence.
-
 
 ## Read a projection
 
@@ -113,7 +115,6 @@ threshold or recommendation. With two eligible options, `allow_switch=False`
 keeps the original setting even when deployment looks cheaper. The reported
 thresholds describe costs alone. The field `chosen` includes the paid bill
 and applies the switch rule.
-
 
 ## Convert an existing search
 
@@ -167,7 +168,11 @@ import json
 from pathlib import Path
 
 rows = [
-    dict(number=t.number, state=t.state.name, user_attrs=t.user_attrs)
+    dict(
+        number=t.number,
+        state=t.state.name,
+        user_attrs={k: t.user_attrs.get(k) for k in ("cost", "unit", "dispatched")},
+    )
     for t in study.get_trials()
 ]
 Path("trials.json").write_text(json.dumps(rows), encoding="utf-8")
@@ -183,10 +188,11 @@ from examples.payback_inputs import optuna_receipts
 search = optuna_receipts(json.loads(Path("trials.json").read_text(encoding="utf-8")))
 ```
 
-The converters preserve executor charges. Include any separately measured
+Check the number of receipts against the executor's ledger. An omitted
+row or a second payment with a fresh ID cannot be detected from the
+remaining records alone. The converters preserve executor charges. Include any separately measured
 coordination cost once under a fresh search ID for serial billing. If
 pricing a parallel interval, use the measured elapsed time instead.
-
 
 ## Checks against recorded workloads
 
@@ -227,3 +233,34 @@ Setting the search price to zero while keeping every other observation
 fixed raises the means to 6.00% and 5.18%. That change describes a
 different cost assumption. It gives no estimate of timing uncertainty.
 The six blocks reuse one selected configuration.
+
+## Run outside the repository
+
+These are source examples. The package exports and the journal schema
+are unchanged. From the checkout, install the matching revision with
+`python -m pip install .` for the Study example. Copy
+[`payback.py`](../examples/payback.py) and
+[`payback_inputs.py`](../examples/payback_inputs.py) to an `examples`
+directory in a separate working directory. From its parent run
+`python -m examples.payback_inputs`. The last line should report
+`17 requests | paid 24 ms | switch | total 49 ms | net vs skip 2 ms`.
+The manual and exported records need no installed optimizer.
+
+To check the Study path with one already recorded measurement, run this
+in the same directory. The value 100 is a selection score. The charge
+is 6 ms. Changing the horizon reuses the same bill and checks.
+
+```python
+import hyponic as hp
+from examples.payback import Check, account, project
+from examples.payback_inputs import study_receipts
+
+study = hp.Study({"size": [1]}, method="random", max_evals=1)
+trial, = study.ask()
+study.tell(trial.id, 100, cost=6)
+bill = account(study_receipts(study, unit="ms"), unit="ms", switch=0)
+a, b = Check(3, "ms"), Check(1, "ms")  # Offline checks excluded from billing.
+tie = project(bill, a, b, 3)
+assert tie.skip == tie.deploy
+assert project(bill, a, b, 4).whole_from == 4
+```

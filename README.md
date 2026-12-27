@@ -56,6 +56,12 @@ The [decision walkthrough](https://github.com/slewie/HypONIC/blob/main/docs/tuni
 shows how to price your own measurements and replay the memory and CPU
 retrieval examples at different request volumes.
 
+For an existing study or an Optuna export, run
+`python -m examples.payback_inputs` with the sample records. The
+[payback guide](https://github.com/slewie/HypONIC/blob/main/docs/payback.md)
+shows how to supply costs, check eligibility and change the projected
+volume without evaluating the objective again.
+
 ## Minimize a function
 
 ```python
