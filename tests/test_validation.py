@@ -178,8 +178,7 @@ def test_failed_validation_clears_previous_optimizer_results(algorithm):
     with pytest.raises(ValueError, match="alpah"):
         search.optimize({"alpah": [1]})
     assert search.n_fits_ == 0
-    if algorithm is not hp.SA:
-        assert search.optimizer.n_evals == 0
+    assert search.optimizer.n_evals == 0
     assert history.get_global_best()[1] == score
     assert search.optimizer.history is None
     assert search.optimizer.get_best_score() is None

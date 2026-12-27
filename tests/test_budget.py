@@ -40,7 +40,7 @@ def test_budget_includes_initial_and_partial_populations(algorithm, limit):
         assert solver.n_evals == len(log) == expected
 
 
-@pytest.mark.parametrize("algorithm", [PSO, IWPSO, GA])
+@pytest.mark.parametrize("algorithm", [PSO, IWPSO, GA, ABC, ACO, CS, SA, GWO])
 def test_seed_replays_each_solve_without_using_global_rng(algorithm):
     def trace(solver):
         points = []
@@ -53,17 +53,19 @@ def test_seed_replays_each_solve_without_using_global_rng(algorithm):
         assert solver.n_evals == len(points) == 12
         return np.array(points)
 
-    solver = algorithm(epoch=2, population_size=4, seed=43, mode="multithread")
+    solver = algorithm(
+        epoch=12, max_evals=12, population_size=4, seed=43, mode="multithread"
+    )
     np.random.seed(123)
     first = trace(solver)
     assert np.random.random() == np.random.RandomState(123).random()
     np.random.seed(456)
     np.testing.assert_array_equal(trace(solver), first)
     np.testing.assert_array_equal(
-        trace(algorithm(epoch=2, population_size=4, seed=43)), first
+        trace(algorithm(epoch=12, max_evals=12, population_size=4, seed=43)), first
     )
     assert not np.array_equal(
-        trace(algorithm(epoch=2, population_size=4, seed=44)), first
+        trace(algorithm(epoch=12, max_evals=12, population_size=4, seed=44)), first
     )
 
 
@@ -101,8 +103,41 @@ def test_invalid_options_fail_before_any_call(settings):
 
 
 @pytest.mark.parametrize("algorithm", [ABC, ACO, CS, GWO, SA])
-def test_unsupported_optimizers_reject_run_controls(algorithm):
-    with pytest.raises(ValueError, match="does not support"):
-        algorithm(max_evals=1).solve(
-            problem(lambda x: pytest.fail("unexpected evaluation"))
-        )
+def test_individual_updates_stop_at_the_exact_call_limit(algorithm):
+    for limit in (1, 3, 4, 5, 9, 13, 23):
+        solver = algorithm(epoch=23, population_size=4, max_evals=limit, seed=10)
+        values = []
+
+        def objective(x):
+            values.append(x.copy())
+            score = x @ x
+            x.fill(np.nan)
+            return score
+
+        point, score = solver.solve(problem(objective))
+        assert solver.n_attempts == solver.n_evals == len(values) == limit
+        assert solver.n_failures == 0
+        assert score == min(x @ x for x in values) == point @ point
+        assert solver.history.get_global_best()[1] == score
+        assert bool(solver.history.epoch) == (limit > 4)
+        assert np.isfinite(solver.coords).all()
+
+
+@pytest.mark.parametrize("algorithm", [ABC, ACO, CS, GWO, SA])
+def test_individual_update_errors_and_reuse(algorithm):
+    solver = algorithm(population_size=3, seed=9, max_evals=5)
+    scores = iter([1, 2])
+    with pytest.raises(StopIteration):
+        solver.solve(problem(lambda x: next(scores)))
+    assert solver.n_evals == 3 and solver.n_failures == 1
+    assert solver.get_best_solution() is solver.get_best_score() is None
+    with pytest.raises(ValueError, match="No finite"):
+        solver.solve(problem(lambda x: np.nan))
+    assert solver.n_evals == solver.n_failures == 3
+    scores = iter([2**60 + 1, 2**60, np.inf, np.nan, -np.inf])
+    _, score = solver.solve(problem(lambda x: next(scores)))
+    assert score == 2**60 and solver.n_failures == 3
+    assert solver.n_evals == 5
+    with pytest.raises(RuntimeError, match="budget"):
+        solver._evaluate(solver.get_best_solution())
+    assert solver.n_attempts == 6 and solver.n_evals == 5

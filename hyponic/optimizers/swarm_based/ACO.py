@@ -1,6 +1,6 @@
-from hyponic.optimizers.population import PopulationOptimizer
-
 import numpy as np
+
+from hyponic.optimizers.population import PopulationOptimizer
 
 
 class ACO(PopulationOptimizer):
@@ -52,9 +52,14 @@ class ACO(PopulationOptimizer):
         mode: str = "single",
         n_workers: int = 4,
         early_stopping: int | None = None,
+        *,
+        seed=None,
+        max_evals=None,
         **kwargs,
     ):
         """
+        :param seed: local random seed, reset on each solve
+        :param max_evals: objective call limit, including initialization
         :param epoch: number of iterations
         :param population_size: number of individuals in the population
         :param minmax: 'min' or 'max', depending on whether the problem is a minimization or maximization problem
@@ -68,7 +73,13 @@ class ACO(PopulationOptimizer):
         :param rho: the pheromone evaporation rate
         :param q: the pheromone intensity
         """
-        super().__init__(population_size=population_size, minmax=minmax, **kwargs)
+        super().__init__(
+            population_size=population_size,
+            minmax=minmax,
+            seed=seed,
+            max_evals=max_evals,
+            **kwargs,
+        )
         self.epoch = epoch
         self.verbose = verbose
         self.mode = mode
@@ -100,16 +111,16 @@ class ACO(PopulationOptimizer):
         self._update_pheromone()
 
     def evolve(self, epoch):
-        population = np.empty_like(self.coords)
-        scores = np.empty_like(self.fitness)
-        for i in range(self.population_size):
-            ant = np.random.uniform(self.lb, self.ub)
+        population = self.coords.copy()
+        scores = self.fitness.copy()
+        for i in range(self._batch_size()):
+            ant = self.rng.uniform(self.lb, self.ub)
             for j in range(self.dimensions):
                 distance = np.abs(ant[j] - self.coords[:, j]) + 1e-6
                 weights = self.pheromone[:, j] ** self.alpha / distance**self.beta
                 total = weights.sum()
                 probs = weights / total if total else None
-                ant[j] = np.random.choice(self.coords[:, j], p=probs)
+                ant[j] = self.rng.choice(self.coords[:, j], p=probs)
             scores[i] = self._evaluate(ant)
             population[i] = ant
         self.coords = population

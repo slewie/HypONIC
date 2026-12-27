@@ -16,7 +16,7 @@ def test_best_pair_matches_call_log_in_both_directions(algorithm, size):
     solver = algorithm(epoch=4, population_size=size)
     for direction, choose in [("min", min), ("max", max)]:
         for seed in range(10):
-            np.random.seed(seed)
+            solver.seed = seed
             log = []
 
             def objective(x):
@@ -71,9 +71,12 @@ def test_negative_sklearn_scorer_selects_largest_value(algorithm):
         cv=3,
         optimizer=algorithm,
         population_size=4,
-        epoch=2,
+        epoch=5,
+        seed=17,
+        max_evals=7,
     )
     params, value = search.optimize({"constant": (0.0, 2.0)})
     assert value == max(search.cv_results_["mean_test_score"])
     assert params == search.cv_results_["params"][search.best_index_]
-    assert search.n_fits_ == 3 * len(search.cv_results_["params"])
+    assert search.n_fits_ == 3 * len(search.cv_results_["params"]) == 21
+    assert search.optimizer.n_evals == 7

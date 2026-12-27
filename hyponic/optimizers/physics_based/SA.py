@@ -1,6 +1,6 @@
-from hyponic.optimizers.population import PopulationOptimizer
-
 import numpy as np
+
+from hyponic.optimizers.population import PopulationOptimizer
 
 
 class SA(PopulationOptimizer):
@@ -37,9 +37,14 @@ class SA(PopulationOptimizer):
         mode: str = "single",
         n_workers: int = 4,
         early_stopping: int | None = None,
+        *,
+        seed=None,
+        max_evals=None,
         **kwargs,
     ):
         """
+        :param seed: local random seed, reset on each solve
+        :param max_evals: objective call limit, including initialization
         :param epoch: number of iterations
         :param population_size: number of individuals in the population
         :param minmax: 'min' or 'max', depending on whether the problem is a minimization or maximization problem
@@ -49,7 +54,13 @@ class SA(PopulationOptimizer):
         :param early_stopping: number of epochs to wait before stopping the optimization process. If None, then early
         stopping is not used
         """
-        super().__init__(population_size=population_size, minmax=minmax, **kwargs)
+        super().__init__(
+            population_size=population_size,
+            minmax=minmax,
+            seed=seed,
+            max_evals=max_evals,
+            **kwargs,
+        )
         self.epoch = epoch
         self.verbose = verbose
         self.mode = mode
@@ -58,15 +69,15 @@ class SA(PopulationOptimizer):
 
     def evolve(self, current_epoch):
         temperature = max(0.01, 1 - current_epoch / self.epoch)
-        steps = np.random.uniform(-0.1, 0.1, self.coords.shape) * self.intervals
+        steps = self.rng.uniform(-0.1, 0.1, self.coords.shape) * self.intervals
         candidates = np.clip(self.coords + temperature * steps, self.lb, self.ub)
-        for i, candidate in enumerate(candidates):
+        for i, candidate in enumerate(candidates[: self._batch_size()]):
             score = self._evaluate(candidate)
             previous = self.fitness[i]
             if (
-                self._better(score, previous)
+                self._is_better(score, previous)
                 or score == previous
-                or (np.random.random() < np.exp(-abs(score - previous) / temperature))
+                or (self.rng.random() < np.exp(-abs(score - previous) / temperature))
             ):
                 self.coords[i] = candidate
                 self.fitness[i] = score

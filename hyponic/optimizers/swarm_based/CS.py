@@ -1,6 +1,6 @@
-from hyponic.optimizers.population import PopulationOptimizer
-
 import numpy as np
+
+from hyponic.optimizers.population import PopulationOptimizer
 
 
 class CS(PopulationOptimizer):
@@ -45,9 +45,14 @@ class CS(PopulationOptimizer):
         mode: str = "single",
         n_workers: int = 4,
         early_stopping: int | None = None,
+        *,
+        seed=None,
+        max_evals=None,
         **kwargs,
     ):
         """
+        :param seed: local random seed, reset on each solve
+        :param max_evals: objective call limit, including initialization
         :param epoch: number of iterations
         :param population_size: number of individuals in the population
         :param minmax: 'min' or 'max', depending on whether the problem is a minimization or maximization problem
@@ -60,7 +65,13 @@ class CS(PopulationOptimizer):
         :param alpha: step size
         :param k: Levy multiplication coefficient
         """
-        super().__init__(population_size=population_size, minmax=minmax, **kwargs)
+        super().__init__(
+            population_size=population_size,
+            minmax=minmax,
+            seed=seed,
+            max_evals=max_evals,
+            **kwargs,
+        )
         self.epoch = epoch
         self.verbose = verbose
         self.mode = mode
@@ -72,6 +83,13 @@ class CS(PopulationOptimizer):
         self.k = k
 
         self.cuckoo_coords = None
+
+    def _epoch_limit(self):
+        # Even a single cuckoo flight can constitute a full epoch.
+        if self._run_limit is None:
+            return self.epoch
+        remaining = max(0, self._run_limit - self.population_size)
+        return min(self.epoch, remaining)
 
     def _before_initialization(self):
         super()._before_initialization()
@@ -90,20 +108,20 @@ class CS(PopulationOptimizer):
     def initialize(self, problem_dict):
         super().initialize(problem_dict)
 
-        self.cuckoo_coords = np.random.uniform(self.lb, self.ub, self.dimensions)
+        self.cuckoo_coords = self.rng.uniform(self.lb, self.ub, self.dimensions)
 
     def _levy_flight(self, x):
-        u = np.random.normal(size=self.dimensions)
-        v = np.maximum(np.abs(np.random.normal(size=self.dimensions)), 1e-12)
+        u = self.rng.normal(size=self.dimensions)
+        v = np.maximum(np.abs(self.rng.normal(size=self.dimensions)), 1e-12)
         return x + self.alpha * self.k * u / v ** (1 / 1.5) * (self.best_solution - x)
 
     def evolve(self, current_epoch):
         self.cuckoo_coords = np.clip(
             self._levy_flight(self.cuckoo_coords), self.lb, self.ub
         )
-        nest = np.random.randint(self.population_size)
+        nest = self.rng.integers(self.population_size)
         score = self._evaluate(self.cuckoo_coords)
-        if self._better(score, self.fitness[nest]):
+        if self._is_better(score, self.fitness[nest]):
             self.coords[nest] = self.cuckoo_coords
             self.fitness[nest] = score
 
@@ -111,6 +129,6 @@ class CS(PopulationOptimizer):
         if count:
             order = np.argsort(self.fitness)
             worst = order[-count:] if self.minmax == "min" else order[:count]
-            for i in worst:
-                self.coords[i] = np.random.uniform(self.lb, self.ub)
+            for i in worst[: self._batch_size()]:
+                self.coords[i] = self.rng.uniform(self.lb, self.ub)
                 self.fitness[i] = self._evaluate(self.coords[i])

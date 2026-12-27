@@ -1,6 +1,6 @@
-from hyponic.optimizers.population import PopulationOptimizer
-
 import numpy as np
+
+from hyponic.optimizers.population import PopulationOptimizer
 
 
 class GWO(PopulationOptimizer):
@@ -37,9 +37,14 @@ class GWO(PopulationOptimizer):
         mode: str = "single",
         n_workers: int = 4,
         early_stopping: int | None = None,
+        *,
+        seed=None,
+        max_evals=None,
         **kwargs,
     ):
         """
+        :param seed: local random seed, reset on each solve
+        :param max_evals: objective call limit, including initialization
         :param epoch: number of iterations
         :param population_size: number of individuals in the population
         :param minmax: 'min' or 'max', depending on whether the problem is a minimization or maximization problem
@@ -49,7 +54,13 @@ class GWO(PopulationOptimizer):
         :param early_stopping: number of epochs to wait before stopping the optimization process. If None, then early
         stopping is not used
         """
-        super().__init__(population_size=population_size, minmax=minmax, **kwargs)
+        super().__init__(
+            population_size=population_size,
+            minmax=minmax,
+            seed=seed,
+            max_evals=max_evals,
+            **kwargs,
+        )
         self.epoch = epoch
         self.verbose = verbose
         self.mode = mode
@@ -59,18 +70,18 @@ class GWO(PopulationOptimizer):
     def evolve(self, current_epoch):
         a = 2 - current_epoch * (2 / self.epoch)
 
-        for i in range(self.population_size):
-            r1 = np.random.rand()
-            r2 = np.random.rand()
+        for i in range(self._batch_size()):
+            r1 = self.rng.random()
+            r2 = self.rng.random()
             A = 2 * a * r1 - a
             C = 2 * r2
 
             D = np.abs(
-                C * self.coords[np.random.randint(0, self.population_size)]
-                - self.coords[np.random.randint(0, self.population_size)]
+                C * self.coords[self.rng.integers(0, self.population_size)]
+                - self.coords[self.rng.integers(0, self.population_size)]
             )
             coords_new = np.clip(self.coords[i] + A * D, self.lb, self.ub)
             fitness_new = self._evaluate(coords_new)
-            if self._better(fitness_new, self.fitness[i]):
+            if self._is_better(fitness_new, self.fitness[i]):
                 self.coords[i] = coords_new
                 self.fitness[i] = fitness_new
