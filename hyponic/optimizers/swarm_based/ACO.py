@@ -3,6 +3,16 @@ import numpy as np
 from hyponic.optimizers.population import PopulationOptimizer, nonnegative
 
 
+def _relative_logs(values):
+    """Log weights relative to the maximum, including nearly equal trails."""
+    peak = values.max()
+    close = values >= peak * 0.5
+    logs = np.empty(len(values))
+    logs[close] = np.log1p((values[close] - peak) / peak)
+    logs[~close] = np.log(values[~close]) - np.log(peak)
+    return logs
+
+
 class ACO(PopulationOptimizer):
     """
     Continuous ant search with a ranked archive and coordinate pheromones.
@@ -115,18 +125,22 @@ class ACO(PopulationOptimizer):
         self.pheromone = (1 - self.rho) * self.pheromone + self.rho * deposit
 
     def _probabilities(self, trail, ranks):
-        # Normalize the exponents before combining logs. Reapply the scale
-        # only after centering, so even extreme preferences have a winner.
         mask = ranks > 0
         use_trail = self.alpha > 0 and np.any(trail[mask] > 0)
         if use_trail:
             mask &= trail > 0
-        scale = max(1, self.alpha, self.beta)
-        logits = (self.beta / scale) * np.log(ranks[mask])
-        if use_trail:
-            logits += (self.alpha / scale) * np.log(trail[mask])
+        # A common factor cancels before weighting. Otherwise an extreme
+        # exponent on a constant trail can erase all differences in rank.
+        rank = ranks[mask]
+        tau = trail[mask]
+        alpha = self.alpha if use_trail and np.ptp(tau) else 0.0
+        beta = self.beta if np.ptp(rank) else 0.0
+        scale = max(1, alpha, beta)
         weights = np.zeros(len(ranks))
         with np.errstate(over="ignore", under="ignore"):
+            logits = (beta / scale) * _relative_logs(rank)
+            if alpha:
+                logits += (alpha / scale) * _relative_logs(tau)
             weights[mask] = np.exp((logits - logits.max()) * scale)
             return weights / weights.sum()
 

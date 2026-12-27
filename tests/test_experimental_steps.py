@@ -248,3 +248,30 @@ def test_annealing_mixed_gap_changes_the_selected_point(direction, sign):
         solver.rng.random.return_value = np.nextafter(exp(-gap), 0)
         assert solver._accept_move(sign * score, sign * previous, 1)
     assert not solver._accept_move(sign * 10**500, sign * 0.5, 1)
+
+
+def test_ant_common_factors_cancel_before_exponentiation():
+    with np.errstate(all="raise"):
+        for trail, rank, alpha, beta in [
+            ([0.5, 0.5], [1.0, 2.0], 1e308, 1),
+            ([1.0, 2.0], [2.0, 2.0], 1, 1e308),
+            ([0.0, 0.0], [1.0, 2.0], 1e308, 1),
+        ]:
+            solver = hp.ACO(alpha=alpha, beta=beta)
+            p = solver._probabilities(np.array(trail + [3.0]), np.array(rank + [0.0]))
+            np.testing.assert_allclose(p, [1 / 3, 2 / 3, 0])
+        peak = 1e300
+        p = hp.ACO(alpha=1e18)._probabilities(
+            np.array([np.nextafter(peak, 0), peak]), np.ones(2)
+        )
+        assert p[0] < 1e-40 and p[1] == 1.0
+
+
+def test_constant_ant_trails_make_trajectory_independent_of_alpha():
+    def trace(alpha):
+        log = []
+        solver = hp.ACO(population_size=2, epoch=4, q=0, rho=0.5, alpha=alpha, seed=17)
+        solver.solve(problem(lambda x: log.append(x[0]) or x[0] ** 2))
+        return log
+
+    np.testing.assert_array_equal(trace(0.0), trace(1e18))
