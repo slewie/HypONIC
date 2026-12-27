@@ -97,7 +97,12 @@ def check(position, data):
         raise ValueError("Invalid position")
     if w.sum() == 0:
         w = np.ones_like(w)
-    switch = (w / w.sum()) @ pred >= 0.15
+    gain = (w / w.sum()) @ pred
+    switch = gain >= 0.15
+    # Normalizing can round exact threshold ties down by one ulp.
+    close = np.abs(gain - 0.15) <= 1e-14
+    if close.any():
+        switch[close] = w @ (pred[:, close] - 0.15) >= 0
     hits = np.where(switch, correct[:, 1], correct[:, 0]).sum()
     return dict(
         loss=int(20 * (len(switch) - hits) + 3 * switch.sum()),

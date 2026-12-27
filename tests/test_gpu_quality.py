@@ -5,8 +5,11 @@ from statistics import median
 import numpy as np
 import pytest
 
+from benchmarks.gpu.quality import evidence as e
 from benchmarks.gpu.quality import protocol as p
 from benchmarks.gpu.quality import workload as w
+from benchmarks.gpu.quality.diagnostics import parity
+from benchmarks.gpu.quality.engine import Engine
 
 pytestmark = pytest.mark.integration
 
@@ -53,3 +56,44 @@ def test_router_zero_vector_boundary_and_partial_batch():
     assert (
         w.loss(x, *w.inputs(data), np) == 3 * 35 + 20 * (35 - correct[:, 1].sum())
     ).all()
+
+    assert all(w.check(r, data)["strong"] == 35 for r in x)
+
+
+def test_reference_state_and_instrumentation():
+    rng = np.random.default_rng(42)
+    data = rng.uniform(-0.2, 0.5, (w.DIM, 306)), rng.integers(2, size=(306, 2))
+    engine = Engine("numpy")
+    for case in ("routing", "ties", "sphere"):
+        assert not any(parity(engine, data, case).values())
+    plain, trace, events = [
+        engine.measure(data, 99, mode) for mode in ("plain", "trace", "events")
+    ]
+    assert plain["position"] == trace["position"] == events["position"]
+    assert tuple(row[0] for row in trace["trace"]) == p.CHECKS
+    assert trace["trace"][-1][1:] == [trace["loss"], trace["ms"]]
+
+
+def test_common_tape_gate_and_profile():
+    data = e.read(e.DATA / "diagnostics.json")
+    assert e.profile(data) == (e.DATA / "profile.md").read_text(encoding="utf-8")
+    fields = data["results"]["pool-compiled"]["errors"]["routing"]
+    fields["values"] = 1e-14
+    with pytest.raises(ValueError, match="Numerical"):
+        e.gate(data)
+    fields["values"] = 0
+    fields["velocities"] = 2 * p.ATOL
+    with pytest.raises(ValueError, match="Numerical"):
+        e.gate(data)
+
+
+def test_memory_and_annotation_errors_block_timing():
+    data = e.read(e.DATA / "diagnostics.json")
+    run = data["results"]["arc-eager"]["passes"][0]
+    run["peak"] = p.MEMORY + 1
+    with pytest.raises(ValueError, match="peak"):
+        e.gate(data)
+    run["peak"] = p.MEMORY
+    run["activity"]["ms"] += 1
+    with pytest.raises(ValueError, match="double-counted"):
+        e.gate(data)

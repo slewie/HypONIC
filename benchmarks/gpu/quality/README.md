@@ -68,3 +68,35 @@ workspace and reduces the threshold mask with a matrix-vector product.
   accounts for at least 30% of full search time on both sizes. Its own
   acceptance criterion is at least 20% end-to-end over the faster PyTorch
   implementation on both sizes. Event intervals alone cannot qualify.
+
+
+## Numerical and instrumentation checks
+
+The [profile](data/profile.md) separates wall time, CUDA intervals and
+actual device activity. Each of three seeds gets three rotating passes
+per backend. Only the checkpoint pass matches the timed search. A fourth,
+profiled GPU replay records activity by launch scope. Exclude GPU user
+annotations, which would count nested kernels twice. Check the total
+against launches attributed through CPU scopes. The CPU memory replay
+uses tracemalloc. Device memory uses peak allocated bytes from PyTorch.
+Neither measures the footprint of the compiler or the entire process.
+
+Prepare [the public split](../../routerbench/README.md) under
+`build/routerbench`. Use the RouterBench environment with one BLAS
+thread for fitting. Keep the generated arrays local. The frozen hashes
+include FP64 predictions, so a change in the fitting environment may
+require a new pilot. The next steps use the [GPU environment](../README.md)
+and its thread settings, from the repository root.
+
+```bash
+python -m benchmarks.gpu.quality.workload prepare
+python -m benchmarks.gpu.quality.workload pilot
+# In the GPU environment
+python -m benchmarks.gpu.quality.cpu_pilot
+timeout 360 python -m benchmarks.gpu.quality.diagnostics build/gpu-quality/profile.json
+```
+
+Rebuild the archived table on CPU with
+`python -m benchmarks.gpu.quality.evidence`. Any failure in the numerical,
+memory or activity checks blocks timing. Keep failed attempts and their
+errors separate from completed comparisons.
