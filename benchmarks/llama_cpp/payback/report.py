@@ -1,13 +1,12 @@
 """Price frozen decisions on paired acceptance blocks. Offline by default."""
 
 import argparse
-import json
 from math import ceil
 from pathlib import Path
 from statistics import mean
 
 from . import acceptance as a
-from . import holdout
+from . import holdout, recovery
 from . import scenario as s
 from .observations import DATA, require
 
@@ -178,19 +177,13 @@ def sensitivity(plans):
     return "\n".join(lines) if len(lines) > 2 else "No eligible paired comparison."
 
 
-def collection_note(directory, locked):
-    """Account for superseded launches separately from deployable search paths."""
-    path = directory / "correction.json"
-    if not path.exists():
+def collection_note(directory, locked, audit=False):
+    """Report one shared prefix and two paid final rounds."""
+    record = recovery.verify(directory, locked, audit)
+    if record is None:
         return ""
-    record = json.loads(path.read_text(encoding="utf-8"))
-    require(record["corrected_digest"] == s.digest(locked), "Unrelated correction log")
     n = record["reused_processes"]
     discarded = record["discarded"]
-    require(
-        0 < n < len(locked["runs"]) and n + len(discarded) == len(locked["runs"]),
-        "Wrong correction counts",
-    )
 
     def charge(rows):
         return sum(r["wall"] + r["journal"] for r in rows)
@@ -335,7 +328,7 @@ def generate(directory, out, audit=False):
     rows = list(a.rows(data))
     by = a.groups(rows)
     plans = evaluate(locked, by)
-    note = collection_note(directory, locked)
+    note = collection_note(directory, locked, audit)
     out.mkdir(exist_ok=True, parents=True)
     a.write_csv(out / "acceptance.csv", rows)
     a.write_csv(out / "prices.csv", list(prices(plans, by)))

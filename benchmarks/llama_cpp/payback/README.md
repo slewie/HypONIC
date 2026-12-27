@@ -155,7 +155,15 @@ exclude the last write of each result and batch record. Those unmeasured
 durations cannot be recovered individually. The archived stage totals
 include these writes during collection.
 
-The [correction record](data/correction.json) accounts for six discarded
+The archived session requires the [correction record](data/correction.json)
+and the [original final round and batch metadata](data/first_pass.json).
+The offline report checks the pinned record, restores the first pass from
+the common prefix and original statuses, and checks both digests and charges.
+With `--audit` it also regenerates proposals from both histories. Fresh
+uncorrected sessions use only the three stage files. Private server logs
+are excluded, so checking the original log messages still requires local access.
+
+The correction accounts for six discarded
 launches (27.884 s of process and journal costs). Including the first pass,
 search collection used 154.987 s of 240 s. This adds 120.398 s on the first
 pass to 123.020 s on recovery, subtracting the first 18 process and journal

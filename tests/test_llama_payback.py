@@ -206,7 +206,9 @@ def test_acceptance_blocks_are_paired_and_bound_to_selection(tmp_path):
     from benchmarks.llama_cpp.payback.report import collection_note
 
     assert "154.987 s" in collection_note(o.DATA, locked)
-    assert collection_note(tmp_path, locked) == ""
+    with pytest.raises(ValueError, match="Missing correction"):
+        collection_note(tmp_path, locked)
+    assert collection_note(tmp_path, dict(locked, session="fresh")) == ""
     (tmp_path / "correction.json").write_text(
         json.dumps(dict(corrected_digest="wrong"))
     )
@@ -440,3 +442,34 @@ def test_search_resume_preserves_paid_batches(tmp_path, monkeypatch):
     monkeypatch.setattr(search, "read", lambda *args: data)
     with pytest.raises(ValueError, match="Impossible charges"):
         search.load(o.DATA)
+
+
+def test_corrected_archive_requires_original_charges_and_proposals(tmp_path):
+    import json
+    from shutil import copyfile
+
+    from benchmarks.llama_cpp.payback import observations as o
+    from benchmarks.llama_cpp.payback import report, search
+
+    locked = search.load(o.DATA)
+    for name in ("calibration.json", "search.json", "holdout.json", "correction.json"):
+        copyfile(o.DATA / name, tmp_path / name)
+    with pytest.raises(ValueError, match="Missing first pass"):
+        report.generate(tmp_path, tmp_path / "out")
+    correction = tmp_path / "correction.json"
+    first = tmp_path / "first_pass.json"
+    copyfile(o.DATA / first.name, first)
+    with pytest.raises(ValueError, match="Unrelated"):
+        report.collection_note(tmp_path, dict(locked, session="fresh"))
+    obj = json.loads(correction.read_text())
+    obj["discarded"][0]["wall"] = 1
+    correction.write_text(json.dumps(obj))
+    with pytest.raises(ValueError, match="Changed correction"):
+        report.generate(tmp_path, tmp_path / "out")
+    copyfile(o.DATA / correction.name, correction)
+    obj = json.loads(first.read_text())
+    obj["batches"][-1]["proposal"]["ids"][1] = 0
+    first.write_text(json.dumps(obj))
+    with pytest.raises(ValueError, match="First pass mismatch"):
+        report.generate(tmp_path, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
