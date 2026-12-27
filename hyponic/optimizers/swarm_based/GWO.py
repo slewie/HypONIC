@@ -77,7 +77,9 @@ class GWO(PopulationOptimizer):
     def _propose(self, epoch):
         n = self._batch_size()
         leaders = self._leaders()
-        a = 2.0 * (1 - epoch / max(self._run_epochs - 1, 1))
+        # Use the left endpoints of T equal intervals. At a=0 every wolf
+        # would evaluate the same leader mean, even for an entire batch.
+        a = 2.0 * (1 - epoch / self._run_epochs)
         shape = (len(leaders), n, self.dimensions)
         A = a * (2 * self.rng.random(shape) - 1)
         C = 2 * self.rng.random(shape)

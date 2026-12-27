@@ -321,3 +321,34 @@ def test_cuckoo_extreme_products_keep_sign_and_zero():
             with np.errstate(all="raise"):
                 actual = solver._levy_flight(np.zeros(1))[0]
             assert actual == pytest.approx(sign * expected, rel=1e-12, abs=0)
+
+
+def test_wolves_last_coefficient_uses_the_reachable_epoch_count():
+    from unittest.mock import Mock
+
+    for limit in (4, 5, 6, 7, 9):
+        solver = hp.GWO(population_size=3, epoch=50, seed=10, max_evals=limit)
+        solver.initialize(problem(lambda x: 0))
+        epochs = (limit - 1) // 3
+        for epoch in range(epochs - 1):
+            solver.evolve(epoch)
+        solver.coords[:, 0] = [0.0, 0.3, 0.6]
+        solver.rng = Mock()
+        draws = iter([0.75, 0.5])
+        solver.rng.random.side_effect = lambda shape: np.full(shape, next(draws))
+        # C=1, A=a/2=1/T. The first wolf has mean distance 0.3.
+        points = solver._propose(epochs - 1)
+        assert points[0, 0] == pytest.approx(0.3 - 0.3 / epochs, abs=1e-14)
+        assert len(points) == limit - 3 * epochs
+        if len(points) > 1:
+            assert points[1, 0] == pytest.approx(0.3 - 0.2 / epochs)
+
+
+def test_wolves_do_not_force_a_duplicate_final_batch():
+    for limit in (120, 121, 132):
+        trace = []
+        solver = hp.GWO(population_size=12, epoch=121, seed=100, max_evals=limit)
+        solver.solve(problem(lambda x: trace.append(tuple(x)) or x @ x, dimensions=5))
+        assert len(trace) == solver.n_evals == limit
+        final_size = (limit - 1) % 12 + 1
+        assert len(set(trace[-final_size:])) == final_size

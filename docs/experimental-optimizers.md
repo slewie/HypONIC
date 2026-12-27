@@ -20,7 +20,7 @@ budget is smaller. A full epoch costs the following number of additional calls.
 | SA | N | Rescaling scores changes the chance of accepting a worse point. |
 | ABC | 2N plus up to N scouts | Individual coordinates can improve slowly on coupled variables. |
 | ACO | N | Computing coordinate spreads scans the archive once per proposal. |
-| GWO | N | The last step of a multi-epoch schedule can repeat the leader mean. |
+| GWO | N | Shifting the search box and optimum can change the trajectory. |
 | CS | 1 plus 0 to N replacements | The number of calls varies from epoch to epoch. |
 
 Set `max_evals` for the overall call limit. A repeated point still costs a call.
@@ -73,9 +73,10 @@ update uses a snapshot of the three best finite members, or fewer if needed.
 With no finite members it uses the global best. Each wolf averages the
 pulls `leader − A * abs(C * leader − wolf)`. A and C are independent for
 each coordinate, wolf and leader. C is uniform on [0, 2]. A is uniform on
-[−a, a] with a decreasing linearly from 2 to 0 over the reachable epochs.
-One epoch uses a = 2. A full last step at a = 0 can spend multiple calls
-on the same point.
+[−a, a]. For T reachable epochs, the zero-based epoch t uses
+`a = 2 * (1 − t/T)`. The first step uses 2 and the last uses 2/T,
+including a partial step. This avoids forcing a full last batch to the
+same leader mean. Clipping or population collapse can still cause repeats.
 
 ### CS
 
