@@ -1,0 +1,10 @@
+id,stage,config,status,latency_ms,peak_mib,charge_ms
+1,search,A,ok,3,8,6
+2,search,C,failed,,,3
+3,search,D,ok,1,9,4
+4,search,B,ok,1,7,5
+5,search,A,cached,3,8,0
+6,search,B,ok,1,7,4
+6,search,B,ok,1,7,4
+7,check,A,ok,3,8,4
+8,check,B,ok,1,7,6
