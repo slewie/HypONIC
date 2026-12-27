@@ -2,6 +2,7 @@
 
 from fractions import Fraction
 from math import ceil
+from pathlib import Path
 from statistics import mean, median
 
 from . import protocol as p
@@ -96,11 +97,19 @@ def projection(methods, estimator):
 
 
 def load(directory=DATA):
+    directory = Path(directory)
+    profiles = [
+        directory / name
+        for name in ("diagnostics.json", "profile.json")
+        if (directory / name).is_file()
+    ]
+    if len(profiles) != 1:
+        raise ValueError(
+            f"Expected exactly one of diagnostics.json and profile.json in {directory}"
+        )
     sessions = read(directory / "measurements.json")
     holdout = read(directory / "holdout.json")
-    diagnostics = read(
-        directory / ("diagnostics.json" if directory == DATA else "profile.json")
-    )
+    diagnostics = read(profiles[0])
     validate(sessions, diagnostics)
     check_scores(sessions, holdout)
     if sessions[0].get("series") == p.REPEAT:

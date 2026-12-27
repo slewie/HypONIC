@@ -2,8 +2,8 @@
 
 The [RouterBench ensemble study](quality/README.md) compares time to a
 validation target across NumPy, eager CUDA and compiled CUDA. Its
-[results](quality/data/results.md) separate first use, warm performance
-and missed deadlines. The two original experiments follow below.
+[repeat results](quality/data/repeat/results.md) separate first use,
+warm performance, missed deadlines and matched GPU paths. The two original experiments follow below.
 
 These experiments live in the source tree. Installing HypONIC needs only
 NumPy and numexpr. Use a separate environment with the pinned

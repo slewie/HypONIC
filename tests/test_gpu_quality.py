@@ -384,3 +384,44 @@ def test_cuda_refresh_matches_cpu_and_keeps_tail_graph():
     left, right = [engine.measure(data, 731, "trace") for engine in (eager, compiled)]
     assert [t[:2] for t in left["trace"]] == [t[:2] for t in right["trace"]]
     assert not right["compiler_ms"] and right["trace"][-1][0] % w.POP == 37
+
+
+def test_report_loads_relative_or_relocated_archive_and_rejects_ambiguity(
+    tmp_path, monkeypatch
+):
+    from shutil import copyfile
+
+    expected = report.render()
+    monkeypatch.chdir(e.DATA.parent)
+    assert report.render(Path("data")) == expected
+    for name in ("measurements.json", "holdout.json", "diagnostics.json"):
+        copyfile(e.DATA / name, tmp_path / name)
+    assert report.render(tmp_path) == expected
+    copyfile(e.DATA / "diagnostics.json", tmp_path / "profile.json")
+    with pytest.raises(ValueError, match="exactly one"):
+        report.render(tmp_path)
+    (tmp_path / "diagnostics.json").unlink()
+    assert report.render(tmp_path) == expected
+    (tmp_path / "profile.json").unlink()
+    with pytest.raises(ValueError, match="exactly one"):
+        report.render(tmp_path)
+
+
+def test_repeat_archive_and_primary_do_not_pool_searches():
+    directory = e.DATA / "repeat"
+    sessions, holdout, profile, scores = analysis.load(directory)
+    prior = analysis.load()[3]
+    assert len(scores) == 84 and scores.keys().isdisjoint(prior)
+    assert sum(len(s["pairs"]) for s in sessions) == 48
+    for name, value in report.render(directory).items():
+        assert value == (directory / name).read_text(encoding="utf-8")
+    assert all(
+        len(profile["results"][size + "-compiled"]["refresh_bases"]) == 8
+        for size in w.SIZES
+    )
+    profile["results"]["pool-compiled"]["refresh_bases"].pop()
+    with pytest.raises(ValueError, match="refresh"):
+        e.gate(profile)
+    holdout[0]["freeze"] = "stale"
+    with pytest.raises(ValueError, match="receipt"):
+        results.check_scores(sessions, holdout)

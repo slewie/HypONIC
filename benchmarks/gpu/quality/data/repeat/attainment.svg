@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 374" role="img" aria-labelledby="title desc">
+<title id="title">Validation targets reached within 50 ms</title>
+<desc id="desc">Empirical share of all warm searches by first qualifying host checkpoint. The table gives exact results.</desc>
+<rect width="960" height="374" fill="#ffffff"/>
+<g font-family="system-ui, sans-serif" font-size="13" fill="#22364a">
+<text x="30" y="34" font-size="21" font-weight="bold">Warm searches reaching target</text>
+<path d="M565 28h30" fill="none" stroke="#174a9e" stroke-width="3" stroke-dasharray="none"/>
+<text x="603" y="33">NumPy</text>
+<path d="M681 28h30" fill="none" stroke="#a34309" stroke-width="3" stroke-dasharray="9 4"/>
+<text x="719" y="33">Eager</text>
+<path d="M797 28h30" fill="none" stroke="#087664" stroke-width="3" stroke-dasharray="3 4"/>
+<text x="835" y="33">Compiled</text>
+<text x="68" y="76" font-size="16" font-weight="bold">ARC-Challenge · n = 306</text>
+<path d="M68 300h390" stroke="#d7dfe7"/>
+<text x="59" y="304" text-anchor="end">0%</text>
+<path d="M68 250h390" stroke="#d7dfe7"/>
+<text x="59" y="254" text-anchor="end">25%</text>
+<path d="M68 200h390" stroke="#d7dfe7"/>
+<text x="59" y="204" text-anchor="end">50%</text>
+<path d="M68 150h390" stroke="#d7dfe7"/>
+<text x="59" y="154" text-anchor="end">75%</text>
+<path d="M68 100h390" stroke="#d7dfe7"/>
+<text x="59" y="104" text-anchor="end">100%</text>
+<text x="68" y="322" text-anchor="middle">0</text>
+<text x="146" y="322" text-anchor="middle">10</text>
+<text x="224" y="322" text-anchor="middle">20</text>
+<text x="302" y="322" text-anchor="middle">30</text>
+<text x="380" y="322" text-anchor="middle">40</text>
+<text x="458" y="322" text-anchor="middle">50</text>
+<path d="M68 300 H83.219V283.333 H95.975V266.667 H458" stroke="#174a9e" fill="none" stroke-width="3" stroke-dasharray="none"><title>numpy 2/12</title></path>
+<path d="M68 300 H136.484V283.333 H151.762V266.667 H165.923V250.000 H202.454V233.333 H205.495V216.667 H245.930V200.000 H291.846V183.333 H336.420V166.667 H458" stroke="#a34309" fill="none" stroke-width="3" stroke-dasharray="9 4"><title>eager 8/12</title></path>
+<path d="M68 300 H105.713V283.333 H110.261V266.667 H132.352V250.000 H136.935V233.333 H137.737V216.667 H142.312V200.000 H156.098V183.333 H458" stroke="#087664" fill="none" stroke-width="3" stroke-dasharray="3 4"><title>compiled 7/12</title></path>
+<text x="525" y="76" font-size="16" font-weight="bold">Pooled questions · n = 4,915</text>
+<path d="M525 300h390" stroke="#d7dfe7"/>
+<text x="516" y="304" text-anchor="end">0%</text>
+<path d="M525 250h390" stroke="#d7dfe7"/>
+<text x="516" y="254" text-anchor="end">25%</text>
+<path d="M525 200h390" stroke="#d7dfe7"/>
+<text x="516" y="204" text-anchor="end">50%</text>
+<path d="M525 150h390" stroke="#d7dfe7"/>
+<text x="516" y="154" text-anchor="end">75%</text>
+<path d="M525 100h390" stroke="#d7dfe7"/>
+<text x="516" y="104" text-anchor="end">100%</text>
+<text x="525" y="322" text-anchor="middle">0</text>
+<text x="603" y="322" text-anchor="middle">10</text>
+<text x="681" y="322" text-anchor="middle">20</text>
+<text x="759" y="322" text-anchor="middle">30</text>
+<text x="837" y="322" text-anchor="middle">40</text>
+<text x="915" y="322" text-anchor="middle">50</text>
+<path d="M525 300 H659.934V283.333 H732.245V266.667 H915" stroke="#174a9e" fill="none" stroke-width="3" stroke-dasharray="none"><title>numpy 2/12</title></path>
+<path d="M525 300 H656.138V283.333 H668.073V266.667 H693.395V250.000 H709.906V233.333 H736.909V216.667 H915" stroke="#a34309" fill="none" stroke-width="3" stroke-dasharray="9 4"><title>eager 5/12</title></path>
+<path d="M525 300 H582.087V283.333 H588.148V266.667 H596.912V250.000 H605.688V233.333 H635.029V216.667 H669.535V200.000 H679.812V183.333 H915" stroke="#087664" fill="none" stroke-width="3" stroke-dasharray="3 4"><title>compiled 7/12</title></path>
+<text x="480" y="355" text-anchor="middle">Time to host delivery (ms) · 12 searches per method and panel</text>
+</g>
+</svg>

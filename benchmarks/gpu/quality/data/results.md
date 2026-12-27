@@ -1,5 +1,7 @@
 # Time to a routing target
 
+Original series with a fixed Python offset. No matched timing replays.
+
 NVIDIA GeForce RTX 4060 Laptop GPU and AMD Ryzen 7 7735HS with Radeon Graphics. All times are in ms.
 ARC uses 306 validation questions (target 857). Pool includes ARC
 and uses 4,915 (target 28,935). Lower loss is better within a panel.

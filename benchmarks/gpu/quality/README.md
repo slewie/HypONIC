@@ -6,40 +6,69 @@ No inference endpoint or paid API is used. It measures time to a validation
 target for an ensemble of routers. The objective and utility units differ
 from the original billing experiment.
 
-## Findings
+## Findings after the repeat
 
-**Keep GPU search experimental.** On the pooled queue compiled CUDA
-finished 11 of 12 warm blocks faster than NumPy. Its median full search
-was 17.73 ms versus 27.77 ms. Yet it delivered only 4 of 12 targets on
-time versus 8 for NumPy. Charging misses raised its mean time to target
-to 36.57 ms versus 27.04 ms. Eager CUDA delivered 9 of 12, but its
-adjusted saving of 24.4% in one session became a 1.3% slowdown in the
-other. On ARC, NumPy finished every full search faster. See the
-[block results](data/results.md) and [decision checks](data/decision.md).
+**Keep GPU search experimental.** On the pooled queue, compiled CUDA
+finished all 12 warm blocks faster than NumPy. On ARC, NumPy finished
+all 12 faster. With startup amortized over 1,000 searches, compiled CUDA
+passed the delivery criteria in one of four panel-session comparisons.
+Eager passed one other comparison. The same method must pass all four.
+See the [repeat results](data/repeat/results.md), [decision checks](data/repeat/decision.md)
+and [profile](data/repeat/profile.md).
 
-Inductor backend calls took 6.23–7.73 s inside first runs lasting 9.3–11.7 s.
-Projected full-run crossover on the pooled queue varied from 662 to
-1,305 searches. A cache reused for 1,000 searches cannot count on
-breaking even. Either GPU path would add device ownership, tensor
-validation, synchronization, memory accounting and optional runtime
-testing to the package. The compiled path also needs shape and compiler
-cache management. The measured benefit does not justify that work.
+| Warm searches | NumPy full median | Compiled full median | Timely NumPy | Timely eager | Timely compiled |
+|---|---:|---:|---:|---:|---:|
+| ARC | 4.78 ms | 15.95 ms | 2/12 | 8/12 | 7/12 |
+| Pooled | 33.35 ms | 24.66 ms | 2/12 | 5/12 | 7/12 |
 
-**Defer a custom Triton optimizer update.** Even on the faster PyTorch
-path the [profile](data/profile.md) puts motion and record updates
-individually below 2% of plain time on both panels. The pooled objective
-itself dominates device activity. Its ARC share falls to 12.2%. There is
-no confirmed common 30% operation. Reconsider fusion only with that
-evidence and a full-cycle comparison covering tails, ties, device
-architectures and compiler versions.
+No warm hit arrived late in either series. The hit counts therefore
+reflect which paths reached the target within the evaluation budget.
+In the [original series](data/results.md), NumPy reached the pooled
+target in 8/12 warm runs and compiled in 4/12. The ranking reversed
+with fresh seeds. Keep the two series separate. Neither comparison
+establishes a difference in search quality.
 
-The validation thresholds are pilot-derived proxies. Uniform weights
-beat every method's mean final test loss on ARC. On the pooled queue
-the three warm means improve on uniform by only 0.29–0.37%. The panels
-overlap, the hardware is a single machine, and each series is small.
-Different random paths can change the ranking. The measurements do
-not establish a difference in search quality or a general advantage
-for a processor. No public backend or package dependency was added.
+The repeat added [48 matched GPU pairs](data/repeat/results.md#matched-gpu-replays).
+Both methods reproduced every checkpoint loss. Compiled finished the
+full search faster in all 48 pairs. Both delivered 15/24 ARC targets
+and 12/24 pooled targets by the deadline. The comparison isolates
+execution on the same GPU paths after warm-up. CPU and CUDA draw
+different paths in the primary experiment.
+
+### When is compilation worth paying for?
+
+On the pooled queue the two sessions project parity with NumPy after
+759 and 1,665 full searches using warm medians. Using means gives
+829 and 1,678. At 1,000 searches the median scenario saves 2.95 s
+in one session and costs an extra 5.04 s in the other. On ARC there is
+no steady saving. One machine, two first uses per panel and six warm
+runs per session leave substantial uncertainty. The numbers are
+conditional on reusing the compiled graphs. They exclude training,
+top-level imports and creation of the CUDA context.
+
+The original Python integer loss offset specialized the full and tail
+graphs on its value. This limited reuse when labels changed. In the
+repeat, a device FP64 scalar carries the offset. Both sizes handled
+eight different offsets with no further compilation. The timed search
+includes this transfer. These checks cover one layout, dtype and budget.
+The original [profile](data/profile.md) and [decision](data/decision.md)
+remain available with the original measurements.
+
+### Scope of support
+
+The repeat's mean final loss on the ARC test set still favors uniform
+weights over every search method. On pooled test questions warm search
+means improve on uniform by only 0.35–0.50%. The two panels overlap.
+Given the inconsistent time savings, this study does not justify
+maintaining device ownership, tensor validation, memory accounting,
+synchronization, cache management and optional runtime testing in the
+public package. The experiment adds no package dependency.
+
+**Defer the custom Triton optimizer update.** On compiled CUDA each
+motion or record-update scope stays below 3% of plain time by the
+activity screen. The application objective reaches 81.8% on pooled
+data but only 15.1% on ARC. The profile does not identify a common
+removable 30% operation. Launch gaps cannot be attributed to a kernel.
 
 ## Workload and pilot
 
@@ -164,7 +193,8 @@ errors separate from completed comparisons.
 
 ## Timing and scoring
 
-The [results](data/results.md) include all 84 searches. Each invocation
+Each series includes 84 primary searches. The repeat adds 96 matched
+replays after the primary measurements. Each invocation
 starts a new interpreter with empty Inductor and Triton caches. One tiny
 matrix multiply initializes BLAS and CUDA. The three first uses share that
 runtime, so each can benefit from libraries loaded by an earlier method.
@@ -172,7 +202,7 @@ They measure application startup after runtime setup. Each measured search
 includes preparing the loss arrays, generating its own random numbers,
 returning each checkpoint to the host and a final synchronization.
 A separate CPU check recomputes every delivered loss outside the clock.
-The [measurements](data/measurements.json) preserve the schedule, seeds,
+The [repeat measurements](data/repeat/measurements.json) preserve the schedule, seeds,
 checkpoint triples (evaluation count, validation loss, elapsed ms), first
 crossing and final coordinates, compilation durations and peak bytes.
 A failed or incomplete session blocks the report.
@@ -194,9 +224,20 @@ Freeze validates the schedule and selected coordinates against validation
 data. Keep the printed digest separately. It binds the measurements,
 protocol, pilot and single-model choices. Scoring verifies that digest,
 checks the selected points and baselines again, then checks the refitted
-models against the original predictions
-before accessing test labels. The [holdout](data/holdout.json) records
+models against the original predictions before accessing test labels.
+The [repeat holdout](data/repeat/holdout.json) records
 counts of correct answers and escalations by seed, bound to the frozen
 measurements by SHA-256. No prompts, question labels or model predictions
 are in the archive. To replay only the archived tables and figure with
-NumPy, run `python -m benchmarks.gpu.quality.report --out build/replay`.
+NumPy, choose the original series or the repeat explicitly.
+
+```bash
+python -m benchmarks.gpu.quality.report --source benchmarks/gpu/quality/data --out build/replay
+python -m benchmarks.gpu.quality.report --source benchmarks/gpu/quality/data/repeat --out build/replay-repeat
+```
+
+The [frozen repeat](data/repeat/freeze.json) has canonical digest
+`5326cc088b7a81d4b9674c3931306b210ef4b045ed6397139e33d3d1791e206b`.
+The four raw JSON files in that directory can also be replayed from
+a copy using this checkout. Supply exactly one diagnostics file
+(`diagnostics.json` in archives, `profile.json` in a fresh run).

@@ -72,6 +72,28 @@ def stability(sessions, scores):
                 lines.append(
                     f"| {size} | {s['session']} | {key} | {reached}/{len(runs)} | {hits} | {cost:.2f} | {full:.2f} |"
                 )
+        lines += [
+            "",
+            "Full-run comparisons use the same CUDA seed within each pair.",
+            "The medians below pool the two sessions for each panel.",
+            "",
+            "| Panel | Compiled faster | Eager median ms | Compiled median ms |",
+            "|---|---:|---:|---:|",
+        ]
+        for size in w.SIZES:
+            pairs = [
+                {r["method"]: r["trace"][-1][2] for r in pair["runs"]}
+                for s in sessions
+                if s["size"] == size
+                for pair in s["pairs"]
+            ]
+            wins = sum(pair["compiled"] < pair["eager"] for pair in pairs)
+            eager, compiled = [
+                median(pair[k] for pair in pairs) for k in p.BACKENDS[1:]
+            ]
+            lines.append(
+                f"| {size} | {wins}/{len(pairs)} | {eager:.2f} | {compiled:.2f} |"
+            )
     return lines
 
 
@@ -113,6 +135,12 @@ def costs(sessions, scores):
 def table(sessions, holdout, scores, host):
     lines = [
         "# Time to a routing target",
+        "",
+        (
+            "Repeat with new seeds and a tensor offset. Matched GPU replays are separate."
+            if sessions[0].get("series") == p.REPEAT
+            else "Original series with a fixed Python offset. No matched timing replays."
+        ),
         "",
         f"{host['gpu']} and {host['processor']}. All times are in ms.",
         "ARC uses 306 validation questions (target 857). Pool includes ARC",
