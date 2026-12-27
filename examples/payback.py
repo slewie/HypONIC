@@ -1,0 +1,118 @@
+"""Account for one recorded search. All amounts use a single integer unit."""
+
+from dataclasses import dataclass
+from numbers import Integral
+
+
+def integer(value, field, minimum=0):
+    """Leave fixed-width arithmetic before adding charges or comparing times."""
+    if not isinstance(value, Integral) or isinstance(value, bool):
+        raise ValueError(f"{field} must be an integer")
+    value = int(value)
+    if value < minimum:
+        raise ValueError(f"{field} must be at least {minimum}")
+    return value
+
+
+def _label(value, field):
+    if not isinstance(value, str) or not value or value.strip() != value:
+        raise ValueError(f"Provide a nonempty {field} without outer whitespace")
+
+
+@dataclass(frozen=True)
+class Receipt:
+    """One executor confirmation. Use one key across redeliveries."""
+
+    key: str
+    stage: str
+    status: str
+    cost: int | None
+    unit: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class Bill:
+    """Non-overlapping charges and a conditional deployment quote."""
+
+    unit: str
+    search: int
+    switch: int
+    check: int = 0
+    calibration: int = 0
+
+    def __post_init__(self):
+        _label(self.unit, "unit")
+        for field in ("search", "check", "calibration", "switch"):
+            object.__setattr__(self, field, integer(getattr(self, field), field))
+
+    @property
+    def paid(self):
+        return self.search + self.check + self.calibration
+
+
+def account(receipts, *, unit, switch, parallel=False, search_elapsed=None):
+    """Sum confirmed charges once. Parallel search uses one measured interval."""
+    _label(unit, "unit")
+    if type(parallel) is not bool or parallel != (search_elapsed is not None):
+        raise ValueError("Supply search_elapsed exactly for parallel=True")
+    totals = {"search": 0, "calibration": 0, "check": 0}
+    seen = {}
+    longest = 0
+    for row in receipts:
+        key = row.key
+        _label(key, "receipt ID")
+        if row.unit != unit:
+            raise ValueError(f"{key}: expected unit {unit}")
+        if row.stage not in totals:
+            raise ValueError(f"{key}: invalid stage")
+        if row.status in ("unknown", "pending") or row.cost is None:
+            raise ValueError(f"{key}: reconcile unconfirmed charge before pricing")
+        cost = integer(row.cost, f"{key} cost")
+        if row.status in ("cached", "unsent"):
+            if cost or row.stage != "search":
+                raise ValueError(f"{key}: {row.status} requires a free search slot")
+        elif row.status not in (
+            "completed",
+            "failed",
+            "timeout",
+            "cancelled",
+            "pruned",
+        ):
+            raise ValueError(f"{key}: invalid status")
+        # Compare normalized integers, including for mixed NumPy/Python inputs.
+        confirmation = row.stage, row.status, cost
+        if key in seen:
+            if confirmation != seen[key]:
+                raise ValueError(f"{key}: conflicting confirmation")
+            continue
+        seen[key] = confirmation
+        totals[row.stage] += cost
+        if row.stage == "search":
+            longest = max(longest, cost)
+    if not seen:
+        raise ValueError("Supply receipts or an explicit Bill for known totals")
+    if parallel:
+        elapsed = integer(search_elapsed, "search_elapsed")
+        if elapsed < longest:
+            raise ValueError("search_elapsed cannot be shorter than a search trial")
+        totals["search"] = elapsed
+    return Bill(unit=unit, switch=switch, **totals)
+
+
+@dataclass(frozen=True)
+class Check:
+    """One independent service cost. An explicit rejection can lack a reading."""
+
+    rate: int | None
+    unit: str
+    eligible: bool = True
+
+    def __post_init__(self):
+        _label(self.unit, "unit")
+        if type(self.eligible) is not bool:
+            raise ValueError("Specify eligibility as a boolean")
+        if self.rate is None:
+            if self.eligible:
+                raise ValueError("Missing independent service rate")
+        else:
+            object.__setattr__(self, "rate", integer(self.rate, "service rate"))

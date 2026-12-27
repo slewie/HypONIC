@@ -56,3 +56,28 @@ charges and recomputing three totals and two thresholds for each scenario.
 A reusable example can carry those steps across sources. It cannot infer
 which charges were shared, reconstruct missing measurements, select an
 optimizer or determine whether the evidence is sufficient to deploy.
+
+
+## Receipt rules
+
+Use one ledger per decision and globally unique string IDs within it.
+A new attempt has a new ID, even for the same setting. An identical
+confirmation counts once. A changed stage, cost or status under the
+same ID is a conflict. Reconcile pending work and missing prices with
+the executor before calling `account`. A reservation is an upper bound.
+
+- Record actual costs for completed, failed, timed-out, pruned and
+  cancelled work. Use `unsent` for cancellation before dispatch and
+  `cached` for reuse. Both consume a search slot with zero new charge.
+- Include each charge incurred by tuning under `search`, `calibration`
+  or `check`. The latter two stages are sequential here. Costs incurred
+  even if tuning is skipped are outside this comparison. The switch
+  quote is a separate argument in the ledger unit.
+- For a parallel search with recorded trial durations, pass
+  `parallel=True, search_elapsed=...` in the same unit. This interval
+  covers coordination and all workers. The other stages must lie
+  outside it. Use ordinary addition for separately billed worker time.
+- A `Check` carries a held-out rate and the combined eligibility verdict
+  from search and verification. Use `Check(None, "ms", eligible=False)`
+  for a failed check. Missing checks on eligible finalists must be
+  collected before pricing. Cached search values provide no fresh evidence.
