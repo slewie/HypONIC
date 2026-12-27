@@ -119,3 +119,52 @@ def test_ant_weight_extremes_and_invalid_sources():
     for name in ("alpha", "beta", "rho", "q"):
         with pytest.raises(ValueError, match=name):
             hp.ACO(**{name: np.nan}).solve(problem(lambda x: pytest.fail("called")))
+
+
+@pytest.mark.parametrize("direction,sign", [("min", 1), ("max", -1)])
+def test_wolves_use_three_ranked_leaders_and_one_snapshot(direction, sign):
+    from unittest.mock import Mock
+
+    solver = hp.GWO(epoch=2, population_size=4, seed=10)
+    calls = iter([3 * sign, 1 * sign, 4 * sign, 2 * sign])
+    solver.initialize(problem(lambda x: next(calls, 9 * sign), direction))
+    solver.coords[:, 0] = [0.2, 0.5, -1, 0.8]
+    np.testing.assert_array_equal(solver._leaders()[:, 0], [0.5, 0.8, 0.2])
+    solver.rng = Mock()
+    # a=2, C=1 and A=1 for all three leaders.
+    solver.rng.random.side_effect = [np.full((3, 4, 1), 0.75), np.full((3, 4, 1), 0.5)]
+    solver.evolve(0)
+    expected = [
+        np.mean([leader - abs(leader - x) for leader in (0.5, 0.8, 0.2)])
+        for x in (0.2, 0.5, -1, 0.8)
+    ]
+    np.testing.assert_allclose(solver.coords[:, 0], expected)
+    assert (
+        solver.get_current_best_score() == 9 * sign and solver.get_best_score() == sign
+    )
+
+
+def test_wolves_ignore_failed_leaders_and_leave_the_tail_unchanged():
+    solver = hp.GWO(epoch=3, population_size=3, max_evals=7, seed=5)
+    scores = iter([np.nan, 1, np.nan, np.inf, np.inf, np.inf, 0])
+    solver.initialize(problem(lambda x: next(scores)))
+    best = solver.get_best_solution()
+    np.testing.assert_array_equal(solver._leaders(), [best])
+    solver.evolve(0)
+    assert solver.get_current_best_score() is None
+    np.testing.assert_array_equal(solver._leaders(), [best])
+    snapshot = solver.coords.copy()
+    solver.evolve(1)
+    np.testing.assert_array_equal(solver.coords[1:], snapshot[1:])
+    assert solver.n_evals == 7 and solver.n_failures == 5
+
+
+def test_large_finite_wolf_bounds_do_not_overflow():
+    solver = hp.GWO(epoch=3, population_size=2, seed=1)
+
+    def objective(x):
+        assert np.isfinite(x[0]) and 1e308 <= x[0] <= 1.5e308
+        return x[0]
+
+    with np.errstate(over="raise", invalid="raise"):
+        solver.solve(dict(fit_func=objective, lb=[1e308], ub=[1.5e308], minmax="min"))

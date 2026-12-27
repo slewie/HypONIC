@@ -5,7 +5,7 @@ from hyponic.optimizers.population import PopulationOptimizer
 
 class GWO(PopulationOptimizer):
     """
-    Grey Wolf Optimization (GWO) algorithm
+    Grey Wolf Optimization (GWO) using up to three current leaders.
 
     Example
     ~~~~~~~
@@ -67,21 +67,32 @@ class GWO(PopulationOptimizer):
         self.n_workers = n_workers
         self.early_stopping = early_stopping
 
+    def _leaders(self):
+        order = self._ranked(self.fitness)
+        leaders = [i for i in order if self.fitness[i] not in (np.inf, -np.inf)][:3]
+        if not leaders:
+            return self.best_solution[None, :].copy()
+        return self.coords[leaders]
+
+    def _propose(self, epoch):
+        n = self._batch_size()
+        leaders = self._leaders()
+        a = 2.0 * (1 - epoch / max(self._run_epochs - 1, 1))
+        shape = (len(leaders), n, self.dimensions)
+        A = a * (2 * self.rng.random(shape) - 1)
+        C = 2 * self.rng.random(shape)
+        # Coordinate-wise scaling preserves the update around zero and
+        # keeps C*leader and the sum of three pulls representable.
+        scale = np.maximum(1, np.maximum(np.abs(self.lb), np.abs(self.ub)))
+        reference = leaders[:, None, :] / scale
+        distances = np.abs(C * reference - self.coords[:n] / scale)
+        step = (reference - A * distances).mean(axis=0)
+        return np.clip(step, self.lb / scale, self.ub / scale) * scale
+
     def evolve(self, current_epoch):
-        a = 2 - current_epoch * (2 / self.epoch)
-
-        for i in range(self._batch_size()):
-            r1 = self.rng.random()
-            r2 = self.rng.random()
-            A = 2 * a * r1 - a
-            C = 2 * r2
-
-            D = np.abs(
-                C * self.coords[self.rng.integers(0, self.population_size)]
-                - self.coords[self.rng.integers(0, self.population_size)]
-            )
-            coords_new = np.clip(self.coords[i] + A * D, self.lb, self.ub)
-            fitness_new = self._evaluate(coords_new)
-            if self._is_better(fitness_new, self.fitness[i]):
-                self.coords[i] = coords_new
-                self.fitness[i] = fitness_new
+        # All wolves use the same snapshot. The separate record survives
+        # even when every member of this generation moves to a worse point.
+        candidates = np.clip(self._propose(current_epoch), self.lb, self.ub)
+        scores = [self._evaluate(point) for point in candidates]
+        self.coords[: len(candidates)] = candidates
+        self.fitness[: len(candidates)] = scores
