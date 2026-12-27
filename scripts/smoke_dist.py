@@ -42,6 +42,10 @@ except ImportError as exc:
     assert "hyponic[parallel]" in str(exc)
 else:
     raise AssertionError("Expected missing process dependency")
+for method in (hp.SA, hp.ABC, hp.ACO, hp.GWO, hp.CS):
+    solver = method(seed=3, population_size=3, max_evals=7)
+    point, score = solver.solve(dict(fit_func=lambda x: x @ x, lb=[-1], ub=[1], minmax="min"))
+    assert solver.n_evals == 7 and score == point @ point
 solver = hp.IWPSO(seed=1, max_evals=5)
 solver.solve(dict(fit_func=lambda x: x @ x, lb=[-1], ub=[1], minmax="min"))
 try:

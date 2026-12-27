@@ -1,7 +1,6 @@
-from hyponic.optimizers.population import PopulationOptimizer
-
 import numpy as np
-import numexpr as ne
+
+from hyponic.optimizers.population import PopulationOptimizer
 
 
 class ABC(PopulationOptimizer):
@@ -42,20 +41,31 @@ class ABC(PopulationOptimizer):
         mode: str = "single",
         n_workers: int = 4,
         early_stopping: int | None = None,
+        *,
+        seed=None,
+        max_evals=None,
         **kwargs,
     ):
         """
+        :param seed: local random seed, reset on each solve
+        :param max_evals: objective call limit, including initialization
         :param epoch: number of iterations
         :param population_size: number of individuals in the population
         :param minmax: 'min' or 'max', depending on whether the problem is a minimization or maximization problem
         :param verbose: whether to print the progress, default is False
-        :param mode: 'single' or 'multithread', depending on whether to use multithreading or not
-        :param n_workers: number of workers to use in multithreading mode
+        :param mode: 'single' or 'multithread', both execute sequentially
+        :param n_workers: positive worker count accepted for compatibility only
         :param early_stopping: number of epochs to wait before stopping the optimization process. If None, then early
         stopping is not used
         :param limits: the number of trials before abandoning food source
         """
-        super().__init__(population_size=population_size, minmax=minmax, **kwargs)
+        super().__init__(
+            population_size=population_size,
+            minmax=minmax,
+            seed=seed,
+            max_evals=max_evals,
+            **kwargs,
+        )
         self.epoch = epoch
         self.verbose = verbose
         self.mode = mode
@@ -67,58 +77,61 @@ class ABC(PopulationOptimizer):
 
     def _before_initialization(self):
         super()._before_initialization()
-        if not isinstance(self.limits, int) or self.limits < 1:
+        if type(self.limits) is not int or self.limits < 1:
             raise ValueError("limits should be a positive integer")
+
+    def _reset_results(self):
+        super()._reset_results()
+        self.trials = self._axes = None
 
     def initialize(self, problem_dict):
         super().initialize(problem_dict)
-        self.trials = np.zeros(self.population_size)
+        self.trials = np.zeros(len(self.coords), dtype=int)
+        self._axes = np.flatnonzero(self.intervals)
 
-    def _coordinate_update_phase(self, i, k):
-        phi = np.random.uniform(-1, 1, self.dimensions)
-        new_coords = ne.evaluate(
-            "coords + phi * (coords - new_coords)",
-            local_dict={
-                "coords": self.coords[i],
-                "phi": phi,
-                "new_coords": self.coords[k],
-            },
-        )
-        new_coords = np.clip(new_coords, self.lb, self.ub)
-        new_fitness = self._evaluate(new_coords)
-        if self._better(new_fitness, self.fitness[i]):
-            self.coords[i] = new_coords
-            self.fitness[i] = new_fitness
+    def _neighbor(self, i):
+        if len(self.coords) == 1:
+            return i
+        k = self.rng.integers(len(self.coords) - 1)
+        return k if k < i else k + 1
+
+    def _visit(self, i):
+        candidate = self.coords[i].copy()
+        if self._axes.size:
+            j = self.rng.choice(self._axes)
+            other = self.coords[self._neighbor(i), j]
+            if candidate[j] == other:
+                # A collapsed source or a singleton has no differential step.
+                candidate[j] = self.rng.uniform(self.lb[j], self.ub[j])
+            else:
+                with np.errstate(over="ignore"):
+                    candidate[j] += self.rng.uniform(-1, 1) * (candidate[j] - other)
+                candidate[j] = np.clip(candidate[j], self.lb[j], self.ub[j])
+        score = self._evaluate(candidate)
+        if self._is_better(score, self.fitness[i]):
+            self.coords[i] = candidate
+            self.fitness[i] = score
             self.trials[i] = 0
         else:
             self.trials[i] += 1
 
-    def _neighbor(self, i):
-        if self.population_size == 1:
-            return i
-        k = np.random.randint(self.population_size - 1)
-        return k if k < i else k + 1
-
-    def _employed_bees_phase(self):
-        for i in range(self.population_size):
-            self._coordinate_update_phase(i, self._neighbor(i))
-
-    def _onlooker_bees_phase(self):
-        weights = self._preference_weights()
-        selected = np.random.choice(
-            self.population_size, self.population_size, p=weights / weights.sum()
-        )
-        for i in selected:
-            self._coordinate_update_phase(i, self._neighbor(i))
-
-    def _scout_bees_phase(self):
-        for i in range(self.population_size):
-            if self.trials[i] > self.limits:
-                self.coords[i] = np.random.uniform(self.lb, self.ub, self.dimensions)
-                self.fitness[i] = self._evaluate(self.coords[i])
-                self.trials[i] = 0
-
     def evolve(self, epoch):
-        self._employed_bees_phase()
-        self._onlooker_bees_phase()
-        self._scout_bees_phase()
+        for i in range(self._batch_size()):
+            self._visit(i)
+        if not self._batch_size():
+            return
+        weights = self._preference_weights()
+        onlookers = self.rng.choice(
+            len(weights), self._batch_size(), p=weights / weights.sum()
+        )
+        for i in onlookers:
+            self._visit(i)
+
+        # Only abandon sources still stale after both groups have visited.
+        stale = np.flatnonzero(self.trials >= self.limits)
+        for i in stale[: self._batch_size()]:
+            scout = self.rng.uniform(self.lb, self.ub)
+            score = self._evaluate(scout)
+            self.coords[i] = scout
+            self.fitness[i] = score
+            self.trials[i] = 0

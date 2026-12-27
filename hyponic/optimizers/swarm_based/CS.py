@@ -1,6 +1,16 @@
-from hyponic.optimizers.population import PopulationOptimizer
+from math import frexp, gamma, pi, sin
 
 import numpy as np
+
+from hyponic.optimizers.population import PopulationOptimizer, nonnegative
+
+# Mantegna's symmetric flight, with standard normal denominator.
+_BETA = 1.5
+_SIGMA = (
+    gamma(1 + _BETA)
+    * sin(pi * _BETA / 2)
+    / (gamma((1 + _BETA) / 2) * _BETA * 2 ** ((_BETA - 1) / 2))
+) ** (1 / _BETA)
 
 
 class CS(PopulationOptimizer):
@@ -8,7 +18,7 @@ class CS(PopulationOptimizer):
     Cuckoo Search (CS) algorithm
 
     Hyperparameters:
-        + pa(float), default=0.25: probability of cuckoo's egg to be discovered
+        + pa(float), default=0.25: expected fraction of nests to replace per epoch
         + alpha(float), default=0.5: step size
         + k(float), default=1: Levy multiplication coefficient
 
@@ -45,22 +55,33 @@ class CS(PopulationOptimizer):
         mode: str = "single",
         n_workers: int = 4,
         early_stopping: int | None = None,
+        *,
+        seed=None,
+        max_evals=None,
         **kwargs,
     ):
         """
+        :param seed: local random seed, reset on each solve
+        :param max_evals: objective call limit, including initialization
         :param epoch: number of iterations
         :param population_size: number of individuals in the population
         :param minmax: 'min' or 'max', depending on whether the problem is a minimization or maximization problem
         :param verbose: whether to print the progress, default is False
-        :param mode: 'single' or 'multithread', depending on whether to use multithreading or not
-        :param n_workers: number of workers to use in multithreading mode
+        :param mode: 'single' or 'multithread', both execute sequentially
+        :param n_workers: positive worker count accepted for compatibility only
         :param early_stopping: number of epochs to wait before stopping the optimization process. If None, then early
         stopping is not used
-        :param pa: probability of cuckoo's egg to be discovered
+        :param pa: expected fraction of nests to replace per epoch
         :param alpha: step size
         :param k: Levy multiplication coefficient
         """
-        super().__init__(population_size=population_size, minmax=minmax, **kwargs)
+        super().__init__(
+            population_size=population_size,
+            minmax=minmax,
+            seed=seed,
+            max_evals=max_evals,
+            **kwargs,
+        )
         self.epoch = epoch
         self.verbose = verbose
         self.mode = mode
@@ -73,44 +94,69 @@ class CS(PopulationOptimizer):
 
         self.cuckoo_coords = None
 
+    def _epoch_limit(self):
+        # Even a single cuckoo flight can constitute a full epoch.
+        if self._run_limit is None:
+            return self.epoch
+        remaining = max(0, self._run_limit - self.population_size)
+        return min(self.epoch, remaining)
+
+    def _reset_results(self):
+        super()._reset_results()
+        self.cuckoo_coords = None
+
     def _before_initialization(self):
         super()._before_initialization()
-        if isinstance(self.pa, float) is False and isinstance(self.pa, int) is False:
-            raise TypeError("pa should be a float or an integer")
-        if not 0 <= self.pa <= 1:
+        self.pa = nonnegative(self.pa, "pa")
+        if self.pa > 1:
             raise ValueError("pa must be in [0, 1]")
-        if (
-            isinstance(self.alpha, float) is False
-            and isinstance(self.alpha, int) is False
-        ):
-            raise TypeError("alpha should be a float or an integer")
-        if isinstance(self.k, float) is False and isinstance(self.k, int) is False:
-            raise TypeError("k should be a float or an integer")
-
-    def initialize(self, problem_dict):
-        super().initialize(problem_dict)
-
-        self.cuckoo_coords = np.random.uniform(self.lb, self.ub, self.dimensions)
+        alpha = nonnegative(self.alpha, "alpha")
+        k = nonnegative(self.k, "k")
+        if not np.isfinite(alpha * k):
+            raise ValueError("alpha * k must be finite")
+        a, pa = frexp(alpha)
+        b, pb = frexp(k)
+        self._mantissa, self._exponent = a * b, pa + pb
 
     def _levy_flight(self, x):
-        u = np.random.normal(size=self.dimensions)
-        v = np.maximum(np.abs(np.random.normal(size=self.dimensions)), 1e-12)
-        return x + self.alpha * self.k * u / v ** (1 / 1.5) * (self.best_solution - x)
+        if not self._mantissa:
+            return x.copy()
+        delta = x - self.best_solution
+        factor = self._mantissa
+        if not np.any(delta):
+            # Keep even a subnormal interval intact until the final scaling.
+            delta = self.intervals
+            factor *= 0.1
+        u = self.rng.normal(size=self.dimensions) * _SIGMA
+        v = np.maximum(
+            np.abs(self.rng.normal(size=self.dimensions)), np.finfo(float).eps
+        )
+        # Multiply bounded mantissas first. Scaling an intermediate product
+        # can overflow or round to zero even when the final move fits.
+        step, step_power = np.frexp(u / v ** (1 / _BETA))
+        distance, distance_power = np.frexp(delta)
+        with np.errstate(over="ignore", under="ignore"):
+            move = np.ldexp(
+                step * distance * factor, step_power + distance_power + self._exponent
+            )
+            # An overflowing final move exceeds every allowed interval width.
+            return np.clip(x + move, self.lb, self.ub)
 
     def evolve(self, current_epoch):
-        self.cuckoo_coords = np.clip(
-            self._levy_flight(self.cuckoo_coords), self.lb, self.ub
-        )
-        nest = np.random.randint(self.population_size)
+        size = len(self.coords)
+        source = self.coords[self.rng.integers(size)]
+        self.cuckoo_coords = self._levy_flight(source)
+        nest = self.rng.integers(size)
         score = self._evaluate(self.cuckoo_coords)
-        if self._better(score, self.fitness[nest]):
+        if self._is_better(score, self.fitness[nest]):
             self.coords[nest] = self.cuckoo_coords
             self.fitness[nest] = score
 
-        count = int(self.pa * self.population_size)
+        # Preserve the expected discovery rate even when pa * size < 1.
+        count = min(self.rng.binomial(size, self.pa), self._batch_size())
         if count:
-            order = np.argsort(self.fitness)
-            worst = order[-count:] if self.minmax == "min" else order[:count]
-            for i in worst:
-                self.coords[i] = np.random.uniform(self.lb, self.ub)
-                self.fitness[i] = self._evaluate(self.coords[i])
+            for i in self._ranked(self.fitness, worst_first=True)[:count]:
+                replacement = self.rng.uniform(self.lb, self.ub)
+                score = self._evaluate(replacement)
+                self.coords[i] = replacement
+                self.fitness[i] = score

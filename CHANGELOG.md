@@ -20,8 +20,21 @@
   Initialization counts toward the budget. Partial generations are supported.
 - Corrected best-solution tracking, per-particle records, GA selection,
   objective direction and history across repeated runs.
-- SA, ABC, ACO, CS and GWO remain experimental. They use NumPy's global
-  random generator and an epoch limit.
+- Added local seeds, call limits and counters to the experimental SA, ABC,
+  ACO, CS and GWO solvers. Pass `seed` directly to reproduce a run.
+  Setting NumPy's global seed no longer controls these solvers. Initial
+  draws and objective calls are sequential in both modes.
+- Fixed annealing acceptance for large scores and ABC source selection
+  and abandonment. ACO samples continuous coordinates, GWO uses ranked
+  leaders, and CS can replace nests even in small populations. Search
+  trajectories differ from previous versions.
+- Review existing ACO settings when upgrading. `beta` now controls the
+  preference for better solution ranks. Previously it was the exponent
+  on inverse distance. Constant pheromone levels preserve rank weights
+  even at large `alpha`.
+- GWO retains a positive exploration coefficient on its final step.
+  SA preserves small gaps between large integer and floating-point
+  scores. CS handles extreme step scales before clipping to the bounds.
 
 ### Model selection
 

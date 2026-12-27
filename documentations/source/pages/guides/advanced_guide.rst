@@ -34,6 +34,8 @@ Example
    optimizer_kwargs = {
        "epoch": 10,
        "population_size": 10,
+       "max_evals": 37,
+       "seed": 7,
    }
 
    hyponic = HypONIC(model, X, y, metric="accuracy", optimizer=ABC, **optimizer_kwargs)
@@ -115,12 +117,18 @@ Also, you can create your custom metric function and pass it to the HypONIC clas
 Optimizers
 ----------
 
-HypONIC supports several swarm-based, physic-based and genetic-based algorithms. You can use them by passing them as a parameter to the HypONIC class, by default it uses Inertia Weight PSO. You can also pass the parameters of the optimizer as a dictionary to the HypONIC class.
-
-Use ``early_stopping`` to stop when the best score stays constant. PSO, IWPSO
-and GA also accept ``seed`` and ``max_evals``. These optimizers initialize the
-population in one vectorized step and evaluate candidates sequentially.
+Pass an optimizer class to ``HypONIC``. The default is IWPSO. Use
+``early_stopping`` to stop after consecutive epochs without improvement.
+All built-in numeric optimizers accept ``seed`` and ``max_evals``. They draw
+the initial population in one array and evaluate candidates sequentially.
 They accept ``mode="multithread"`` and ``n_workers`` for compatibility only.
+
+The ABC example above spends ten calls on initialization. A full epoch
+can then spend ten on employed bees, ten on onlookers and up to ten
+on scouts. The solver stops after 37 calls even in the middle of a phase.
+At five folds this costs 185 fits before training the selected model.
+The current best describes the surviving population. The global record
+keeps the best observation even if a scout replaces that source.
 
 .. code-block:: python
 

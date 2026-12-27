@@ -97,7 +97,7 @@ labels, import ``make_scorer`` from ``sklearn.metrics`` and pass
 Search controls
 ---------------
 
-Random, PSO, IWPSO and GA accept ``seed``, ``population_size`` and
+All built-in numeric optimizers accept ``seed``, ``population_size`` and
 ``max_evals``. Set the estimator's random state separately. The budget
 includes initialization. For model search each evaluation covers a whole
 candidate across folds. For a Study, cached proposals and cancellations
@@ -106,5 +106,6 @@ before execution take a slot without increasing ``n_evals``.
 Model search and low-level ``solve`` evaluate objectives sequentially. For a function
 objective, install the ``parallel`` extra to use worker processes with
 ``minimize``, or use ``minimize_async`` for awaitable objectives.
-SA, ABC, ACO, CS and GWO are experimental and use an epoch limit. With
-``mode="multithread"`` these five use threads only to initialize coordinates.
+SA, ABC, ACO, CS and GWO remain experimental. Use them with ``solve`` or
+``HypONIC``. Each has a local generator, so pass ``seed`` directly. Both
+execution modes draw the initial points in a single array.

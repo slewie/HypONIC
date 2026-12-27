@@ -1,15 +1,25 @@
-from hyponic.optimizers.population import PopulationOptimizer
-
 import numpy as np
+
+from hyponic.optimizers.population import PopulationOptimizer, nonnegative
+
+
+def _relative_logs(values):
+    """Log weights relative to the maximum, including nearly equal trails."""
+    peak = values.max()
+    close = values >= peak * 0.5
+    logs = np.empty(len(values))
+    logs[close] = np.log1p((values[close] - peak) / peak)
+    logs[~close] = np.log(values[~close]) - np.log(peak)
+    return logs
 
 
 class ACO(PopulationOptimizer):
     """
-    Ant Colony Optimization (ACO)
+    Continuous ant search with a ranked archive and coordinate pheromones.
 
     Hyperparameters:
         + alpha(float), default=1: the importance of pheromone
-        + beta(float), default=1: the importance of heuristic information
+        + beta(float), default=1: the importance of solution rank
         + rho(float), default=0.5: the pheromone evaporation rate
         + q(float), default=1: the pheromone intensity
 
@@ -52,23 +62,34 @@ class ACO(PopulationOptimizer):
         mode: str = "single",
         n_workers: int = 4,
         early_stopping: int | None = None,
+        *,
+        seed=None,
+        max_evals=None,
         **kwargs,
     ):
         """
+        :param seed: local random seed, reset on each solve
+        :param max_evals: objective call limit, including initialization
         :param epoch: number of iterations
         :param population_size: number of individuals in the population
         :param minmax: 'min' or 'max', depending on whether the problem is a minimization or maximization problem
         :param verbose: whether to print the progress, default is False
-        :param mode: 'single' or 'multithread', depending on whether to use multithreading or not
-        :param n_workers: number of workers to use in multithreading mode
+        :param mode: 'single' or 'multithread', both execute sequentially
+        :param n_workers: positive worker count accepted for compatibility only
         :param early_stopping: number of epochs to wait before stopping the optimization process. If None, then early
         stopping is not used
         :param alpha: the importance of pheromone
-        :param beta: the importance of heuristic information
+        :param beta: the importance of solution rank
         :param rho: the pheromone evaporation rate
         :param q: the pheromone intensity
         """
-        super().__init__(population_size=population_size, minmax=minmax, **kwargs)
+        super().__init__(
+            population_size=population_size,
+            minmax=minmax,
+            seed=seed,
+            max_evals=max_evals,
+            **kwargs,
+        )
         self.epoch = epoch
         self.verbose = verbose
         self.mode = mode
@@ -84,40 +105,72 @@ class ACO(PopulationOptimizer):
 
     def _before_initialization(self):
         super()._before_initialization()
-        if self.alpha < 0:
-            raise ValueError("alpha should be a positive float")
-        if self.beta < 0:
-            raise ValueError("beta should be a positive float")
-        if self.rho < 0 or self.rho > 1:
-            raise ValueError("rho should be a float between 0 and 1")
-        if self.q < 0:
-            raise ValueError("q should be a positive float")
+        for name in ("alpha", "beta", "rho", "q"):
+            setattr(self, name, nonnegative(getattr(self, name), name))
+        if self.rho > 1:
+            raise ValueError("rho must be in [0, 1]")
+
+    def _reset_results(self):
+        super()._reset_results()
+        self.pheromone = None
 
     def initialize(self, problem_dict):
         super().initialize(problem_dict)
-
         self.pheromone = np.ones_like(self.coords)
         self._update_pheromone()
 
-    def evolve(self, epoch):
-        population = np.empty_like(self.coords)
-        scores = np.empty_like(self.fitness)
-        for i in range(self.population_size):
-            ant = np.random.uniform(self.lb, self.ub)
-            for j in range(self.dimensions):
-                distance = np.abs(ant[j] - self.coords[:, j]) + 1e-6
-                weights = self.pheromone[:, j] ** self.alpha / distance**self.beta
-                total = weights.sum()
-                probs = weights / total if total else None
-                ant[j] = np.random.choice(self.coords[:, j], p=probs)
-            scores[i] = self._evaluate(ant)
-            population[i] = ant
-        self.coords = population
-        self.fitness = scores
-        self._update_pheromone()
-
     def _update_pheromone(self):
-        # Deposit by rank rather than dividing by zero or a signed objective.
         ranks = self._preference_weights()
-        deposit = self.q * ranks[:, None] / ranks.max()
+        deposit = self.q * (ranks[:, None] / ranks.max())
         self.pheromone = (1 - self.rho) * self.pheromone + self.rho * deposit
+
+    def _probabilities(self, trail, ranks):
+        mask = ranks > 0
+        use_trail = self.alpha > 0 and np.any(trail[mask] > 0)
+        if use_trail:
+            mask &= trail > 0
+        # A common factor cancels before weighting. Otherwise an extreme
+        # exponent on a constant trail can erase all differences in rank.
+        rank = ranks[mask]
+        tau = trail[mask]
+        alpha = self.alpha if use_trail and np.ptp(tau) else 0.0
+        beta = self.beta if np.ptp(rank) else 0.0
+        scale = max(1, alpha, beta)
+        weights = np.zeros(len(ranks))
+        with np.errstate(over="ignore", under="ignore"):
+            logits = (beta / scale) * _relative_logs(rank)
+            if alpha:
+                logits += (alpha / scale) * _relative_logs(tau)
+            weights[mask] = np.exp((logits - logits.max()) * scale)
+            return weights / weights.sum()
+
+    def _sample(self, n):
+        ranks = self._preference_weights()
+        donors = np.empty((n, self.dimensions), dtype=int)
+        for j in range(self.dimensions):
+            p = self._probabilities(self.pheromone[:, j], ranks)
+            donors[:, j] = self.rng.choice(len(p), size=n, p=p)
+        columns = np.arange(self.dimensions)
+        centers = self.coords[donors, columns]
+        trails = self.pheromone[donors, columns]
+        # Draw continuous coordinates at the scale of the current archive.
+        # A collapsed coordinate still needs a way to leave its sole value.
+        points = np.empty_like(centers)
+        for i, center in enumerate(centers):
+            spread = np.sum(
+                np.abs(self.coords - center) / (2 * len(self.coords)), axis=0
+            )
+            sigma = np.where(spread > 0, spread, 0.1 * self.intervals)
+            with np.errstate(over="ignore"):
+                points[i] = np.clip(self.rng.normal(center, sigma), self.lb, self.ub)
+        return points, trails
+
+    def evolve(self, epoch):
+        candidates, inherited = self._sample(self._batch_size())
+        scores = [self._evaluate(point) for point in candidates]
+        all_scores = np.concatenate((self.fitness, np.asarray(scores, dtype=object)))
+        keep = self._ranked(all_scores)[: len(self.coords)]
+        self.coords = np.vstack((self.coords, candidates))[keep]
+        self.fitness = all_scores[keep]
+        self.pheromone = np.vstack((self.pheromone, inherited))[keep]
+        self._update_pheromone()

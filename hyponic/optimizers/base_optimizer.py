@@ -124,6 +124,9 @@ class BaseOptimizer(ABC):
     def _epoch_limit(self):
         return self.epoch
 
+    def _epochs(self):
+        return range(self._run_epochs)
+
     def _create_individual(self):
         """
         Create an individual
@@ -223,7 +226,7 @@ class BaseOptimizer(ABC):
             self.verbose = True
         self.initialize(problem_dict)
         try:
-            for current_epoch in range(self._run_epochs):
+            for current_epoch in self._epochs():
                 start = time.time()
                 self.evolve(current_epoch)
                 end = time.time()
@@ -259,8 +262,8 @@ class BaseOptimizer(ABC):
         self.history.visualize_time()
 
 
-class GenerationalOptimizer(BaseOptimizer):
-    """Run one initial population followed by at most one batch per epoch."""
+class _EvaluatedOptimizer(BaseOptimizer):
+    """Share local draws and call accounting across numeric solvers."""
 
     tracks_current_best = True
 
@@ -283,21 +286,6 @@ class GenerationalOptimizer(BaseOptimizer):
     @abstractmethod
     def _reset_results(self):
         """Clear algorithm-specific best scores and coordinates."""
-
-    def initialize(self, problem_dict):
-        population = self._start(problem_dict)
-        self._evaluate_population(population, initial=True)
-
-    def evolve(self, current_epoch):
-        self._evaluate_population(self._propose(), initial=False)
-
-    @abstractmethod
-    def _propose(self):
-        """Draw one generation without evaluating the objective."""
-
-    @abstractmethod
-    def _accept(self, population, scores, initial):
-        """Apply one complete generation in proposal order."""
 
     def _start(self, problem_dict):
         self.reset_run()
@@ -361,6 +349,28 @@ class GenerationalOptimizer(BaseOptimizer):
             return np.inf if self.minmax == "min" else -np.inf
         return score
 
+    def _is_better(self, score, incumbent):
+        return score < incumbent if self.minmax == "min" else score > incumbent
+
+
+class GenerationalOptimizer(_EvaluatedOptimizer):
+    """Run one initial population followed by at most one batch per epoch."""
+
+    def initialize(self, problem_dict):
+        population = self._start(problem_dict)
+        self._evaluate_population(population, initial=True)
+
+    def evolve(self, current_epoch):
+        self._evaluate_population(self._propose(), initial=False)
+
+    @abstractmethod
+    def _propose(self):
+        """Draw one generation without evaluating the objective."""
+
+    @abstractmethod
+    def _accept(self, population, scores, initial):
+        """Apply one complete generation in proposal order."""
+
     def _evaluate_population(self, population, initial):
         failures = self.n_failures
         scores = [self._evaluate(point) for point in population]
@@ -387,6 +397,3 @@ class GenerationalOptimizer(BaseOptimizer):
     def get_current_best_solution(self):
         """Return an independent copy of the last batch winner, if any."""
         return None if self._current_point is None else self._current_point.copy()
-
-    def _is_better(self, score, incumbent):
-        return score < incumbent if self.minmax == "min" else score > incumbent
