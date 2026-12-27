@@ -25,6 +25,14 @@ def read(path):
     return json.loads(path.read_bytes())
 
 
+def digest(data):
+    return w.digest(
+        json.dumps(
+            data, sort_keys=True, allow_nan=False, separators=(",", ":")
+        ).encode()
+    )
+
+
 def gate(data):
     require(data["inputs"] == p.VALIDATION, "Wrong validation panel")
     rows = data["results"]

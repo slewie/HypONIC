@@ -34,7 +34,17 @@ def prepare(source, cache, split="validation"):
     train = data.read_table(source, "train", "inputs")
     outcomes = data.read_outcomes(source, "train", train)
     router = policy.Router([x[-1] for x in train], outcomes)
+    if split == "test":
+        validation = data.read_table(source, "validation", "inputs")
+        repeated = router.predict_grid([x[-1] for x in validation])
+        original = load(cache, "pool")[0]
+        if not np.array_equal(
+            np.stack([repeated[k] for k in sorted(repeated)]), original
+        ):
+            raise ValueError("Refitted models differ from the validation models")
     rows = data.read_table(source, split, "inputs")
+    if split == "test" and {r[2] for r in validation}.intersection(r[2] for r in rows):
+        raise ValueError("Overlapping validation stems")
     labels = data.read_outcomes(source, split, rows).correct
     if {r[2] for r in train}.intersection(r[2] for r in rows):
         raise ValueError("Overlapping train stems")

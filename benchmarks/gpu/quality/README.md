@@ -83,7 +83,8 @@ Neither measures the footprint of the compiler or the entire process.
 
 Prepare [the public split](../../routerbench/README.md) under
 `build/routerbench`. Use the RouterBench environment with one BLAS
-thread for fitting. Keep the generated arrays local. The frozen hashes
+thread for fitting. The archived fit used Python 3.13.13, NumPy 2.5.5,
+SciPy 1.18.1 and scikit-learn 1.10.0. Keep the generated arrays local. The frozen hashes
 include FP64 predictions, so a change in the fitting environment may
 require a new pilot. The next steps use the [GPU environment](../README.md)
 and its thread settings, from the repository root.
@@ -100,3 +101,39 @@ Rebuild the archived table on CPU with
 `python -m benchmarks.gpu.quality.evidence`. Any failure in the numerical,
 memory or activity checks blocks timing. Keep failed attempts and their
 errors separate from completed comparisons.
+
+
+## Timing and scoring
+
+The [results](data/results.md) include all 84 searches. Each invocation
+starts a new interpreter with empty Inductor and Triton caches. One tiny
+matrix multiply initializes BLAS and CUDA. The three first uses share that
+runtime, so each can benefit from libraries loaded by an earlier method.
+They measure application startup after runtime setup. Each measured search
+includes preparing the loss arrays, generating its own random numbers,
+returning each checkpoint to the host and a final synchronization.
+A separate CPU check recomputes every delivered loss outside the clock.
+The [measurements](data/measurements.json) preserve the schedule, seeds,
+checkpoint triples (evaluation count, validation loss, elapsed ms), first
+crossing and final coordinates, compilation durations and peak bytes.
+A failed or incomplete session blocks the report.
+
+```bash
+# With the GPU environment and the same inputs as the diagnostics
+timeout 240 python -m benchmarks.gpu.quality.collect arc 0
+timeout 240 python -m benchmarks.gpu.quality.collect pool 0
+timeout 240 python -m benchmarks.gpu.quality.collect pool 1
+timeout 240 python -m benchmarks.gpu.quality.collect arc 1
+# Back in the original fitting environment with one BLAS thread
+python -m benchmarks.gpu.quality.results freeze
+python -m benchmarks.gpu.quality.results score
+python -m benchmarks.gpu.quality.report --source build/gpu-quality --out build/gpu-quality/tables
+```
+
+Freeze validates the schedule and selected coordinates against validation
+data. Scoring checks the refitted models against the original predictions
+before accessing test labels. The [holdout](data/holdout.json) records
+counts of correct answers and escalations by seed, bound to the frozen
+measurements by SHA-256. No prompts, question labels or model predictions
+are in the archive. To replay only the archived tables and figure with
+NumPy, run `python -m benchmarks.gpu.quality.report --out build/replay`.

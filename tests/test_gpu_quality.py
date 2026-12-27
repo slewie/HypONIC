@@ -1,10 +1,12 @@
 import json
 from pathlib import Path
 from statistics import median
+from xml.etree import ElementTree
 
 import numpy as np
 import pytest
 
+from benchmarks.gpu.quality import analysis, report, results
 from benchmarks.gpu.quality import evidence as e
 from benchmarks.gpu.quality import protocol as p
 from benchmarks.gpu.quality import workload as w
@@ -97,3 +99,68 @@ def test_memory_and_annotation_errors_block_timing():
     run["activity"]["ms"] += 1
     with pytest.raises(ValueError, match="double-counted"):
         e.gate(data)
+
+
+def test_deadline_is_inclusive_and_misses_cost_the_horizon():
+    def attempt(time, loss):
+        return dict(trace=[[512, loss, time]], seed=0, ms=time, loss=loss, peak=1)
+
+    target = p.TARGET["arc"]
+    on_time = attempt(50, target)
+    late = attempt(50.001, target)
+    miss = attempt(3, target + 1)
+    scores = {0: {"final": {"loss": 10}, "first": {"loss": 11}}}
+    assert analysis.timely(on_time, "arc") == 50
+    assert analysis.timely(late, "arc") is None
+    zero = analysis.stats([late, miss], "arc", scores)
+    assert (zero["late"], zero["hits"], zero["time"], zero["delivered"]) == (
+        1,
+        0,
+        50,
+        None,
+    )
+    rare = analysis.stats([attempt(1, target), miss, miss], "arc", scores)
+    reliable = analysis.stats([attempt(20, target)] * 3, "arc", scores)
+    assert rare["full"] < reliable["full"] and rare["time"] > reliable["time"]
+
+
+def test_crossover_charges_only_incremental_startup():
+    methods = {
+        "numpy": dict(full=10, startup=0),
+        "eager": dict(full=8, startup=3),
+        "compiled": dict(full=5, startup=13),
+    }
+    assert analysis.crossover(methods) == ("eager", 4)
+    methods["compiled"]["full"] = 8
+    assert analysis.crossover(methods) == ("eager", None)
+
+
+def test_archive_replays_and_keeps_cold_separate():
+    sessions, holdout, diagnostics, scores = analysis.load()
+    assert len(scores) == 84
+    for name, value in report.render().items():
+        assert value == (e.DATA / name).read_text(encoding="utf-8")
+    svg = ElementTree.fromstring(report.figure(sessions))
+    assert len(svg.findall(".//{*}path/{*}title")) == 6
+    sessions[0]["rows"][0]["seed"] += 1
+    with pytest.raises(ValueError, match="schedule"):
+        results.validate(sessions, diagnostics)
+    with pytest.raises(ValueError, match="Stale"):
+        results.check_scores(sessions, holdout)
+
+
+def test_incomplete_or_inconsistent_logs_cannot_support_a_decision():
+    sessions, holdout, diagnostics, _ = analysis.load()
+    with pytest.raises(ValueError):
+        results.validate(sessions[:-1], diagnostics)
+    holdout[0]["rows"][0]["final"]["loss"] += 1
+    with pytest.raises(ValueError, match="holdout loss"):
+        results.check_scores(sessions, holdout)
+    row = sessions[0]["rows"][0]
+    with pytest.raises(ValueError, match="checkpoint"):
+        results.validate_row(dict(row, trace=row["trace"][:-1]), "arc")
+    with pytest.raises(ValueError, match="compilation"):
+        results.validate_row(dict(row, compiler_ms=[]), "arc")
+    row["trace"][1][2] = float("nan")
+    with pytest.raises(ValueError, match="checkpoint"):
+        results.validate_row(row, "arc")
