@@ -69,3 +69,56 @@ def test_runtime_audit_rejects_wrong_start_and_returned_pair(monkeypatch):
     monkeypatch.setattr(compare, "start", lambda seed: np.zeros((12, 5)))
     with pytest.raises(ValueError, match="initial population"):
         compare.run(cls, "Quadratic", 100)
+
+
+def test_replay_recomputes_ties_without_mutating_the_archive(tmp_path):
+    rows = records()
+    baseline = {
+        (r["case"], r["seed"]): r["point"] for r in rows if r["method"] == "Random"
+    }
+    ties = [
+        r
+        for r in rows
+        if r["method"] != "Random" and r["point"] == baseline[r["case"], r["seed"]]
+    ]
+    assert len(ties) == 6
+    for r in ties:
+        r["score"] = float(np.nextafter(r["score"], 0))
+    before = json.dumps(rows)
+    compare.report(rows, tmp_path)
+    assert json.dumps(rows) == before
+    for name in ("results.md", "pairs.svg"):
+        assert (DATA / name).read_text(encoding="utf-8") == (tmp_path / name).read_text(
+            encoding="utf-8"
+        )
+
+
+def test_replay_rejects_impossible_random_records_and_invalid_types():
+    rows = records()
+    assert rows[0]["method"] == "Random"
+    for change in (
+        dict(point=compare.TARGET.tolist(), score=0.0),
+        dict(unique=120),
+        dict(seed=100.0),
+        dict(unique=120.4),
+        dict(calls=121.0),
+        dict(point=[False] * 5),
+        dict(score=True),
+        dict(initial=float("inf")),
+    ):
+        with pytest.raises(ValueError):
+            compare.validate([{**rows[0], **change}, *rows[1:]])
+
+
+def test_runtime_audit_checks_even_losing_random_draws(monkeypatch):
+    cls = compare.METHODS[0]
+    propose = cls._propose
+
+    def truncate(self):
+        points = propose(self)
+        points[-1] = points[0]
+        return points
+
+    monkeypatch.setattr(cls, "_propose", truncate)
+    with pytest.raises(ValueError, match="Random trajectory"):
+        compare.run(cls, "Quadratic", 100)

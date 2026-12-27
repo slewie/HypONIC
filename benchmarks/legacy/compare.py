@@ -36,6 +36,11 @@ def start(seed):
     return np.random.default_rng(seed).uniform(-5, 5, (POPULATION, len(TARGET)))
 
 
+def random_points(seed):
+    """Reconstruct the full baseline independently of the optimizer."""
+    return np.random.default_rng(seed).uniform(-5, 5, (BUDGET, len(TARGET)))
+
+
 def check_point(point):
     if point.shape != TARGET.shape or not np.all(np.abs(point) <= 5):
         raise ValueError("Invalid point or bounds violation")
@@ -62,6 +67,8 @@ def run(method, case, seed):
     points = [x for x, _ in trace]
     if not np.array_equal(points[:POPULATION], start(seed)):
         raise ValueError("Different initial population")
+    if method is hp.Random and not np.array_equal(points, random_points(seed)):
+        raise ValueError("Different Random trajectory")
     # The optimum is zero for all four cases, including maximization.
     expected, best = min(trace, key=lambda row: abs(row[1]))
     if result != best or not np.array_equal(expected, point):
@@ -78,34 +85,72 @@ def run(method, case, seed):
     )
 
 
+def _number(value):
+    if type(value) not in (int, float):
+        raise ValueError("Expected a numeric field")
+    try:
+        x = float(value)
+    except OverflowError as exc:
+        raise ValueError("Number outside float64 range") from exc
+    if not math.isfinite(x):
+        raise ValueError("Expected a finite number")
+    return x
+
+
 def validate(rows):
-    """Check completeness, paired starts and winning scores on report replay."""
+    """Validate the archive and return fresh scores for all comparisons."""
     expected = {(c, m.__name__, s) for c in CASES for m in METHODS for s in SEEDS}
+    data = {}
+    fields = {"case", "method", "seed", "calls", "unique", "initial", "point", "score"}
     for row in rows:
-        key = row["case"], row["method"], row["seed"]
-        if key not in expected:
+        if not isinstance(row, dict) or row.keys() != fields:
+            raise ValueError("Unexpected run fields")
+        if any(type(row[k]) is not int for k in ("seed", "calls", "unique")):
+            raise ValueError("Seed and counts must be integers")
+        case, method, seed = key = row["case"], row["method"], row["seed"]
+        if (
+            not isinstance(case, str)
+            or not isinstance(method, str)
+            or key not in expected
+        ):
             raise ValueError("Duplicate or unknown run")
         expected.remove(key)
         if row["calls"] != BUDGET or not POPULATION <= row["unique"] <= BUDGET:
             raise ValueError("Incorrect counts")
-        point = np.asarray(row["point"])
+        if not isinstance(row["point"], list):
+            raise ValueError("Expected a point")
+        point = np.array([_number(x) for x in row["point"]])
         check_point(point)
-        case = row["case"]
-        initial = min(abs(objective(case, x)) for x in start(row["seed"]))
-        if not math.isclose(initial, row["initial"], rel_tol=1e-12):
+        initial_points = start(seed)
+        first = min(initial_points, key=lambda x: abs(objective(case, x)))
+        initial = abs(float(objective(case, first)))
+        if not math.isclose(initial, _number(row["initial"]), rel_tol=1e-12):
             raise ValueError("Initial score mismatch")
+        # Allow small platform differences in the file, never in the tie rule.
+        score = float(objective(case, point))
         if (
-            not math.isclose(row["score"], objective(case, point), rel_tol=1e-12)
-            or abs(row["score"]) > row["initial"]
+            not math.isclose(_number(row["score"]), score, rel_tol=1e-12)
+            or abs(score) > initial
+            or (abs(score) == initial and not np.array_equal(point, first))
         ):
-            raise ValueError("Invalid best score")
+            raise ValueError("Invalid best score or initial winner")
+        if method == "Random":
+            draws = random_points(seed)
+            winner = min(draws, key=lambda x: abs(objective(case, x)))
+            if not np.array_equal(point, winner) or row["unique"] != len(
+                {tuple(x) for x in draws}
+            ):
+                raise ValueError("Random record does not match the seeded draws")
+        elif row["unique"] == POPULATION and abs(score) < initial:
+            raise ValueError("An improvement requires a new point")
+        data[key] = dict(row, score=score, initial=initial)
     if expected:
         raise ValueError("Missing runs")
+    return data
 
 
 def summarize(rows):
-    validate(rows)
-    data = {(r["case"], r["method"], r["seed"]): r for r in rows}
+    data = validate(rows)
     for case in CASES:
         baseline = np.array([abs(data[case, "Random", s]["score"]) for s in SEEDS])
         for method in METHODS:
