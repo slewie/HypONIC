@@ -70,6 +70,13 @@ pass checks in microseconds and charges in milliseconds to the example's
 check table. Handle failed or interrupted calls using your executor's
 [confirmed charges](finite-search.md) before pricing.
 
+For direct calls, pass a nonempty sequence of positive request counts.
+Use nonnegative Python or NumPy integers throughout. Check readings are
+`(latency_us, peak_mib)` pairs. Round peaks up to whole MiB when recording
+them. Use `None` for a failed check and still include its confirmed charge.
+Missing payments, fractions, booleans and non-finite readings are rejected.
+Zero means the charge was confirmed as zero.
+
 ## Replay the existing memory search
 
 ```sh

@@ -12,11 +12,38 @@ from pathlib import Path
 from . import memory_budget
 
 
-def integer(value, field):
+def integer(value, field, minimum=0):
     """Leave fixed-width arithmetic before adding charges or comparing times."""
     if not isinstance(value, Integral) or isinstance(value, bool):
         raise ValueError(f"{field} must be an integer")
-    return int(value)
+    value = int(value)
+    if value < minimum:
+        raise ValueError(f"{field} must be at least {minimum}")
+    return value
+
+
+def volumes(requests):
+    try:
+        counts = [integer(n, "requests", 1) for n in requests]
+    except TypeError as exc:
+        raise ValueError("Provide a sequence of request counts") from exc
+    if not counts:
+        raise ValueError("Provide at least one request count")
+    return counts
+
+
+def reading(checks, key):
+    try:
+        value = checks[key]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise ValueError(f"Missing independent check for {key}") from exc
+    if value is None:
+        return None  # Explicitly failed check, distinct from a missing observation.
+    try:
+        latency, peak = value
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Expected latency and peak for {key}") from exc
+    return integer(latency, "latency (us)"), integer(peak, "peak (MiB)")
 
 
 def milliseconds(us, signed=False):
@@ -27,6 +54,7 @@ def milliseconds(us, signed=False):
 
 def compare(requests, base, candidate, paid, switch):
     """Integer microseconds. Check feasibility before calling this function."""
+    requests = volumes(requests)
     base = integer(base, "baseline latency")
     candidate = integer(candidate, "candidate latency")
     paid = integer(paid, "paid cost")
@@ -40,7 +68,6 @@ def compare(requests, base, candidate, paid, switch):
     else:
         print("No faster than baseline. No finite payback.")
     for n in requests:
-        n = integer(n, "requests")
         skip = n * base
         keep = paid + skip
         deploy = paid + switch + n * candidate
@@ -57,10 +84,14 @@ def compare(requests, base, candidate, paid, switch):
 
 def report(requests, cap, baseline, winner, checks, search_ms, check_ms, switch_ms):
     """checks maps IDs to (held-out latency in us, peak MiB) or None on failure."""
-    requests = [integer(n, "requests") for n in requests]
+    requests = volumes(requests)
+    cap = integer(cap, "cap (MiB)")
     search_ms = integer(search_ms, "search cost")
     check_ms = integer(check_ms, "check cost")
     switch_ms = integer(switch_ms, "switch cost")
+    if winner is not None:
+        base = reading(checks, baseline)
+        candidate = base if winner == baseline else reading(checks, winner)
     print(f"Baseline {baseline} | selected {winner} | cap {cap} MiB (selection only)")
     paid = search_ms + check_ms
     print(
@@ -69,7 +100,6 @@ def report(requests, cap, baseline, winner, checks, search_ms, check_ms, switch_
     if winner is None:
         print("No feasible search result. No switch.")
         return
-    base, candidate = checks[baseline], checks[winner]
     print(f"Check (us, MiB) | baseline {base} | selected {candidate}")
     if candidate is None or candidate[1] > cap:
         print("Selected setting failed verification. Do not deploy it.")
@@ -82,7 +112,7 @@ def report(requests, cap, baseline, winner, checks, search_ms, check_ms, switch_
     elif base[1] > cap:
         print("Baseline exceeds cap. Selection fits. Payback undefined.")
         for n in requests:
-            total = (paid + switch_ms) * 1000 + n * integer(candidate[0], "latency")
+            total = (paid + switch_ms) * 1000 + n * candidate[0]
             print(f"{n} requests | deploy {milliseconds(total)} ms")
         return
     elif winner == baseline:
@@ -91,7 +121,7 @@ def report(requests, cap, baseline, winner, checks, search_ms, check_ms, switch_
         compare(requests, base[0], candidate[0], paid * 1000, switch_ms * 1000)
         return
     for n in requests:
-        total = paid * 1000 + n * integer(base[0], "latency")
+        total = paid * 1000 + n * base[0]
         print(f"{n} requests | keep after search {milliseconds(total)} ms")
 
 

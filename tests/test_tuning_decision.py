@@ -40,11 +40,11 @@ def test_fixed_width_inputs_match_python_integers(capsys):
         demo.report(
             [dtype(600000)], 8, "A", "B", checks, dtype(22), dtype(10), dtype(8)
         )
-        return capsys.readouterr().out.split("Check (us, MiB)")[1].splitlines()[1:]
+        return capsys.readouterr().out.splitlines()
 
     reference = report(int)
-    assert "deploy 2400040.000" in reference[1]
-    assert "after payment: keep" in reference[2]
+    assert "deploy 2400040.000" in reference[-2]
+    assert "after payment: keep" in reference[-1]
     with np.errstate(over="raise"):
         for dtype in (np.int32, np.uint64):
             assert report(dtype) == reference
@@ -53,6 +53,36 @@ def test_fixed_width_inputs_match_python_integers(capsys):
         text = capsys.readouterr().out
         assert f"whole search {2**64 * 1000 + 1}" in text
         assert f"deploy {2**64}.001" in text
+
+
+def test_direct_report_rejects_bad_inputs_before_printing(capsys):
+    checks = {"A": (3000, 8), "B": (1000, 7)}
+    valid = dict(
+        requests=[21],
+        cap=8,
+        baseline="A",
+        winner="B",
+        checks=checks,
+        search_ms=22,
+        check_ms=10,
+        switch_ms=8,
+    )
+    for key in ("search_ms", "check_ms", "switch_ms", "cap"):
+        for value in (None, -1, True, np.bool_(True), 0.1, np.inf, np.nan):
+            with pytest.raises(ValueError):
+                demo.report(**{**valid, key: value})
+    for field in ("A", "B"):
+        for bad in ((1, np.nan), (np.inf, 1), (-1, 0), (1, -1), (1,), (1, None)):
+            with pytest.raises(ValueError):
+                demo.report(**{**valid, "checks": {**checks, field: bad}})
+    for counts in ([], None, [1, 0], [1, -2], [1.5], [True]):
+        with pytest.raises(ValueError):
+            demo.report(**{**valid, "requests": counts})
+    with pytest.raises(ValueError, match="Missing independent check"):
+        demo.report(**{**valid, "checks": {"A": checks["A"]}})
+    assert capsys.readouterr().out == ""
+    demo.report([1], 8, "A", "B", checks, 0, 0, 0)
+    assert "whole search 1 | after payment 1" in capsys.readouterr().out
 
 
 def test_paying_to_search_and_switching_after_payment_are_different(run):
