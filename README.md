@@ -50,6 +50,12 @@ recover the recorded search cost. The last command restores seven results
 and evaluates the remaining 13. See the [walkthrough](https://github.com/slewie/HypONIC/blob/main/docs/finite-search.md#memory-budget-walkthrough)
 for the units, cache behavior and limits of this estimate.
 
+To compare skipping a search with keeping or replacing a setting after
+payment, run `python -m examples.tuning_decision ledger --requests 5 20 21`.
+The [decision walkthrough](https://github.com/slewie/HypONIC/blob/main/docs/tuning-decision.md)
+shows how to price your own measurements and replay the memory and CPU
+retrieval examples at different request volumes.
+
 ## Minimize a function
 
 ```python
