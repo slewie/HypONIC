@@ -1,0 +1,75 @@
+{
+  "python": "3.13.13",
+  "numpy": "2.5.5",
+  "hyponic": "0.2.0",
+  "population": 12,
+  "methods": [
+    "Random",
+    "SA",
+    "ABC",
+    "ACO",
+    "GWO",
+    "CS"
+  ],
+  "cases": [
+    "Quadratic",
+    "Rosenbrock",
+    "Rastrigin",
+    "Negative L1"
+  ],
+  "tail_seed": [
+    "seed",
+    "method_index",
+    793
+  ],
+  "series": {
+    "matched": {
+      "first_seed": 100,
+      "last_seed": 123,
+      "shift": 0,
+      "split": false,
+      "max_evals": 121,
+      "epoch": 121
+    },
+    "split": {
+      "first_seed": 100,
+      "last_seed": 123,
+      "shift": 0,
+      "split": true,
+      "max_evals": 121,
+      "epoch": 121
+    },
+    "short": {
+      "first_seed": 100,
+      "last_seed": 123,
+      "shift": 0,
+      "split": true,
+      "max_evals": 120,
+      "epoch": 120
+    },
+    "long": {
+      "first_seed": 100,
+      "last_seed": 123,
+      "shift": 0,
+      "split": true,
+      "max_evals": 132,
+      "epoch": 132
+    },
+    "translated": {
+      "first_seed": 100,
+      "last_seed": 123,
+      "shift": 10,
+      "split": true,
+      "max_evals": 121,
+      "epoch": 121
+    },
+    "fresh": {
+      "first_seed": 20000,
+      "last_seed": 20047,
+      "shift": 0,
+      "split": true,
+      "max_evals": 121,
+      "epoch": 121
+    }
+  }
+}

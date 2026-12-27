@@ -4,6 +4,7 @@ import argparse
 import json
 import math
 import platform
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +17,17 @@ SEEDS = range(100, 124)
 POPULATION = 12
 BUDGET = 121
 TARGET = np.array([-2, 1, 0.5, 3, -1.5])
+
+
+@dataclass(frozen=True)
+class Design:
+    seeds: range = SEEDS
+    budget: int = BUDGET
+    shift: int = 0
+    split: bool = False
+
+
+ORIGINAL = Design()
 
 
 def objective(case, point):
@@ -32,42 +44,69 @@ def objective(case, point):
     raise ValueError(f"Unknown objective {case}")
 
 
-def start(seed):
-    return np.random.default_rng(seed).uniform(-5, 5, (POPULATION, len(TARGET)))
+def start(seed, design=ORIGINAL):
+    return np.random.default_rng(seed).uniform(
+        design.shift - 5, design.shift + 5, (POPULATION, len(TARGET))
+    )
 
 
-def random_points(seed):
+def tail_rng(seed, method):
+    return np.random.default_rng(
+        np.random.SeedSequence([seed, METHODS.index(method), 793])
+    )
+
+
+def random_points(seed, design=ORIGINAL):
     """Reconstruct the full baseline independently of the optimizer."""
-    return np.random.default_rng(seed).uniform(-5, 5, (BUDGET, len(TARGET)))
+    lo, hi = design.shift - 5, design.shift + 5
+    if not design.split:
+        return np.random.default_rng(seed).uniform(lo, hi, (design.budget, len(TARGET)))
+    tail = tail_rng(seed, hp.Random).uniform(
+        lo, hi, (design.budget - POPULATION, len(TARGET))
+    )
+    return np.vstack((start(seed, design), tail))
 
 
-def check_point(point):
-    if point.shape != TARGET.shape or not np.all(np.abs(point) <= 5):
+def check_point(point, design=ORIGINAL):
+    if point.shape != TARGET.shape or not np.all(np.abs(point - design.shift) <= 5):
         raise ValueError("Invalid point or bounds violation")
 
 
-def run(method, case, seed):
+def run(method, case, seed, design=ORIGINAL):
     trace = []
+    solver = method(
+        epoch=design.budget,
+        population_size=POPULATION,
+        seed=seed,
+        max_evals=design.budget,
+    )
 
     def measure(x):
-        check_point(x)
-        score = float(objective(case, x))
+        check_point(x, design)
+        score = float(objective(case, x - design.shift))
         trace.append((x.copy(), score))
+        if design.split and len(trace) == POPULATION:
+            # All six solvers draw the full population before the first call.
+            # Switch once, before the first proposal, in this benchmark only.
+            solver.rng = tail_rng(seed, method)
         return score
 
-    solver = method(
-        epoch=BUDGET, population_size=POPULATION, seed=seed, max_evals=BUDGET
-    )
     problem = dict(
-        lb=[-5] * 5, ub=[5] * 5, minmax="max" if case == "Negative L1" else "min"
+        lb=[design.shift - 5] * len(TARGET),
+        ub=[design.shift + 5] * len(TARGET),
+        minmax="max" if case == "Negative L1" else "min",
     )
     point, result = solver.solve(dict(problem, fit_func=measure))
-    if len(trace) != BUDGET or solver.n_evals != BUDGET or solver.n_failures:
+    if (
+        len(trace) != design.budget
+        or solver.n_evals != design.budget
+        or solver.n_failures
+    ):
         raise ValueError("Call budget or failure mismatch")
     points = [x for x, _ in trace]
-    if not np.array_equal(points[:POPULATION], start(seed)):
+    if not np.array_equal(points[:POPULATION], start(seed, design)):
         raise ValueError("Different initial population")
-    if method is hp.Random and not np.array_equal(points, random_points(seed)):
+    if method is hp.Random and not np.array_equal(points, random_points(seed, design)):
         raise ValueError("Different Random trajectory")
     # The optimum is zero for all four cases, including maximization.
     expected, best = min(trace, key=lambda row: abs(row[1]))
@@ -97,9 +136,11 @@ def _number(value):
     return x
 
 
-def validate(rows):
+def validate(rows, design=ORIGINAL):
     """Validate the archive and return fresh scores for all comparisons."""
-    expected = {(c, m.__name__, s) for c in CASES for m in METHODS for s in SEEDS}
+    expected = {
+        (c, m.__name__, s) for c in CASES for m in METHODS for s in design.seeds
+    }
     data = {}
     fields = {"case", "method", "seed", "calls", "unique", "initial", "point", "score"}
     for row in rows:
@@ -115,19 +156,24 @@ def validate(rows):
         ):
             raise ValueError("Duplicate or unknown run")
         expected.remove(key)
-        if row["calls"] != BUDGET or not POPULATION <= row["unique"] <= BUDGET:
+        if (
+            row["calls"] != design.budget
+            or not POPULATION <= row["unique"] <= design.budget
+        ):
             raise ValueError("Incorrect counts")
         if not isinstance(row["point"], list):
             raise ValueError("Expected a point")
         point = np.array([_number(x) for x in row["point"]])
-        check_point(point)
-        initial_points = start(seed)
-        first = min(initial_points, key=lambda x: abs(objective(case, x)))
-        initial = abs(float(objective(case, first)))
+        check_point(point, design)
+        initial_points = start(seed, design)
+        first = min(
+            initial_points, key=lambda x: abs(objective(case, x - design.shift))
+        )
+        initial = abs(float(objective(case, first - design.shift)))
         if not math.isclose(initial, _number(row["initial"]), rel_tol=1e-12):
             raise ValueError("Initial score mismatch")
         # Allow small platform differences in the file, never in the tie rule.
-        score = float(objective(case, point))
+        score = float(objective(case, point - design.shift))
         if (
             not math.isclose(_number(row["score"]), score, rel_tol=1e-12)
             or abs(score) > initial
@@ -135,8 +181,8 @@ def validate(rows):
         ):
             raise ValueError("Invalid best score or initial winner")
         if method == "Random":
-            draws = random_points(seed)
-            winner = min(draws, key=lambda x: abs(objective(case, x)))
+            draws = random_points(seed, design)
+            winner = min(draws, key=lambda x: abs(objective(case, x - design.shift)))
             if not np.array_equal(point, winner) or row["unique"] != len(
                 {tuple(x) for x in draws}
             ):
@@ -149,26 +195,37 @@ def validate(rows):
     return data
 
 
-def summarize(rows):
-    data = validate(rows)
+def outcomes(scores, baseline):
+    return tuple(
+        int(np.count_nonzero(mask))
+        for mask in (scores < baseline, scores == baseline, scores > baseline)
+    )
+
+
+def paired(data, design):
+    """Match validated records on objective and seed before aggregation."""
     for case in CASES:
-        baseline = np.array([abs(data[case, "Random", s]["score"]) for s in SEEDS])
+        ref = np.array([abs(data[case, "Random", s]["score"]) for s in design.seeds])
         for method in METHODS:
-            group = [data[case, method.__name__, s] for s in SEEDS]
-            scores = np.array([abs(row["score"]) for row in group])
-            wins = np.count_nonzero(scores < baseline)
-            ties = np.count_nonzero(scores == baseline)
-            losses = len(SEEDS) - wins - ties
-            yield (
-                case,
-                method.__name__,
-                np.percentile(scores, [25, 50, 75]),
-                (wins, ties, losses),
-                np.median([r["unique"] for r in group]),
+            name = method.__name__
+            rows = [data[case, name, s] for s in design.seeds]
+            scores = np.array([abs(r["score"]) for r in rows])
+            yield dict(
+                case=case,
+                method=name,
+                counts=outcomes(scores, ref),
+                quartiles=np.percentile(scores, [25, 50, 75]),
+                unique=float(np.median([r["unique"] for r in rows])),
+                ratio=float(np.median(scores / ref)) if np.all(ref > 0) else None,
             )
 
 
-def report(rows, out):
+def summarize(rows, design=ORIGINAL):
+    for row in paired(validate(rows, design), design):
+        yield row["case"], row["method"], row["quartiles"], row["counts"], row["unique"]
+
+
+def report(rows, out, design=ORIGINAL):
     lines = [
         "# Paired results",
         "",
@@ -181,7 +238,7 @@ def report(rows, out):
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 456" font-family="sans-serif" fill="#192d42">',
         "<title>Wins, ties and losses against Random by objective</title>",
         '<rect width="760" height="456" fill="white"/>',
-        f'<text x="24" y="31" font-size="18" font-weight="bold">Paired results against Random · {len(SEEDS)} seeds</text>',
+        f'<text x="24" y="31" font-size="18" font-weight="bold">Paired results against Random · {len(design.seeds)} seeds</text>',
     ]
     colors = ("#087568", "#bdc7d4", "#bc4c27")
     for j, label in enumerate(("Wins", "Ties", "Losses")):
@@ -189,7 +246,7 @@ def report(rows, out):
         svg.append(
             f'<rect x="{x}" y="19" width="13" height="13" fill="{colors[j]}"/><text x="{x + 18}" y="31" font-size="14">{label}</text>'
         )
-    for case, method, (q1, median, q3), counts, unique in summarize(rows):
+    for case, method, (q1, median, q3), counts, unique in summarize(rows, design):
         if method == "Random":
             lines += [
                 f"## {case}",
@@ -209,7 +266,7 @@ def report(rows, out):
             svg.append(f'<text x="{x}" y="{y}" font-size="14">{method}</text>')
             left = x + 47
             for count, color in zip(counts, colors):
-                width = 216 * count / len(SEEDS)
+                width = 216 * count / len(design.seeds)
                 if width:
                     svg.append(
                         f'<rect x="{left:g}" y="{y - 13}" width="{width:g}" height="15" fill="{color}"/>'
@@ -235,6 +292,8 @@ def main():
         "--source", type=Path, help="Rebuild the report from runs.jsonl"
     )
     args = parser.parse_args()
+    if args.out.resolve() == Path(__file__).parent.resolve():
+        parser.error("Choose a separate output directory to preserve the archive")
     args.out.mkdir(parents=True, exist_ok=True)
     if args.source:
         rows = [

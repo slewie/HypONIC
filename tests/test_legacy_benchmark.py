@@ -5,7 +5,7 @@ from xml.etree import ElementTree
 import numpy as np
 import pytest
 
-from benchmarks.legacy import compare
+from benchmarks.legacy import compare, repeat
 
 pytestmark = pytest.mark.integration
 DATA = Path(compare.__file__).parent
@@ -66,7 +66,7 @@ def test_runtime_audit_rejects_wrong_start_and_returned_pair(monkeypatch):
     monkeypatch.setattr(cls, "solve", corrupt)
     with pytest.raises(ValueError, match="Returned pair"):
         compare.run(cls, "Quadratic", 100)
-    monkeypatch.setattr(compare, "start", lambda seed: np.zeros((12, 5)))
+    monkeypatch.setattr(compare, "start", lambda seed, design: np.zeros((12, 5)))
     with pytest.raises(ValueError, match="initial population"):
         compare.run(cls, "Quadratic", 100)
 
@@ -122,3 +122,70 @@ def test_runtime_audit_checks_even_losing_random_draws(monkeypatch):
     monkeypatch.setattr(cls, "_propose", truncate)
     with pytest.raises(ValueError, match="Random trajectory"):
         compare.run(cls, "Quadratic", 100)
+
+
+def test_sign_test_and_holm_family():
+    assert repeat.sign_test(0, 0) == 1
+    assert repeat.sign_test(21, 21) == 1
+    assert repeat.sign_test(48, 0) == 2**-47
+    # In eight fair trials, zero or one win has probability (1 + 8) / 256.
+    assert repeat.sign_test(1, 7) == repeat.sign_test(7, 1) == 18 / 256
+    # Includes tied p-values, a decreasing uncorrected product and a cap at one.
+    assert repeat.holm([0.04, 0.04, 0.01, 0.8, 0.9]) == pytest.approx(
+        [0.16, 0.16, 0.05, 1.0, 1.0]
+    )
+
+
+@pytest.mark.slow
+def test_repeat_runs_and_report_replay(tmp_path):
+    source = DATA / "repeat" / "runs.jsonl"
+    groups = repeat.read_series(source)
+    assert sum(map(len, groups.values())) == 4032
+    assert sum(r["calls"] for group in groups.values() for r in group) == 493632
+    assert repeat.PRIMARY.seeds == range(20000, 20048)
+    assert repeat.PRIMARY.split and repeat.PRIMARY.budget == 121
+    repeat.analyze(source, tmp_path)
+    for name in ("analysis.md", "results.md", "pairs.svg"):
+        assert (DATA / "repeat" / name).read_text(encoding="utf-8") == (
+            tmp_path / name
+        ).read_text(encoding="utf-8")
+    ElementTree.parse(tmp_path / "pairs.svg")
+
+
+def test_split_starts_and_independent_random_tail():
+    design = repeat.PRIMARY
+    seed = design.seeds.start
+    points = compare.random_points(seed, design)
+    expected = np.random.default_rng([seed, 0, 793]).uniform(-5, 5, (109, 5))
+    np.testing.assert_array_equal(points[:12], compare.start(seed))
+    np.testing.assert_array_equal(points[12:], expected)
+    assert not np.array_equal(points[12:], compare.random_points(seed)[12:])
+    # Observe the actual first post-start draw of every solver.
+    for index, cls in enumerate(compare.METHODS):
+        from unittest.mock import patch
+
+        original = cls.evolve
+        seen = []
+
+        def check_state(self, epoch):
+            if not seen:
+                seen.append(self.rng.bit_generator.state)
+            return original(self, epoch)
+
+        with patch.object(cls, "evolve", check_state):
+            compare.run(cls, "Quadratic", seed, design)
+        assert seen == [np.random.default_rng([seed, index, 793]).bit_generator.state]
+
+
+def test_replay_rejects_relabelled_tails_and_unexpected_series(tmp_path):
+    groups = repeat.read_series(DATA / "repeat" / "runs.jsonl")
+    with pytest.raises(ValueError, match="Random record"):
+        compare.validate(groups["matched"], repeat.DESIGNS["split"])
+    with pytest.raises(ValueError, match="counts"):
+        compare.validate(groups["short"], repeat.DESIGNS["long"])
+    with pytest.raises(ValueError, match="unknown run"):
+        compare.validate(groups["fresh"], compare.ORIGINAL)
+    bad = tmp_path / "wrong.jsonl"
+    bad.write_text('{"series":"unknown"}')
+    with pytest.raises(ValueError, match="Unknown series"):
+        repeat.read_series(bad)

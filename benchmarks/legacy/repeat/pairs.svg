@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 456" font-family="sans-serif" fill="#192d42">
+<title>Wins, ties and losses against Random by objective</title>
+<rect width="760" height="456" fill="white"/>
+<text x="24" y="31" font-size="18" font-weight="bold">Paired results against Random · 48 seeds</text>
+<rect x="490" y="19" width="13" height="13" fill="#087568"/><text x="508" y="31" font-size="14">Wins</text>
+<rect x="570" y="19" width="13" height="13" fill="#bdc7d4"/><text x="588" y="31" font-size="14">Ties</text>
+<rect x="650" y="19" width="13" height="13" fill="#bc4c27"/><text x="668" y="31" font-size="14">Losses</text>
+<text x="24" y="73" font-size="16" font-weight="bold">Quadratic</text>
+<text x="24" y="101" font-size="14">SA</text>
+<rect x="71" y="88" width="108" height="15" fill="#087568"/>
+<rect x="179" y="88" width="108" height="15" fill="#bc4c27"/>
+<text x="298" y="101" font-size="14">24/0/24</text>
+<text x="24" y="129" font-size="14">ABC</text>
+<rect x="71" y="116" width="81" height="15" fill="#087568"/>
+<rect x="152" y="116" width="135" height="15" fill="#bc4c27"/>
+<text x="298" y="129" font-size="14">18/0/30</text>
+<text x="24" y="157" font-size="14">ACO</text>
+<rect x="71" y="144" width="216" height="15" fill="#087568"/>
+<text x="298" y="157" font-size="14">48/0/0</text>
+<text x="24" y="185" font-size="14">GWO</text>
+<rect x="71" y="172" width="211.5" height="15" fill="#087568"/>
+<rect x="282.5" y="172" width="4.5" height="15" fill="#bc4c27"/>
+<text x="298" y="185" font-size="14">47/0/1</text>
+<text x="24" y="213" font-size="14">CS</text>
+<rect x="71" y="200" width="121.5" height="15" fill="#087568"/>
+<rect x="192.5" y="200" width="4.5" height="15" fill="#bdc7d4"/>
+<rect x="197" y="200" width="90" height="15" fill="#bc4c27"/>
+<text x="298" y="213" font-size="14">27/1/20</text>
+<text x="400" y="73" font-size="16" font-weight="bold">Rosenbrock</text>
+<text x="400" y="101" font-size="14">SA</text>
+<rect x="447" y="88" width="72" height="15" fill="#087568"/>
+<rect x="519" y="88" width="144" height="15" fill="#bc4c27"/>
+<text x="674" y="101" font-size="14">16/0/32</text>
+<text x="400" y="129" font-size="14">ABC</text>
+<rect x="447" y="116" width="99" height="15" fill="#087568"/>
+<rect x="546" y="116" width="117" height="15" fill="#bc4c27"/>
+<text x="674" y="129" font-size="14">22/0/26</text>
+<text x="400" y="157" font-size="14">ACO</text>
+<rect x="447" y="144" width="211.5" height="15" fill="#087568"/>
+<rect x="658.5" y="144" width="4.5" height="15" fill="#bc4c27"/>
+<text x="674" y="157" font-size="14">47/0/1</text>
+<text x="400" y="185" font-size="14">GWO</text>
+<rect x="447" y="172" width="202.5" height="15" fill="#087568"/>
+<rect x="649.5" y="172" width="13.5" height="15" fill="#bc4c27"/>
+<text x="674" y="185" font-size="14">45/0/3</text>
+<text x="400" y="213" font-size="14">CS</text>
+<rect x="447" y="200" width="126" height="15" fill="#087568"/>
+<rect x="573" y="200" width="4.5" height="15" fill="#bdc7d4"/>
+<rect x="577.5" y="200" width="85.5" height="15" fill="#bc4c27"/>
+<text x="674" y="213" font-size="14">28/1/19</text>
+<text x="24" y="269" font-size="16" font-weight="bold">Rastrigin</text>
+<text x="24" y="297" font-size="14">SA</text>
+<rect x="71" y="284" width="117" height="15" fill="#087568"/>
+<rect x="188" y="284" width="99" height="15" fill="#bc4c27"/>
+<text x="298" y="297" font-size="14">26/0/22</text>
+<text x="24" y="325" font-size="14">ABC</text>
+<rect x="71" y="312" width="171" height="15" fill="#087568"/>
+<rect x="242" y="312" width="45" height="15" fill="#bc4c27"/>
+<text x="298" y="325" font-size="14">38/0/10</text>
+<text x="24" y="353" font-size="14">ACO</text>
+<rect x="71" y="340" width="202.5" height="15" fill="#087568"/>
+<rect x="273.5" y="340" width="13.5" height="15" fill="#bc4c27"/>
+<text x="298" y="353" font-size="14">45/0/3</text>
+<text x="24" y="381" font-size="14">GWO</text>
+<rect x="71" y="368" width="202.5" height="15" fill="#087568"/>
+<rect x="273.5" y="368" width="13.5" height="15" fill="#bc4c27"/>
+<text x="298" y="381" font-size="14">45/0/3</text>
+<text x="24" y="409" font-size="14">CS</text>
+<rect x="71" y="396" width="130.5" height="15" fill="#087568"/>
+<rect x="201.5" y="396" width="4.5" height="15" fill="#bdc7d4"/>
+<rect x="206" y="396" width="81" height="15" fill="#bc4c27"/>
+<text x="298" y="409" font-size="14">29/1/18</text>
+<text x="400" y="269" font-size="16" font-weight="bold">Negative L1</text>
+<text x="400" y="297" font-size="14">SA</text>
+<rect x="447" y="284" width="67.5" height="15" fill="#087568"/>
+<rect x="514.5" y="284" width="4.5" height="15" fill="#bdc7d4"/>
+<rect x="519" y="284" width="144" height="15" fill="#bc4c27"/>
+<text x="674" y="297" font-size="14">15/1/32</text>
+<text x="400" y="325" font-size="14">ABC</text>
+<rect x="447" y="312" width="144" height="15" fill="#087568"/>
+<rect x="591" y="312" width="72" height="15" fill="#bc4c27"/>
+<text x="674" y="325" font-size="14">32/0/16</text>
+<text x="400" y="353" font-size="14">ACO</text>
+<rect x="447" y="340" width="216" height="15" fill="#087568"/>
+<text x="674" y="353" font-size="14">48/0/0</text>
+<text x="400" y="381" font-size="14">GWO</text>
+<rect x="447" y="368" width="216" height="15" fill="#087568"/>
+<text x="674" y="381" font-size="14">48/0/0</text>
+<text x="400" y="409" font-size="14">CS</text>
+<rect x="447" y="396" width="144" height="15" fill="#087568"/>
+<rect x="591" y="396" width="9" height="15" fill="#bdc7d4"/>
+<rect x="600" y="396" width="63" height="15" fill="#bc4c27"/>
+<text x="674" y="409" font-size="14">32/2/14</text>
+</svg>
