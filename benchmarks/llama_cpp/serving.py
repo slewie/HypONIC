@@ -225,12 +225,13 @@ def server(args, log, setting, peaks):
 def verify(log, point, machine):
     threads = machine["threads"]
     s = grid.settings(threads)[point if point >= 0 else 63]
+    flash = "enabled" if s.flash == "on" else "disabled"
     required = (
         f"using device CUDA0 ({machine['gpu']})",
         f"offloaded {s.layers}/25 layers to GPU",
         f"n_threads = {s.threads} ",
         "n_slots = 2, n_ctx_slot = 2048",
-        "flash_attn = enabled" if point >= 0 else "Flash Attention enabled",
+        f"flash_attn = {flash}" if point >= 0 else "Flash Attention enabled",
         f"n_batch = {s.batch}\n",
         f"n_ubatch = {s.ubatch}\n",
     )

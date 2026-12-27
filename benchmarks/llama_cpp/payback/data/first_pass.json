@@ -1,0 +1,285 @@
+{
+  "setup": 2834.1246,
+  "choices": {
+    "random-calls": {
+      "ids": [
+        23,
+        10,
+        21,
+        18,
+        6,
+        5,
+        0,
+        15
+      ],
+      "cost": 47629.03539999999,
+      "eligible": 3,
+      "choice": 23,
+      "keep": true
+    },
+    "random-time": {
+      "ids": [
+        23,
+        10
+      ],
+      "cost": 11271.9862,
+      "eligible": 2,
+      "choice": 23,
+      "keep": true
+    },
+    "local-calls": {
+      "ids": [
+        23,
+        10,
+        17,
+        21,
+        20,
+        11,
+        8,
+        5
+      ],
+      "cost": 35856.94679999999,
+      "eligible": 5,
+      "choice": 11,
+      "keep": false
+    },
+    "local-time": {
+      "ids": [
+        23,
+        10
+      ],
+      "cost": 10375.340199999999,
+      "eligible": 2,
+      "choice": 23,
+      "keep": true
+    },
+    "tpe-calls": {
+      "ids": [
+        23,
+        10,
+        5,
+        12,
+        20,
+        22,
+        15,
+        8
+      ],
+      "cost": 41713.9745,
+      "eligible": 4,
+      "choice": 23,
+      "keep": true
+    },
+    "tpe-time": {
+      "ids": [
+        23,
+        10
+      ],
+      "cost": 12852.167399999998,
+      "eligible": 2,
+      "choice": 23,
+      "keep": true
+    }
+  },
+  "batches": [
+    {
+      "batch": 0,
+      "method": "random",
+      "proposal": {
+        "ids": [
+          23,
+          10
+        ],
+        "tpe": []
+      },
+      "outcomes": "703fd7473d2bbf8d3ee90b100717e9d7985f54404410484016a065c3f9aa9243",
+      "coordinator": 237.0801
+    },
+    {
+      "batch": 0,
+      "method": "local",
+      "proposal": {
+        "ids": [
+          23,
+          10
+        ],
+        "tpe": []
+      },
+      "outcomes": "0aafab420c9eb5266d9994052e21534c4fd9cc0edf7eb1c35de4f97395d7c519",
+      "coordinator": 11.603200000000001
+    },
+    {
+      "batch": 0,
+      "method": "tpe",
+      "proposal": {
+        "ids": [
+          23,
+          10
+        ],
+        "tpe": [
+          [
+            23,
+            0
+          ],
+          [
+            10,
+            1
+          ]
+        ]
+      },
+      "outcomes": "8917342294e8b942dd2b7698e643973c42d7f7705e6de78a884ec519b514d7c0",
+      "coordinator": 13.1603
+    },
+    {
+      "batch": 1,
+      "method": "random",
+      "proposal": {
+        "ids": [
+          21,
+          18
+        ],
+        "tpe": []
+      },
+      "outcomes": "87bb5e9a4e1640f03b1738a86962799407725b682669d6db2d3673a40c1850ea",
+      "coordinator": 10.616
+    },
+    {
+      "batch": 1,
+      "method": "local",
+      "proposal": {
+        "ids": [
+          17,
+          21
+        ],
+        "tpe": []
+      },
+      "outcomes": "813156dfc881cca972d2f37afe8a86b50a16ef38fc3db17197f98f605a3c9953",
+      "coordinator": 8.9759
+    },
+    {
+      "batch": 1,
+      "method": "tpe",
+      "proposal": {
+        "ids": [
+          5,
+          12
+        ],
+        "tpe": [
+          [
+            23,
+            3
+          ],
+          [
+            12,
+            4
+          ]
+        ]
+      },
+      "outcomes": "e08b4774967a2ce8c96caf0d0965a8a76def858e66d7a19dab555fe7ceb5d793",
+      "coordinator": 32.2222
+    },
+    {
+      "batch": 2,
+      "method": "random",
+      "proposal": {
+        "ids": [
+          6,
+          5
+        ],
+        "tpe": []
+      },
+      "outcomes": "5e9deeeb09a8b7909fcbdaee7b976d857a1cea77ccd75dea5fc219aef761ae07",
+      "coordinator": 10.078
+    },
+    {
+      "batch": 2,
+      "method": "local",
+      "proposal": {
+        "ids": [
+          20,
+          11
+        ],
+        "tpe": []
+      },
+      "outcomes": "268018656334307ebb37e58526d46859b1964e812bb4517f5764d1c8bcc356b2",
+      "coordinator": 7.3658
+    },
+    {
+      "batch": 2,
+      "method": "tpe",
+      "proposal": {
+        "ids": [
+          20,
+          22
+        ],
+        "tpe": [
+          [
+            20,
+            5
+          ],
+          [
+            22,
+            6
+          ]
+        ]
+      },
+      "outcomes": "5ae5b0d449e5f86fdb4895732da69b7263ae439a73671421cb5a1302e47b76bf",
+      "coordinator": 15.415599999999998
+    },
+    {
+      "batch": 3,
+      "method": "tpe",
+      "proposal": {
+        "ids": [
+          15,
+          8
+        ],
+        "tpe": [
+          [
+            15,
+            7
+          ],
+          [
+            8,
+            8
+          ]
+        ]
+      },
+      "outcomes": "11d4885f40fc0a10a968d011384c08aeae037ab9974de1c3b6b508d9e76fb556",
+      "coordinator": 20.3976
+    },
+    {
+      "batch": 3,
+      "method": "random",
+      "proposal": {
+        "ids": [
+          0,
+          15
+        ],
+        "tpe": []
+      },
+      "outcomes": "bf866876d575c8dfa32f15d9cdaa81c660ac0f4bd85d52ae542019aac6625202",
+      "coordinator": 8.9261
+    },
+    {
+      "batch": 3,
+      "method": "local",
+      "proposal": {
+        "ids": [
+          8,
+          5
+        ],
+        "tpe": []
+      },
+      "outcomes": "eab37572bcd65689cf8e108deecea5c69118c0a44e645cf58ca9d1d2c09b5a00",
+      "coordinator": 7.4787
+    }
+  ],
+  "suffix": [
+    {"status":"ok","before":232.0,"cold":1543.9481,"warm":{"ms":259.6957,"rows":[{"index":0,"queued":0,"sent":0.4134,"first":75.5746,"answer":"10019093","prompt":90,"generated":9,"end":222.6134},{"index":1,"queued":0,"sent":0.8281,"first":204.1199,"answer":"10060231","prompt":388,"generated":9,"end":259.3589}]},"wave":{"ms":3308.5696,"rows":[{"index":0,"queued":0,"sent":0.3205,"first":52.2182,"answer":"12038223","prompt":86,"generated":9,"end":193.3854},{"index":1,"queued":0,"sent":0.6308,"first":175.615,"answer":"12092567","prompt":388,"generated":9,"end":283.7596},{"index":2,"queued":193.3854,"sent":193.4349,"first":324.4276,"answer":"12032491","prompt":387,"generated":9,"end":465.6134},{"index":3,"queued":283.7596,"sent":283.8064,"first":443.5054,"answer":"12083265","prompt":389,"generated":9,"end":545.9149},{"index":4,"queued":465.6134,"sent":465.6675,"first":521.4492,"answer":"12042090","prompt":88,"generated":9,"end":628.147},{"index":5,"queued":545.9149,"sent":545.9811,"first":715.1806,"answer":"12049102","prompt":390,"generated":9,"end":765.7066},{"index":6,"queued":628.147,"sent":628.1936,"first":688.6916,"answer":"12011958","prompt":90,"generated":9,"end":756.7493},{"index":7,"queued":765.7066,"sent":765.7574,"first":851.7802,"answer":"12029248","prompt":390,"generated":9,"end":921.3956},{"index":8,"queued":756.7493,"sent":756.7884,"first":882.1748,"answer":"12032921","prompt":88,"generated":9,"end":931.1867},{"index":9,"queued":921.3956,"sent":921.4393,"first":982.8018,"answer":"12036982","prompt":89,"generated":9,"end":1118.5769},{"index":10,"queued":931.1867,"sent":931.2438,"first":1099.0155,"answer":"12037543","prompt":392,"generated":9,"end":1195.2963},{"index":11,"queued":1118.5769,"sent":1118.641,"first":1171.2352,"answer":"12096926","prompt":88,"generated":9,"end":1271.8725},{"index":12,"queued":1195.2963,"sent":1195.3484,"first":1308.1466,"answer":"12096841","prompt":391,"generated":9,"end":1430.4001},{"index":13,"queued":1271.8725,"sent":1271.9347,"first":1417.4124,"answer":"12077288","prompt":385,"generated":9,"end":1556.0994},{"index":14,"queued":1430.4001,"sent":1430.4571,"first":1572.5199,"answer":"12041306","prompt":389,"generated":9,"end":1659.4555},{"index":15,"queued":1556.0994,"sent":1556.144,"first":1624.014,"answer":"12039214","prompt":89,"generated":9,"end":1698.6614},{"index":16,"queued":1659.4555,"sent":1659.5109,"first":1716.453,"answer":"12014273","prompt":87,"generated":9,"end":1797.1784},{"index":17,"queued":1698.6614,"sent":1698.7061,"first":1759.3473,"answer":"12024994","prompt":88,"generated":9,"end":1829.5741},{"index":18,"queued":1797.1784,"sent":1797.2381,"first":1997.3602,"answer":"12028513","prompt":388,"generated":9,"end":2089.7782},{"index":19,"queued":1829.5741,"sent":1829.621,"first":1902.5385,"answer":"12088129","prompt":88,"generated":9,"end":2025.2687},{"index":20,"queued":2089.7782,"sent":2089.8213,"first":2199.6627,"answer":"12067493","prompt":88,"generated":9,"end":2249.5111},{"index":21,"queued":2025.2687,"sent":2025.3257,"first":2167.7098,"answer":"12060615","prompt":389,"generated":9,"end":2239.933},{"index":22,"queued":2249.5111,"sent":2249.559,"first":2317.4629,"answer":"12028033","prompt":89,"generated":9,"end":2367.1252},{"index":23,"queued":2239.933,"sent":2239.9874,"first":2291.3727,"answer":"12066690","prompt":88,"generated":9,"end":2358.2678},{"index":24,"queued":2367.1252,"sent":2367.1747,"first":2445.1408,"answer":"12021102","prompt":386,"generated":9,"end":2587.3236},{"index":25,"queued":2358.2678,"sent":2358.3178,"first":2564.0406,"answer":"12041522","prompt":392,"generated":9,"end":2693.584},{"index":26,"queued":2587.3236,"sent":2587.3779,"first":2746.0351,"answer":"12065829","prompt":390,"generated":9,"end":2886.9011},{"index":27,"queued":2693.584,"sent":2693.6365,"first":2866.2211,"answer":"12016836","prompt":391,"generated":9,"end":2977.3288},{"index":28,"queued":2886.9011,"sent":2886.9474,"first":2951.7207,"answer":"12087942","prompt":88,"generated":9,"end":3071.9435},{"index":29,"queued":2977.3288,"sent":2977.3853,"first":3046.3002,"answer":"12096188","prompt":88,"generated":9,"end":3156.3424},{"index":30,"queued":3071.9435,"sent":3072.0026,"first":3219.161,"answer":"12094751","prompt":393,"generated":9,"end":3297.7821},{"index":31,"queued":3156.3424,"sent":3156.4013,"first":3251.9969,"answer":"12024726","prompt":89,"generated":9,"end":3308.0822}]},"wall":5293.6471,"ram":938.52734375,"vram":774.6171875,"samples":327,"stop":181.4337000000005,"key":{"stage":"search","block":0,"label":"tpe-3-0","point":15,"inputs":"2dcdb833e2b19574d67270a74a0a80bf9258231e4a55dd0ae5fa5495b561bef9"},"journal":33.19290000000001},
+    {"status":"settings","before":232.0,"cold":2229.9444,"warm":{"ms":296.6085,"rows":[{"index":0,"queued":0,"sent":0.4745,"first":246.6072,"answer":"10019093","prompt":90,"generated":9,"end":296.2367},{"index":1,"queued":0,"sent":1.2045,"first":188.953,"answer":"10060231","prompt":388,"generated":9,"end":287.9208}]},"wave":{"ms":1617.7534,"rows":[{"index":0,"queued":0,"sent":0.3637,"first":42.8198,"answer":"12038223","prompt":86,"generated":9,"end":84.3656},{"index":1,"queued":0,"sent":0.7578,"first":43.2767,"answer":"12092567","prompt":388,"generated":9,"end":85.0467},{"index":2,"queued":84.3656,"sent":84.4096,"first":152.3025,"answer":"12032491","prompt":387,"generated":9,"end":201.5898},{"index":3,"queued":85.0467,"sent":85.0934,"first":113.6462,"answer":"12083265","prompt":389,"generated":9,"end":192.4964},{"index":4,"queued":201.5898,"sent":201.6239,"first":257.1176,"answer":"12042090","prompt":88,"generated":9,"end":307.1498},{"index":5,"queued":192.4964,"sent":192.5433,"first":229.0547,"answer":"12049102","prompt":390,"generated":9,"end":297.0282},{"index":6,"queued":307.1498,"sent":307.2011,"first":327.9151,"answer":"12011958","prompt":90,"generated":9,"end":402.0165},{"index":7,"queued":297.0282,"sent":297.0892,"first":363.9325,"answer":"12029248","prompt":390,"generated":9,"end":410.2067},{"index":8,"queued":402.0165,"sent":402.0583,"first":453.5681,"answer":"12032921","prompt":88,"generated":9,"end":500.0109},{"index":9,"queued":410.2067,"sent":410.2661,"first":429.0836,"answer":"12036982","prompt":89,"generated":9,"end":491.2834},{"index":10,"queued":500.0109,"sent":500.0713,"first":530.0528,"answer":"12037543","prompt":392,"generated":9,"end":591.8686},{"index":11,"queued":491.2834,"sent":491.3297,"first":554.3777,"answer":"12096926","prompt":88,"generated":9,"end":600.8309},{"index":12,"queued":591.8686,"sent":591.9196,"first":628.0317,"answer":"12096841","prompt":391,"generated":9,"end":701.7801},{"index":13,"queued":600.8309,"sent":600.8798,"first":663.2518,"answer":"12077288","prompt":385,"generated":9,"end":710.3734},{"index":14,"queued":701.7801,"sent":701.826,"first":737.0579,"answer":"12041306","prompt":389,"generated":9,"end":800.4425},{"index":15,"queued":710.3734,"sent":710.4128,"first":763.0719,"answer":"12039214","prompt":89,"generated":9,"end":808.193},{"index":16,"queued":800.4425,"sent":800.4834,"first":850.4896,"answer":"12014273","prompt":87,"generated":9,"end":890.7296},{"index":17,"queued":808.193,"sent":808.2424,"first":850.0193,"answer":"12024994","prompt":88,"generated":9,"end":890.5849},{"index":18,"queued":890.7296,"sent":890.7603,"first":933.041,"answer":"12028513","prompt":388,"generated":9,"end":977.0475},{"index":19,"queued":890.5849,"sent":890.628,"first":933.6235,"answer":"12088129","prompt":88,"generated":9,"end":977.2062},{"index":20,"queued":977.0475,"sent":977.092,"first":1033.0115,"answer":"12067493","prompt":88,"generated":9,"end":1080.6347},{"index":21,"queued":977.2062,"sent":977.2506,"first":1007.2003,"answer":"12060615","prompt":389,"generated":9,"end":1071.8719},{"index":22,"queued":1080.6347,"sent":1080.6861,"first":1134.5776,"answer":"12028033","prompt":89,"generated":9,"end":1181.4898},{"index":23,"queued":1071.8719,"sent":1071.9174,"first":1096.8782,"answer":"12066690","prompt":88,"generated":9,"end":1163.7056},{"index":24,"queued":1181.4898,"sent":1181.5463,"first":1250.4251,"answer":"12021102","prompt":386,"generated":9,"end":1297.3947},{"index":25,"queued":1163.7056,"sent":1163.7703,"first":1209.3082,"answer":"12041522","prompt":392,"generated":9,"end":1289.5756},{"index":26,"queued":1297.3947,"sent":1297.4504,"first":1360.5664,"answer":"12065829","prompt":390,"generated":9,"end":1406.3808},{"index":27,"queued":1289.5756,"sent":1289.6231,"first":1324.6096,"answer":"12016836","prompt":391,"generated":9,"end":1397.8971},{"index":28,"queued":1406.3808,"sent":1406.4407,"first":1449.1637,"answer":"12087942","prompt":88,"generated":9,"end":1493.2167},{"index":29,"queued":1397.8971,"sent":1397.9525,"first":1423.0232,"answer":"12096188","prompt":88,"generated":9,"end":1484.9594},{"index":30,"queued":1493.2167,"sent":1493.2786,"first":1559.8746,"answer":"12094751","prompt":393,"generated":9,"end":1617.41},{"index":31,"queued":1484.9594,"sent":1485.0212,"first":1524.1236,"answer":"12024726","prompt":89,"generated":9,"end":1596.9815}]},"wall":4296.3832,"ram":1144.02734375,"vram":850.6171875,"samples":265,"stop":152.07690000000025,"key":{"stage":"search","block":0,"label":"tpe-3-1","point":8,"inputs":"2dcdb833e2b19574d67270a74a0a80bf9258231e4a55dd0ae5fa5495b561bef9"},"journal":28.410100000000057},
+    {"status":"settings","before":232.0,"cold":1419.181,"warm":{"ms":444.7538,"rows":[{"index":0,"queued":0,"sent":0.5672,"first":225.91,"answer":"10019093","prompt":90,"generated":9,"end":411.86},{"index":1,"queued":0,"sent":1.0565,"first":392.565,"answer":"10060231","prompt":388,"generated":9,"end":444.3524}]},"wave":{"ms":3703.7805,"rows":[{"index":0,"queued":0,"sent":0.3143,"first":63.8737,"answer":"12038223","prompt":86,"generated":9,"end":236.3294},{"index":1,"queued":0,"sent":0.9645,"first":215.6444,"answer":"12092567","prompt":388,"generated":9,"end":340.8304},{"index":2,"queued":236.3294,"sent":236.3734,"first":396.8482,"answer":"12032491","prompt":387,"generated":9,"end":551.0518},{"index":3,"queued":340.8304,"sent":340.8745,"first":530.8676,"answer":"12083265","prompt":389,"generated":9,"end":649.5778},{"index":4,"queued":551.0518,"sent":551.0916,"first":621.05,"answer":"12042090","prompt":88,"generated":9,"end":741.4817},{"index":5,"queued":649.5778,"sent":649.637,"first":833.5075,"answer":"12049102","prompt":390,"generated":9,"end":891.5668},{"index":6,"queued":741.4817,"sent":741.5192,"first":832.8349,"answer":"12011958","prompt":90,"generated":9,"end":890.9794},{"index":7,"queued":891.5668,"sent":891.6247,"first":1074.2359,"answer":"12029248","prompt":390,"generated":9,"end":1194.6277},{"index":8,"queued":890.9794,"sent":891.0604,"first":944.0638,"answer":"12032921","prompt":88,"generated":9,"end":1094.2504},{"index":9,"queued":1194.6277,"sent":1194.6769,"first":1285.935,"answer":"12036982","prompt":89,"generated":9,"end":1350.4956},{"index":10,"queued":1094.2504,"sent":1094.3094,"first":1253.7667,"answer":"12037543","prompt":392,"generated":9,"end":1341.1893},{"index":11,"queued":1350.4956,"sent":1350.5463,"first":1492.5211,"answer":"12096926","prompt":88,"generated":9,"end":1548.8917},{"index":12,"queued":1341.1893,"sent":1341.246,"first":1454.0833,"answer":"12096841","prompt":391,"generated":9,"end":1540.6615},{"index":13,"queued":1548.8917,"sent":1548.9501,"first":1775.857,"answer":"12077288","prompt":385,"generated":9,"end":1893.8826},{"index":14,"queued":1540.6615,"sent":1540.7155,"first":1651.9647,"answer":"12041306","prompt":389,"generated":9,"end":1796.2483},{"index":15,"queued":1893.8826,"sent":1893.9363,"first":1965.8569,"answer":"12039214","prompt":89,"generated":9,"end":2061.5909},{"index":16,"queued":1796.2483,"sent":1796.3018,"first":1880.3473,"answer":"12014273","prompt":87,"generated":9,"end":1996.679},{"index":17,"queued":2061.5909,"sent":2061.6349,"first":2181.5984,"answer":"12024994","prompt":88,"generated":9,"end":2241.2345},{"index":18,"queued":1996.679,"sent":1996.7758,"first":2138.2648,"answer":"12028513","prompt":388,"generated":9,"end":2232.6672},{"index":19,"queued":2241.2345,"sent":2241.2705,"first":2330.7587,"answer":"12088129","prompt":88,"generated":9,"end":2385.2281},{"index":20,"queued":2232.6672,"sent":2232.7113,"first":2302.4552,"answer":"12067493","prompt":88,"generated":9,"end":2376.613},{"index":21,"queued":2385.2281,"sent":2385.2906,"first":2561.2549,"answer":"12060615","prompt":389,"generated":9,"end":2680.005},{"index":22,"queued":2376.613,"sent":2376.6573,"first":2432.164,"answer":"12028033","prompt":89,"generated":9,"end":2581.8886},{"index":23,"queued":2680.005,"sent":2680.0534,"first":2778.7092,"answer":"12066690","prompt":88,"generated":9,"end":2838.7651},{"index":24,"queued":2581.8886,"sent":2581.9516,"first":2740.2502,"answer":"12021102","prompt":386,"generated":9,"end":2829.9014},{"index":25,"queued":2838.7651,"sent":2838.8209,"first":3085.9655,"answer":"12041522","prompt":392,"generated":9,"end":3209.1771},{"index":26,"queued":2829.9014,"sent":2829.9416,"first":2944.6925,"answer":"12065829","prompt":390,"generated":9,"end":3107.6811},{"index":27,"queued":3209.1771,"sent":3209.2374,"first":3477.8802,"answer":"12016836","prompt":391,"generated":9,"end":3537.2674},{"index":28,"queued":3107.6811,"sent":3107.7283,"first":3181.094,"answer":"12087942","prompt":88,"generated":9,"end":3301.0973},{"index":29,"queued":3537.2674,"sent":3537.3057,"first":3582.3528,"answer":"12096188","prompt":88,"generated":9,"end":3622.8684},{"index":30,"queued":3301.0973,"sent":3301.1529,"first":3439.5295,"answer":"12094751","prompt":393,"generated":9,"end":3528.4623},{"index":31,"queued":3622.8684,"sent":3622.9199,"first":3665.4858,"answer":"12024726","prompt":89,"generated":9,"end":3703.3975}]},"wall":5744.1021,"ram":1189.98828125,"vram":790.6171875,"samples":358,"stop":176.38679999999977,"key":{"stage":"search","block":0,"label":"random-3-0","point":0,"inputs":"2dcdb833e2b19574d67270a74a0a80bf9258231e4a55dd0ae5fa5495b561bef9"},"journal":29.526299999999537},
+    {"status":"ok","before":232.0,"cold":1581.4688,"warm":{"ms":261.4282,"rows":[{"index":0,"queued":0,"sent":0.4137,"first":76.2297,"answer":"10019093","prompt":90,"generated":9,"end":229.5896},{"index":1,"queued":0,"sent":0.7942,"first":210.4268,"answer":"10060231","prompt":388,"generated":9,"end":260.9629}]},"wave":{"ms":3374.532,"rows":[{"index":0,"queued":0,"sent":0.3816,"first":59.9999,"answer":"12038223","prompt":86,"generated":9,"end":206.9744},{"index":1,"queued":0,"sent":0.7983,"first":187.6577,"answer":"12092567","prompt":388,"generated":9,"end":269.465},{"index":2,"queued":206.9744,"sent":207.0399,"first":352.2452,"answer":"12032491","prompt":387,"generated":9,"end":482.062},{"index":3,"queued":269.465,"sent":269.5197,"first":462.2076,"answer":"12083265","prompt":389,"generated":9,"end":509.0486},{"index":4,"queued":482.062,"sent":482.1104,"first":556.8508,"answer":"12042090","prompt":88,"generated":9,"end":692.7907},{"index":5,"queued":509.0486,"sent":509.1006,"first":673.6999,"answer":"12049102","prompt":390,"generated":9,"end":772.4},{"index":6,"queued":692.7907,"sent":692.8357,"first":747.5461,"answer":"12011958","prompt":90,"generated":9,"end":796.9916},{"index":7,"queued":772.4,"sent":772.455,"first":953.0616,"answer":"12029248","prompt":390,"generated":9,"end":1061.8754},{"index":8,"queued":796.9916,"sent":797.0358,"first":840.5678,"answer":"12032921","prompt":88,"generated":9,"end":972.6954},{"index":9,"queued":1061.8754,"sent":1061.9191,"first":1149.3666,"answer":"12036982","prompt":89,"generated":9,"end":1240.3253},{"index":10,"queued":972.6954,"sent":972.7599,"first":1094.475,"answer":"12037543","prompt":392,"generated":9,"end":1208.2549},{"index":11,"queued":1240.3253,"sent":1240.3719,"first":1364.8682,"answer":"12096926","prompt":88,"generated":9,"end":1420.0728},{"index":12,"queued":1208.2549,"sent":1208.3101,"first":1333.5275,"answer":"12096841","prompt":391,"generated":9,"end":1409.8554},{"index":13,"queued":1420.0728,"sent":1420.123,"first":1513.2272,"answer":"12077288","prompt":385,"generated":9,"end":1636.6043},{"index":14,"queued":1409.8554,"sent":1409.9137,"first":1616.4242,"answer":"12041306","prompt":389,"generated":9,"end":1718.9883},{"index":15,"queued":1636.6043,"sent":1636.6541,"first":1690.8716,"answer":"12039214","prompt":89,"generated":9,"end":1803.1875},{"index":16,"queued":1718.9883,"sent":1719.0414,"first":1784.2703,"answer":"12014273","prompt":87,"generated":9,"end":1874.3395},{"index":17,"queued":1803.1875,"sent":1803.2352,"first":1873.5451,"answer":"12024994","prompt":88,"generated":9,"end":2020.6195},{"index":18,"queued":1874.3395,"sent":1874.4003,"first":2020.8346,"answer":"12028513","prompt":388,"generated":9,"end":2102.4367},{"index":19,"queued":2020.6195,"sent":2020.6651,"first":2083.3356,"answer":"12088129","prompt":88,"generated":9,"end":2190.3439},{"index":20,"queued":2102.4367,"sent":2102.4958,"first":2167.9361,"answer":"12067493","prompt":88,"generated":9,"end":2259.5411},{"index":21,"queued":2190.3439,"sent":2190.3978,"first":2318.7886,"answer":"12060615","prompt":389,"generated":9,"end":2393.9732},{"index":22,"queued":2259.5411,"sent":2259.6003,"first":2348.7319,"answer":"12028033","prompt":89,"generated":9,"end":2404.2775},{"index":23,"queued":2393.9732,"sent":2394.0282,"first":2547.4598,"answer":"12066690","prompt":88,"generated":9,"end":2599.7605},{"index":24,"queued":2404.2775,"sent":2404.3234,"first":2546.7474,"answer":"12021102","prompt":386,"generated":9,"end":2599.068},{"index":25,"queued":2599.7605,"sent":2599.8071,"first":2822.9723,"answer":"12041522","prompt":392,"generated":9,"end":2935.6624},{"index":26,"queued":2599.068,"sent":2599.1248,"first":2701.0763,"answer":"12065829","prompt":390,"generated":9,"end":2843.5121},{"index":27,"queued":2935.6624,"sent":2935.7146,"first":3180.1577,"answer":"12016836","prompt":391,"generated":9,"end":3234.8558},{"index":28,"queued":2843.5121,"sent":2843.5664,"first":2907.1852,"answer":"12087942","prompt":88,"generated":9,"end":3024.9806},{"index":29,"queued":3234.8558,"sent":3234.9276,"first":3271.3823,"answer":"12096188","prompt":88,"generated":9,"end":3308.0422},{"index":30,"queued":3024.9806,"sent":3025.0445,"first":3148.0827,"answer":"12094751","prompt":393,"generated":9,"end":3225.181},{"index":31,"queued":3308.0422,"sent":3308.0918,"first":3337.3299,"answer":"12024726","prompt":89,"generated":9,"end":3374.083}]},"wall":5365.2364,"ram":933.2265625,"vram":764.6171875,"samples":334,"stop":147.8073999999997,"key":{"stage":"search","block":0,"label":"random-3-1","point":15,"inputs":"2dcdb833e2b19574d67270a74a0a80bf9258231e4a55dd0ae5fa5495b561bef9"},"journal":28.037900000000263},
+    {"status":"settings","before":232.0,"cold":1545.519,"warm":{"ms":409.1129,"rows":[{"index":0,"queued":0,"sent":0.4482,"first":269.2921,"answer":"10019093","prompt":90,"generated":9,"end":400.4443},{"index":1,"queued":0,"sent":0.854,"first":360.7282,"answer":"10060231","prompt":388,"generated":9,"end":408.7113}]},"wave":{"ms":1540.9739,"rows":[{"index":0,"queued":0,"sent":0.3306,"first":43.767,"answer":"12038223","prompt":86,"generated":9,"end":87.2207},{"index":1,"queued":0,"sent":0.7305,"first":44.3426,"answer":"12092567","prompt":388,"generated":9,"end":88.0734},{"index":2,"queued":87.2207,"sent":87.2767,"first":144.3309,"answer":"12032491","prompt":387,"generated":9,"end":185.9835},{"index":3,"queued":88.0734,"sent":88.115,"first":144.8207,"answer":"12083265","prompt":389,"generated":9,"end":186.4343},{"index":4,"queued":185.9835,"sent":186.0338,"first":226.5256,"answer":"12042090","prompt":88,"generated":9,"end":267.5905},{"index":5,"queued":186.4343,"sent":186.4753,"first":227.0793,"answer":"12049102","prompt":390,"generated":9,"end":268.0665},{"index":6,"queued":267.5905,"sent":267.6305,"first":285.4374,"answer":"12011958","prompt":90,"generated":9,"end":357.939},{"index":7,"queued":268.0665,"sent":268.108,"first":320.8905,"answer":"12029248","prompt":390,"generated":9,"end":365.9843},{"index":8,"queued":357.939,"sent":357.9996,"first":381.253,"answer":"12032921","prompt":88,"generated":9,"end":437.7615},{"index":9,"queued":365.9843,"sent":366.0328,"first":403.0103,"answer":"12036982","prompt":89,"generated":9,"end":445.7367},{"index":10,"queued":437.7615,"sent":437.8136,"first":496.5698,"answer":"12037543","prompt":392,"generated":9,"end":541.6971},{"index":11,"queued":445.7367,"sent":445.7771,"first":463.6945,"answer":"12096926","prompt":88,"generated":9,"end":534.258},{"index":12,"queued":541.6971,"sent":541.7514,"first":606.8134,"answer":"12096841","prompt":391,"generated":9,"end":655.6313},{"index":13,"queued":534.258,"sent":534.3036,"first":572.403,"answer":"12077288","prompt":385,"generated":9,"end":644.6262},{"index":14,"queued":655.6313,"sent":655.6858,"first":715.6955,"answer":"12041306","prompt":389,"generated":9,"end":762.0452},{"index":15,"queued":644.6262,"sent":644.6771,"first":681.072,"answer":"12039214","prompt":89,"generated":9,"end":754.4675},{"index":16,"queued":762.0452,"sent":762.0915,"first":781.53,"answer":"12014273","prompt":87,"generated":9,"end":842.9414},{"index":17,"queued":754.4675,"sent":754.515,"first":807.7942,"answer":"12024994","prompt":88,"generated":9,"end":850.7768},{"index":18,"queued":842.9414,"sent":842.9891,"first":885.349,"answer":"12028513","prompt":388,"generated":9,"end":948.1294},{"index":19,"queued":850.7768,"sent":850.8265,"first":909.5525,"answer":"12088129","prompt":88,"generated":9,"end":956.3703},{"index":20,"queued":948.1294,"sent":948.1755,"first":984.4525,"answer":"12067493","prompt":88,"generated":9,"end":1058.0915},{"index":21,"queued":956.3703,"sent":956.4296,"first":1021.2062,"answer":"12060615","prompt":389,"generated":9,"end":1066.0795},{"index":22,"queued":1058.0915,"sent":1058.1303,"first":1108.3236,"answer":"12028033","prompt":89,"generated":9,"end":1150.1866},{"index":23,"queued":1066.0795,"sent":1066.1245,"first":1084.1828,"answer":"12066690","prompt":88,"generated":9,"end":1142.5954},{"index":24,"queued":1150.1866,"sent":1150.2353,"first":1178.8484,"answer":"12021102","prompt":386,"generated":9,"end":1249.8079},{"index":25,"queued":1142.5954,"sent":1142.6444,"first":1213.2826,"answer":"12041522","prompt":392,"generated":9,"end":1257.7611},{"index":26,"queued":1249.8079,"sent":1249.8578,"first":1283.754,"answer":"12065829","prompt":390,"generated":9,"end":1357.11},{"index":27,"queued":1257.7611,"sent":1257.8165,"first":1319.7301,"answer":"12016836","prompt":391,"generated":9,"end":1364.922},{"index":28,"queued":1357.11,"sent":1357.1501,"first":1379.6897,"answer":"12087942","prompt":88,"generated":9,"end":1438.6106},{"index":29,"queued":1364.922,"sent":1364.9688,"first":1404.244,"answer":"12096188","prompt":88,"generated":9,"end":1446.4196},{"index":30,"queued":1438.6106,"sent":1438.6545,"first":1471.9087,"answer":"12094751","prompt":393,"generated":9,"end":1532.7212},{"index":31,"queued":1446.4196,"sent":1446.466,"first":1496.0547,"answer":"12024726","prompt":89,"generated":9,"end":1540.5878}]},"wall":3641.3738,"ram":1145.8203125,"vram":850.6171875,"samples":220,"stop":145.76800000000003,"key":{"stage":"search","block":0,"label":"local-3-0","point":8,"inputs":"2dcdb833e2b19574d67270a74a0a80bf9258231e4a55dd0ae5fa5495b561bef9"},"journal":27.80670000000009},
+    {"status":"ok","before":232.0,"cold":1438.7755,"warm":{"ms":132.4528,"rows":[{"index":0,"queued":0,"sent":0.4738,"first":37.348,"answer":"10019093","prompt":90,"generated":9,"end":121.4736},{"index":1,"queued":0,"sent":0.9119,"first":78.1607,"answer":"10060231","prompt":388,"generated":9,"end":132.0723}]},"wave":{"ms":1646.6073,"rows":[{"index":0,"queued":0,"sent":0.3217,"first":41.0812,"answer":"12038223","prompt":86,"generated":9,"end":90.2036},{"index":1,"queued":0,"sent":0.6679,"first":41.5466,"answer":"12092567","prompt":388,"generated":9,"end":90.8342},{"index":2,"queued":90.2036,"sent":90.2509,"first":152.5501,"answer":"12032491","prompt":387,"generated":9,"end":203.1029},{"index":3,"queued":90.8342,"sent":90.8851,"first":153.0507,"answer":"12083265","prompt":389,"generated":9,"end":203.2851},{"index":4,"queued":203.1029,"sent":203.1526,"first":220.9359,"answer":"12042090","prompt":88,"generated":9,"end":302.2797},{"index":5,"queued":203.2851,"sent":203.325,"first":262.1888,"answer":"12049102","prompt":390,"generated":9,"end":316.4521},{"index":6,"queued":302.2797,"sent":302.3274,"first":331.0536,"answer":"12011958","prompt":90,"generated":9,"end":408.798},{"index":7,"queued":316.4521,"sent":316.526,"first":364.9423,"answer":"12029248","prompt":390,"generated":9,"end":416.9058},{"index":8,"queued":408.798,"sent":408.8386,"first":431.7984,"answer":"12032921","prompt":88,"generated":9,"end":496.2246},{"index":9,"queued":416.9058,"sent":416.9528,"first":454.0868,"answer":"12036982","prompt":89,"generated":9,"end":503.6111},{"index":10,"queued":496.2246,"sent":496.2767,"first":526.079,"answer":"12037543","prompt":392,"generated":9,"end":589.9112},{"index":11,"queued":503.6111,"sent":503.6581,"first":547.1006,"answer":"12096926","prompt":88,"generated":9,"end":598.3252},{"index":12,"queued":589.9112,"sent":589.9571,"first":622.1425,"answer":"12096841","prompt":391,"generated":9,"end":695.5791},{"index":13,"queued":598.3252,"sent":598.3814,"first":651.8273,"answer":"12077288","prompt":385,"generated":9,"end":704.379},{"index":14,"queued":695.5791,"sent":695.6421,"first":751.1059,"answer":"12041306","prompt":389,"generated":9,"end":798.1928},{"index":15,"queued":704.379,"sent":704.4236,"first":750.5433,"answer":"12039214","prompt":89,"generated":9,"end":797.839},{"index":16,"queued":798.1928,"sent":798.2277,"first":849.0366,"answer":"12014273","prompt":87,"generated":9,"end":914.2461},{"index":17,"queued":797.839,"sent":797.8879,"first":814.9969,"answer":"12024994","prompt":88,"generated":9,"end":886.266},{"index":18,"queued":914.2461,"sent":914.3016,"first":958.0358,"answer":"12028513","prompt":388,"generated":9,"end":1032.3148},{"index":19,"queued":886.266,"sent":886.3082,"first":913.5262,"answer":"12088129","prompt":88,"generated":9,"end":996.8224},{"index":20,"queued":1032.3148,"sent":1032.3629,"first":1076.5187,"answer":"12067493","prompt":88,"generated":9,"end":1151.0111},{"index":21,"queued":996.8224,"sent":996.8669,"first":1031.5996,"answer":"12060615","prompt":389,"generated":9,"end":1100.0648},{"index":22,"queued":1151.0111,"sent":1151.0551,"first":1183.9827,"answer":"12028033","prompt":89,"generated":9,"end":1264.9776},{"index":23,"queued":1100.0648,"sent":1100.1187,"first":1127.1375,"answer":"12066690","prompt":88,"generated":9,"end":1205.7296},{"index":24,"queued":1264.9776,"sent":1265.043,"first":1304.6798,"answer":"12021102","prompt":386,"generated":9,"end":1353.2147},{"index":25,"queued":1205.7296,"sent":1205.7901,"first":1240.765,"answer":"12041522","prompt":392,"generated":9,"end":1327.9439},{"index":26,"queued":1353.2147,"sent":1353.256,"first":1409.1796,"answer":"12065829","prompt":390,"generated":9,"end":1460.2742},{"index":27,"queued":1327.9439,"sent":1327.9983,"first":1376.1005,"answer":"12016836","prompt":391,"generated":9,"end":1452.5843},{"index":28,"queued":1460.2742,"sent":1460.3218,"first":1499.9467,"answer":"12087942","prompt":88,"generated":9,"end":1548.7879},{"index":29,"queued":1452.5843,"sent":1452.6312,"first":1475.1664,"answer":"12096188","prompt":88,"generated":9,"end":1540.899},{"index":30,"queued":1548.7879,"sent":1548.832,"first":1574.1396,"answer":"12094751","prompt":393,"generated":9,"end":1638.6394},{"index":31,"queued":1540.899,"sent":1540.9431,"first":1598.5471,"answer":"12024726","prompt":89,"generated":9,"end":1646.2033}]},"wall":3370.2968,"ram":916.8828125,"vram":788.6171875,"samples":206,"stop":152.4612000000002,"key":{"stage":"search","block":0,"label":"local-3-1","point":5,"inputs":"2dcdb833e2b19574d67270a74a0a80bf9258231e4a55dd0ae5fa5495b561bef9"},"journal":25.846799999999803}
+  ]
+}
