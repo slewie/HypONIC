@@ -129,6 +129,26 @@ def verdict(plans):
     )
 
 
+def decision_costs(plans):
+    """Distinguish a service projection from following the acceptance rule."""
+    base, local = plans["default"], plans[PRIMARY]
+    if base["total"] is None:
+        return "The incumbent is ineligible. Only absolute costs for feasible settings are available."
+    if local["switch"]:
+        action = f"Deploy {local['label']}"
+        total = local["total"]
+    else:
+        action = "Retain the default after search"
+        total = base["total"] + local["charge"] / 1000
+    return (
+        f"Keeping the default without a search costs {base['total']:,.2f} s. "
+        f"Following the acceptance rule costs **{total:,.2f} s** ({action.lower()}). "
+        f"That includes {local['charge'] / 1000:.3f} s already spent on local search. "
+        "These totals exclude calibration and acceptance. The table prices deploying each "
+        "eligible pick even if the switch rule rejects it."
+    )
+
+
 def payback_text(check):
     if not check["payback"]:
         return "none"
@@ -201,7 +221,9 @@ def render(locked, by, plans, note=""):
         f"A switch requires positive net savings in every block and mean savings above "
         f"{locked['margin']:.2%} against both defaults, including after dropping any one block.",
         "",
-        "## Cost over the planning horizon",
+        decision_costs(plans),
+        "",
+        "## Projected cost if each pick is deployed",
         "",
         "| Path | ID served | Eligible / tried | Search (s) | Mean total (s) |",
         "|---|---:|---:|---:|---:|",

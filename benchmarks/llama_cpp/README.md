@@ -10,8 +10,8 @@
 - [Warm serving](serving.md) tests five settings on the same 24 extraction requests
   with two clients and constraints on response time, memory and exact answers.
 - [Tuning payback](payback/README.md) prices search and ten deployments for 32,000
-  synthetic orders. Local search saved 3.60% on average against the primary
-  default. The gain fell below the 8.10% threshold for switching.
+  synthetic orders. The local pick would save 3.60% on average against the
+  primary default after search, below the 8.10% threshold for switching.
 
 ## Original generation benchmark
 

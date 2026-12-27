@@ -1,8 +1,10 @@
 # Does tuning a local order extractor pay back?
 
 **Keep the default for this workload.** The [offline report](data/results.md)
-projects 1,483.92 seconds with local search and 1,541.60 seconds with the
-default over 32,000 orders. The mean paired savings of 3.60% fall below the
+projects 1,541.60 seconds for 32,000 orders without search. Following the
+decision rule after search costs 1,578.54 seconds including 36.947 seconds
+of sunk search time. Both figures exclude shared checks. Deploying ID 11
+would cost 1,483.92 seconds including the search. The mean paired savings of 3.60% fall below the
 8.10% threshold. The [chart](data/windows.svg) shows how the result varies
 by block. Neither the hand setting nor the Optuna TPE pick recovered its cost.
 

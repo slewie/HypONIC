@@ -336,3 +336,19 @@ def test_report_replays_without_optional_packages(tmp_path):
         [*cmd, "--data", str(tmp_path)], cwd=DATA.parents[3], capture_output=True
     )
     assert result.returncode and b"No recommendation" in result.stderr
+
+
+def test_cost_of_following_the_switch_rule():
+    from benchmarks.llama_cpp.payback import report as p
+
+    paths = {
+        "default": dict(total=1200),
+        p.PRIMARY: dict(switch=False, charge=7500, total=1100, label="id-11"),
+    }
+    assert "1,207.50 s" in p.decision_costs(paths)
+    paths[p.PRIMARY].update(switch=True)
+    assert "1,100.00 s" in p.decision_costs(paths)
+    paths[p.PRIMARY].update(total=None, switch=False)
+    assert "1,207.50 s" in p.decision_costs(paths)
+    paths["default"]["total"] = None
+    assert "ineligible" in p.decision_costs(paths)

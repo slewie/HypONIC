@@ -4,7 +4,9 @@
 
 Qwen2.5-0.5B-Instruct Q4_K_M on NVIDIA GeForce RTX 4060 Laptop GPU, llama.cpp b13368-7b923e60a. Two concurrent clients, 32,000 synthetic orders and 10 restarts. A switch requires positive net savings in every block and mean savings above 8.10% against both defaults, including after dropping any one block.
 
-## Cost over the planning horizon
+Keeping the default without a search costs 1,541.60 s. Following the acceptance rule costs **1,578.54 s** (retain the default after search). That includes 36.947 s already spent on local search. These totals exclude calibration and acceptance. The table prices deploying each eligible pick even if the switch rule rejects it.
+
+## Projected cost if each pick is deployed
 
 | Path | ID served | Eligible / tried | Search (s) | Mean total (s) |
 |---|---:|---:|---:|---:|
