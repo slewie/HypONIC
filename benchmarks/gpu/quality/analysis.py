@@ -7,7 +7,7 @@ from statistics import mean, median
 from . import protocol as p
 from . import workload as w
 from .evidence import DATA, read
-from .results import check_scores, first, validate
+from .results import check_scores, first, validate, verify_receipt
 
 
 def timely(row, size):
@@ -103,6 +103,8 @@ def load(directory=DATA):
     )
     validate(sessions, diagnostics)
     check_scores(sessions, holdout)
+    if sessions[0].get("series") == p.REPEAT:
+        verify_receipt(directory, sessions, holdout[0]["freeze"])
     scores = {r["seed"]: r for panel in holdout for r in panel["rows"]}
     return sessions, holdout, diagnostics, scores
 

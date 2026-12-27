@@ -4,6 +4,7 @@ import argparse
 import json
 from itertools import product
 from math import isfinite
+from pathlib import Path
 
 import numpy as np
 
@@ -113,16 +114,46 @@ def save(path, items):
         file.write("[\n" + ",\n".join(lines) + "\n]\n")
 
 
-def freeze(directory):
-    sessions = [
-        read(directory / f"{size}-{session}.json")
-        for size, session in product(w.SIZES, p.SESSIONS)
-    ]
-    validate(sessions, read(directory / "profile.json"))
+def receipt(sessions):
+    """Bind the choices made before any test outcomes are accessed."""
+    pilot = read(DATA / "pilot.json")
+    return dict(
+        measurements=digest(sessions),
+        validation=p.VALIDATION,
+        pilot=digest(pilot),
+        single={k: int(np.argmin(pilot[k]["single"])) for k in w.SIZES},
+        target=p.TARGET,
+        horizon=p.HORIZON,
+        budget=w.BUDGET,
+        population=w.POP,
+        reuse=p.REUSE,
+        required_gain=p.GAIN,
+        quality_tolerance=p.QUALITY_TOL,
+        memory=p.MEMORY,
+        atol=p.ATOL,
+        loss="20 * errors + 3 * escalations",
+    )
+
+
+def check_selection(sessions, cache):
+    pilot = read(DATA / "pilot.json")
+    panels = {}
+    for size in w.SIZES:
+        data = w.load(cache, size)
+        require(
+            w.identity(data) == pilot[size]["inputs"] == p.VALIDATION[size],
+            "Wrong inputs",
+        )
+        singles = [w.check(x, data)["loss"] for x in 2 * np.eye(w.DIM) - 1]
+        require(
+            singles == pilot[size]["single"]
+            and w.check(np.zeros(w.DIM), data)["loss"] == pilot[size]["uniform"],
+            "Changed baselines",
+        )
+        panels[size] = data
     for entry in sessions:
         size = entry["size"]
-        data = w.load(directory, size)
-        require(w.identity(data) == p.VALIDATION[size], "Wrong inputs")
+        data = panels[size]
         for row in entry["rows"]:
             require(
                 w.check(row["position"], data)["loss"] == row["loss"],
@@ -134,25 +165,49 @@ def freeze(directory):
                     w.check(row["first"], data)["loss"] == hit[1],
                     "Inconsistent first crossing",
                 )
+
+
+def freeze(directory, cache=w.CACHE):
+    sessions = [
+        read(directory / f"{size}-{session}.json")
+        for size, session in product(w.SIZES, p.SESSIONS)
+    ]
+    validate(sessions, read(directory / "profile.json"))
+    check_selection(sessions, cache)
+    frozen = receipt(sessions)
     save(directory / "measurements.json", sessions)
-    print("Frozen", digest(sessions))
+    with (directory / "freeze.json").open("x", encoding="utf-8", newline="\n") as f:
+        json.dump(frozen, f, indent=2, allow_nan=False)
+        f.write("\n")
+    return digest(frozen)
 
 
-def baselines(size):
-    pilot = read(DATA / "pilot.json")[size]
-    idx = int(np.argmin(pilot["single"]))
-    return {"uniform": np.zeros(w.DIM), "single": 2 * np.eye(w.DIM)[idx] - 1}
+def verify_receipt(directory, sessions, expected):
+    frozen = read(directory / "freeze.json")
+    require(
+        digest(frozen) == expected and frozen == receipt(sessions),
+        "Changed frozen selection",
+    )
+    return frozen
 
 
-def score(directory):
+def baselines(index):
+    return {"uniform": np.zeros(w.DIM), "single": 2 * np.eye(w.DIM)[index] - 1}
+
+
+def score(directory, expected, cache=w.CACHE):
     sessions = read(directory / "measurements.json")
     validate(sessions, read(directory / "profile.json"))
-    key = digest(sessions)
-    w.prepare(w.SOURCE, directory, split="test")
+    frozen = verify_receipt(directory, sessions, expected)
+    check_selection(sessions, cache)
+    w.prepare(w.SOURCE, directory, split="test", validation_cache=cache)
     output = []
     for size in w.SIZES:
         data = w.load(directory, size, "test")
-        fixed = {name: w.check(x, data) for name, x in baselines(size).items()}
+        fixed = {
+            name: w.check(x, data)
+            for name, x in baselines(frozen["single"][size]).items()
+        }
         results = []
         for session in sessions:
             if session["size"] != size:
@@ -169,7 +224,8 @@ def score(directory):
             dict(
                 size=size,
                 inputs=w.identity(data),
-                measurements=key,
+                measurements=frozen["measurements"],
+                freeze=expected,
                 baselines=fixed,
                 rows=results,
             )
@@ -189,11 +245,16 @@ def check_loss(value, n):
 
 def check_scores(sessions, holdout):
     key = digest(sessions)
+    expected = (
+        digest(receipt(sessions)) if sessions[0].get("series") == p.REPEAT else None
+    )
     for panel, size in zip(holdout, w.TEST, strict=True):
         require(panel["size"] == size and panel["measurements"] == key, "Stale holdout")
         require(panel["inputs"] == TEST_INPUTS[size], "Wrong test panel")
+        if expected is not None:
+            require(panel.get("freeze") == expected, "Wrong scoring receipt")
         n = w.TEST[size]
-        require(set(panel["baselines"]) == set(baselines(size)), "Missing baselines")
+        require(set(panel["baselines"]) == {"uniform", "single"}, "Missing baselines")
         for value in panel["baselines"].values():
             check_loss(value, n)
         rows = [r for s in sessions if s["size"] == size for r in s["rows"]]
@@ -212,5 +273,12 @@ def check_scores(sessions, holdout):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("freeze", "score"))
+    parser.add_argument("--directory", type=Path, default=w.CACHE / "repeat")
+    parser.add_argument("--expected")
     args = parser.parse_args()
-    (freeze if args.command == "freeze" else score)(w.CACHE)
+    if args.command == "freeze":
+        print(freeze(args.directory))
+    elif not args.expected:
+        parser.error("Provide the original freeze digest with --expected")
+    else:
+        score(args.directory, args.expected)

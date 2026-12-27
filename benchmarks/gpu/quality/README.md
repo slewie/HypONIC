@@ -152,7 +152,8 @@ python -m benchmarks.gpu.quality.workload prepare
 python -m benchmarks.gpu.quality.workload pilot
 # In the GPU environment
 python -m benchmarks.gpu.quality.cpu_pilot
-timeout 360 python -m benchmarks.gpu.quality.diagnostics build/gpu-quality/profile.json
+mkdir build/gpu-quality/repeat
+timeout 360 python -m benchmarks.gpu.quality.diagnostics build/gpu-quality/repeat/profile.json
 ```
 
 Rebuild the archived table on CPU with
@@ -183,13 +184,17 @@ timeout 240 python -m benchmarks.gpu.quality.collect pool 0
 timeout 240 python -m benchmarks.gpu.quality.collect pool 1
 timeout 240 python -m benchmarks.gpu.quality.collect arc 1
 # Back in the original fitting environment with one BLAS thread
-python -m benchmarks.gpu.quality.results freeze
-python -m benchmarks.gpu.quality.results score
-python -m benchmarks.gpu.quality.report --source build/gpu-quality --out build/gpu-quality/tables
+selection=$(python -m benchmarks.gpu.quality.results freeze)
+echo "$selection"
+python -m benchmarks.gpu.quality.results score --expected "$selection"
+python -m benchmarks.gpu.quality.report --source build/gpu-quality/repeat --out build/gpu-quality/tables
 ```
 
 Freeze validates the schedule and selected coordinates against validation
-data. Scoring checks the refitted models against the original predictions
+data. Keep the printed digest separately. It binds the measurements,
+protocol, pilot and single-model choices. Scoring verifies that digest,
+checks the selected points and baselines again, then checks the refitted
+models against the original predictions
 before accessing test labels. The [holdout](data/holdout.json) records
 counts of correct answers and escalations by seed, bound to the frozen
 measurements by SHA-256. No prompts, question labels or model predictions

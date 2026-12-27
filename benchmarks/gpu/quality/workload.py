@@ -24,7 +24,7 @@ def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def prepare(source, cache, split="validation"):
+def prepare(source, cache, split="validation", *, validation_cache=None):
     from ...routerbench import data, policy
 
     if json.loads((source / "manifest.json").read_bytes()) != json.loads(
@@ -37,7 +37,7 @@ def prepare(source, cache, split="validation"):
     if split == "test":
         validation = data.read_table(source, "validation", "inputs")
         repeated = router.predict_grid([x[-1] for x in validation])
-        original = load(cache, "pool")[0]
+        original = load(validation_cache or cache, "pool")[0]
         if not np.array_equal(
             np.stack([repeated[k] for k in sorted(repeated)]), original
         ):

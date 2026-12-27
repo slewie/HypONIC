@@ -295,3 +295,57 @@ def test_payback_is_the_first_affordable_search():
             if count is not None:
                 assert cost("compiled", count) <= cost(alt, count)
                 assert count == 1 or cost("compiled", count - 1) > cost(alt, count - 1)
+
+
+def test_scoring_stops_before_holdout_on_any_change(tmp_path, monkeypatch):
+    sessions, _, profile, _ = analysis.load()
+
+    def refuse_access(*args, **kwargs):
+        pytest.fail("Test inputs requested before validation finished")
+
+    monkeypatch.setattr(w, "prepare", refuse_access)
+
+    def store(name, value):
+        (tmp_path / name).write_text(json.dumps(value), encoding="utf-8")
+
+    store("profile.json", profile)
+    frozen = results.receipt(sessions)
+    store("freeze.json", frozen)
+    key = e.digest(frozen)
+    store("measurements.json", sessions)
+    with pytest.raises(ValueError, match="frozen"):
+        results.score(tmp_path, "wrong")
+    monkeypatch.setattr(w, "load", lambda *_: (np.zeros((16, 306)), np.zeros((306, 2))))
+    with pytest.raises(ValueError, match="inputs"):
+        results.score(tmp_path, key)
+    sessions[0]["rows"][0]["position"] = [0.0] * w.DIM
+    store("measurements.json", sessions)
+    with pytest.raises(ValueError, match="frozen"):
+        results.score(tmp_path, key)
+    store("freeze.json", results.receipt(sessions))
+    with pytest.raises(ValueError, match="frozen"):
+        results.score(tmp_path, key)
+
+
+def test_validation_recomputes_selected_points_and_baselines(monkeypatch):
+    rng = np.random.default_rng(42)
+    panel = (rng.random((16, 100)), rng.integers(0, 2, (100, 2)))
+    monkeypatch.setattr(w, "load", lambda *_: panel)
+    pilot = w.pilot(panel)
+    monkeypatch.setattr(results, "read", lambda _: dict.fromkeys(w.SIZES, pilot))
+    monkeypatch.setattr(p, "VALIDATION", dict.fromkeys(w.SIZES, w.identity(panel)))
+    row = dict(
+        position=[0.0] * 16,
+        loss=pilot["uniform"],
+        trace=[[512, 0, 1.0]],
+        first=[0.0] * 16,
+    )
+    sessions = [dict(size="arc", rows=[row])]
+    with pytest.raises(ValueError, match="first crossing"):
+        results.check_selection(sessions, None)
+    row["loss"] += 1
+    with pytest.raises(ValueError, match="search result"):
+        results.check_selection(sessions, None)
+    pilot["single"][0] += 1
+    with pytest.raises(ValueError, match="baselines"):
+        results.check_selection(sessions, None)
