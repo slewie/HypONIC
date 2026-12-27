@@ -47,3 +47,39 @@ def test_annealing_huge_integer_gap_does_not_overflow():
         _, score = solver.solve(problem(lambda x: next(values)))
     assert score == 10**500 - 1
     assert solver.get_history()["global_best_fitness_list"].tolist() == [10**500, score]
+
+
+@pytest.mark.parametrize("direction,sign", [("min", 1), ("max", -1)])
+def test_bee_ranks_handle_ties_signed_and_invalid_scores(direction, sign):
+    scores = iter([-3 * sign, 0, 0, 7 * sign, np.nan])
+    solver = hp.ABC(population_size=5, seed=1)
+    solver.initialize(problem(lambda x: next(scores), direction))
+    np.testing.assert_array_equal(solver._preference_weights(), [3, 2, 2, 1, 0])
+    for i in range(5):
+        assert solver._neighbor(i) != i
+    solver.fitness[:] = sign * np.inf
+    np.testing.assert_array_equal(solver._preference_weights(), np.ones(5))
+
+
+def test_bee_visits_one_free_axis_and_scout_uses_exact_limit():
+    points = []
+    solver = hp.ABC(epoch=1, population_size=1, limits=2, seed=10)
+    spec = problem(lambda x: points.append(x.copy()) or 1, dimensions=3)
+    spec["lb"][0] = 1
+    solver.solve(spec)
+    assert len(points) == 4 and solver.trials[0] == 0
+    assert all(x[0] == 1 for x in points)
+    assert all(np.count_nonzero(row != points[0]) == 1 for row in points[1:3])
+    np.testing.assert_array_equal(solver.get_current_best_solution(), points[-1])
+    np.testing.assert_array_equal(solver.get_best_solution(), points[0])
+
+
+def test_bee_budget_stops_between_scout_replacements():
+    solver = hp.ABC(epoch=2, population_size=3, limits=1, max_evals=10, seed=11)
+    solver.solve(problem(lambda x: 0))
+    assert solver.n_evals == 10 and solver.history.epoch == 1
+    assert solver.trials[0] == 0 and all(solver.trials[1:] > 0)
+    solver.limits = True
+    with pytest.raises(ValueError, match="limits"):
+        solver.solve(problem(lambda x: 0))
+    assert solver.trials is None and solver.n_evals == 0

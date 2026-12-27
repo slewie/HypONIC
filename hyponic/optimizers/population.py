@@ -43,9 +43,14 @@ class PopulationOptimizer(_EvaluatedOptimizer):
         return score
 
     def _preference_weights(self):
-        """Positive rank weights work for either direction, ties and signed scores."""
-        values, ranks = np.unique(self.fitness, return_inverse=True)
-        return len(values) - ranks if self.minmax == "min" else ranks + 1
+        """Rank finite scores by preference. Fall back to uniform if all failed."""
+        valid = np.abs(self.fitness) != np.inf
+        if not np.any(valid):
+            return np.ones(len(self.fitness))
+        values, ranks = np.unique(self.fitness[valid], return_inverse=True)
+        weights = np.zeros(len(self.fitness))
+        weights[valid] = len(values) - ranks if self.minmax == "min" else ranks + 1
+        return weights
 
     def get_best_score(self):
         return self.best_score
