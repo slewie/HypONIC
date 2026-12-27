@@ -28,6 +28,13 @@
   and abandonment. ACO samples continuous coordinates, GWO uses ranked
   leaders, and CS can replace nests even in small populations. Search
   trajectories differ from previous versions.
+- Review existing ACO settings when upgrading. `beta` now controls the
+  preference for better solution ranks. Previously it was the exponent
+  on inverse distance. Constant pheromone levels preserve rank weights
+  even at large `alpha`.
+- GWO retains a positive exploration coefficient on its final step.
+  SA preserves small gaps between large integer and floating-point
+  scores. CS handles extreme step scales before clipping to the bounds.
 
 ### Model selection
 

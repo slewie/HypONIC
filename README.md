@@ -438,7 +438,9 @@ epoch partway through a group of scouts or replacement nests. Compare
 solvers by actual calls when each evaluation has the same cost.
 
 See the [algorithm variants and limitations](https://github.com/slewie/HypONIC/blob/main/docs/experimental-optimizers.md)
-and [paired results against Random](https://github.com/slewie/HypONIC/tree/main/benchmarks/legacy).
+and the [comparison protocol](https://github.com/slewie/HypONIC/tree/main/benchmarks/legacy).
+The [paired results against Random](https://github.com/slewie/HypONIC/blob/main/benchmarks/legacy/repeat/analysis.md)
+cover four synthetic functions with 48 fresh starts per function.
 
 ## Examples and checks
 

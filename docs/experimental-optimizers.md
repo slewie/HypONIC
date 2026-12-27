@@ -66,6 +66,12 @@ of its interval. Surviving coordinates inherit their donors' trails. Initially
 trails are one. At initialization and after selection, `rho` blends each
 trail toward `q` times its rank divided by the best rank.
 
+When upgrading, revisit `beta`. The earlier sampler used this exponent on
+inverse distance to a random coordinate. The new sampler uses it on rank.
+Setting `beta=0` removes the direct rank factor. Ranks can still affect
+pheromone updates. Setting both `alpha` and `beta` to zero makes donor
+selection uniform among eligible entries.
+
 ### GWO
 
 The [grey wolf](https://www.sciencedirect.com/science/article/pii/S0965997813001853)
@@ -77,6 +83,8 @@ each coordinate, wolf and leader. C is uniform on [0, 2]. A is uniform on
 `a = 2 * (1 − t/T)`. The first step uses 2 and the last uses 2/T,
 including a partial step. This avoids forcing a full last batch to the
 same leader mean. Clipping or population collapse can still cause repeats.
+Since the formula multiplies the leader by C before subtracting the wolf,
+shifting every coordinate by a constant can change the search path.
 
 ### CS
 
@@ -90,8 +98,9 @@ replace uniformly. A partial replacement phase starts with the worst nest.
 
 ## Support decision
 
-All five remain experimental. The [paired controls](../benchmarks/legacy/README.md)
-favor ACO and GWO on these four synthetic functions. ABC and CS show smaller
-gains and SA loses more pairs than it wins. These results cover a single
-dimension count and budget. They do not establish reliability on real model
-selection workloads or justify changing the default solver.
+All five remain experimental. In the [repeat study](../benchmarks/legacy/repeat/analysis.md),
+ACO and GWO beat Random more often than they lost on each function after
+adjusting for multiple comparisons. ABC also met the threshold on Rastrigin.
+The [protocol](../benchmarks/legacy/README.md) covers four five-dimensional
+functions with a primary budget of 121 calls. Model selection can behave
+differently, especially with discrete choices, noise or expensive evaluations.
