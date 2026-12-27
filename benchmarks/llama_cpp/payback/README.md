@@ -124,8 +124,15 @@ own trial. Each TPE audit pair gives the original ID and evaluated trial number.
 
 Each standalone cost includes the common preflight once, server wall time,
 journal reservations and result writes, proposals, feedback and batch
-checkpoints. Final publication of the archive and validation are research
-overhead. The 18 s view uses complete pairs only. It models an affordable
+checkpoints. New runs time each result and batch through its final durable
+write. A separate local clock stores those charges and cumulative elapsed
+time. Each restart consumes stage time for setup and replay. Standalone
+search prices use the original setup once. Clock bookkeeping, replay,
+final archive publication and validation are outside standalone prices.
+Stage limits use active time through the last checkpoint and final scoring,
+excluding idle time between invocations and archive publication. A missing
+charge or unresolved attempt stops recovery. Start a new series for legacy
+unsealed journals without a clock. The 18 s view uses complete pairs only. It models an affordable
 prefix and excludes the next pair even if a single call would fit. The full
 run still pays for that pair. An empty feasible set retains the incumbent
 with sunk costs. Best IDs and the decision to stay are sealed before acceptance.
@@ -142,6 +149,11 @@ and their charges were retained. All three final pairs were run again.
 Consequently these are live service observations with replayed prefix
 coordination and a break before the final round. No synthetic service times
 were substituted. Drift across that break can affect the picks.
+
+The archived run predates the cumulative clock. Its standalone charges
+exclude the last write of each result and batch record. Those unmeasured
+durations cannot be recovered individually. The archived stage totals
+include these writes during collection.
 
 The [correction record](data/correction.json) accounts for six discarded
 launches (27.884 s of process and journal costs). Including the first pass,

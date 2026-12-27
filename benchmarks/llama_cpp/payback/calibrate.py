@@ -22,7 +22,8 @@ def check_order(data, expected):
         "Wrong run order",
     )
     require(
-        sum(r["wall"] + r["journal"] for r in data["runs"]) <= data["elapsed"] + 0.01,
+        data["setup"] + sum(r["wall"] + r["journal"] for r in data["runs"])
+        <= data["elapsed"] + 0.01,
         "Impossible run durations",
     )
 
@@ -58,7 +59,11 @@ def main():
             r = session.attempt(block, label, point)
             print(block, label, r["status"], stats(r), flush=True)
         summary = summarize(
-            dict(runs=session.runs, elapsed=1000 * s.LIMITS["calibration"])
+            dict(
+                runs=session.runs,
+                setup=session.setup,
+                elapsed=1000 * s.LIMITS["calibration"],
+            )
         )
         session.finish(calibration=summary)
         print(summary)

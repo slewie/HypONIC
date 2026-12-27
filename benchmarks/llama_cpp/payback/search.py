@@ -3,7 +3,6 @@
 import json
 import random
 
-from .. import measure
 from . import calibrate
 from . import scenario as s
 from .observations import number, read, require, stats
@@ -109,17 +108,13 @@ def execute(session):
         entry = dict(
             batch=batch, method=method, proposal=proposal, outcomes=s.digest(results)
         )
-        elapsed = before + ms(tick)
         path = session.root / f"{batch}-{method}.json"
         if path.exists():
             saved = json.loads(path.read_text())
             require(saved["entry"] == entry, "Changed batch on recovery")
-            elapsed = saved["coordinator"]
+            elapsed = session.charge(path)
         else:
-            tick = clock()
-            measure.save(path, dict(entry=entry, coordinator=elapsed))
-            elapsed += ms(tick)
-            measure.save(path, dict(entry=entry, coordinator=elapsed))
+            elapsed = session.commit(path, dict(entry=entry), tick, before)
         batches.append(dict(**entry, coordinator=elapsed))
         print(
             method, batch, proposal["ids"], [r["status"] for r in results], flush=True
@@ -213,7 +208,8 @@ def load(directory, audit=False):
         data["margin"] == calibration["calibration"]["margin"], "Changed calibration"
     )
     require(
-        sum(
+        data["setup"]
+        + sum(
             c["cost"] - data["setup"]
             for k, c in choices.items()
             if k.endswith("-calls")

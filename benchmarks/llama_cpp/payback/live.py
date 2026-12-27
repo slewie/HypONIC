@@ -179,6 +179,24 @@ class Session:
         self.stage = stage
         self.runs = []
         self.started = clock()
+        self.timer = self.root / "clock.json"
+        previous = None
+        if self.timer.exists():
+            record = json.loads(self.timer.read_text(encoding="utf-8"))
+            previous = record["clock"]
+            require(s.digest(previous) == record["digest"], "Changed stage clock")
+        else:
+            require(
+                not any(self.root.glob("*.json")),
+                "Missing stage clock. Start a new series",
+            )
+        self.spent = previous["elapsed_ns"] if previous else 0
+        limit = s.LIMITS[stage] * 10**9
+        require(
+            type(self.spent) is int and 0 <= self.spent < limit,
+            "Stage time limit reached",
+        )
+        self.deadline = self.started + limit - self.spent
         host = identity(args)
         tag = environment.hardware()["device_hash"]
         path = args.out / "private" / "session.json"
@@ -201,8 +219,38 @@ class Session:
             host=host,
             parent=s.digest(parent) if parent else None,
         )
-        self.setup = ms(self.started)
-        self.deadline = self.started + s.LIMITS[stage] * 10**9
+        if previous:
+            require(
+                previous["header"] == s.digest(self.header), "Changed stage identity"
+            )
+        # A standalone search pays for its first setup once. The stage budget
+        # pays for every entry, including setup and replay on recovery.
+        self.setup = previous["setup"] if previous else ms(self.started)
+        self.charges = previous["charges"] if previous else {}
+        self.checkpoint()
+
+    def checkpoint(self):
+        elapsed = self.spent + clock() - self.started
+        state = dict(
+            header=s.digest(self.header),
+            elapsed_ns=elapsed,
+            setup=self.setup,
+            charges=self.charges,
+        )
+        measure.save(self.timer, dict(clock=state, digest=s.digest(state)))
+        require(clock() <= self.deadline, "Stage time limit reached")
+
+    def commit(self, path, entry, start, offset=0):
+        """Price the durable result. The separate timing ledger is stage overhead."""
+        require(path.name not in self.charges, "Missing committed result")
+        measure.save(path, entry)
+        self.charges[path.name] = max(0, ms(start) + offset)
+        self.checkpoint()
+        return self.charges[path.name]
+
+    def charge(self, path):
+        require(path.name in self.charges, "Unresolved charge. Start a new series")
+        return self.charges[path.name]
 
     def attempt(self, block, label, point):
         items = s.documents(self.stage, block)
@@ -224,8 +272,9 @@ class Session:
                 run["key"] == key and s.digest(run) == entry["digest"],
                 "Changed journal entry",
             )
-            self.deadline -= round((run["wall"] + run["journal"]) * 1e6)
+            run["journal"] = self.charge(path)
         else:
+            require(path.name not in self.charges, "Missing committed result")
             require(clock() + 48 * 10**9 < self.deadline, "Stage time limit reached")
             start = clock()
             measure.save(path, dict(identity=identity))
@@ -238,20 +287,20 @@ class Session:
                 items,
                 self.deadline - 12 * 10**9,
             )
-            run.update(key=key, journal=0)
-            measure.save(path, dict(identity=identity, measurement=run))
-            run["journal"] = max(0, ms(start) - run["wall"])
-            measure.save(path, dict(identity=identity, run=run, digest=s.digest(run)))
+            run.update(key=key)
+            run["journal"] = self.commit(
+                path,
+                dict(identity=identity, run=run, digest=s.digest(run)),
+                start,
+                -run["wall"],
+            )
         stats(run)
         self.runs.append(run)
         require(run["status"] != "release", "GPU memory was not released")
         return run
 
     def finish(self, **results):
-        total = (
-            ms(self.started)
-            + (self.started + s.LIMITS[self.stage] * 10**9 - self.deadline) / 1e6
-        )
+        total = (self.spent + clock() - self.started) / 1e6
         require(total <= 1000 * s.LIMITS[self.stage], "Stage time limit reached")
         data = dict(
             **self.header, elapsed=total, runs=self.runs, setup=self.setup, **results
@@ -267,4 +316,9 @@ class Session:
 def collect(args, stage, parent=None):
     require(not (args.out / (stage + ".json")).exists(), "Stage is already sealed")
     with measure.device() as used:
-        yield Session(args, used, stage, parent)
+        session = Session(args, used, stage, parent)
+        try:
+            yield session
+        except BaseException:
+            session.checkpoint()
+            raise

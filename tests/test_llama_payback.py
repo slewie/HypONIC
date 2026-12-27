@@ -352,3 +352,91 @@ def test_cost_of_following_the_switch_rule():
     assert "1,207.50 s" in p.decision_costs(paths)
     paths["default"]["total"] = None
     assert "ineligible" in p.decision_costs(paths)
+
+
+def test_stage_charges_survive_multiple_restarts(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from benchmarks.llama_cpp.payback import live
+
+    ticks = 0
+    save = live.measure.save
+
+    def write(*args):
+        nonlocal ticks
+        ticks += 50_000_000
+        save(*args)
+
+    def setup(_):
+        nonlocal ticks
+        ticks += 10_000_000_000
+        return {"protocol": "frozen"}
+
+    def process(*args):
+        nonlocal ticks
+        ticks += 1_000_000_000
+        return dict(status="timeout", wall=1000)
+
+    monkeypatch.setattr(live, "clock", lambda: ticks)
+    monkeypatch.setattr(live, "identity", setup)
+    monkeypatch.setattr(
+        live.environment, "hardware", lambda: {"device_hash": "fixture"}
+    )
+    monkeypatch.setattr(live.measure, "save", write)
+    monkeypatch.setattr(live, "execute", process)
+    args = SimpleNamespace(out=tmp_path)
+    session = live.Session(args, None, "calibration", None)
+    r = session.attempt(0, "primary", s.BASE)
+    assert r["journal"] == 100
+    batch = session.root / "pair.json"
+    assert session.commit(batch, {}, ticks, 20) == 70
+    first = session.setup
+    for _ in range(7):
+        session = live.Session(args, None, "calibration", None)
+        assert session.setup == first and session.charge(batch) == 70
+        assert session.attempt(0, "primary", s.BASE) == r
+    with pytest.raises(ValueError, match="time limit"):
+        session.attempt(0, "control", s.BASE)
+    assert ticks < 120 * 10**9
+    with pytest.raises(ValueError, match="time limit"):
+        for _ in range(6):
+            live.Session(args, None, "calibration", None)
+    assert not (tmp_path / "calibration.json").exists()
+
+
+def test_search_resume_preserves_paid_batches(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from benchmarks.llama_cpp.payback import live, search
+    from benchmarks.llama_cpp.payback import observations as o
+
+    pytest.importorskip("optuna")
+    monkeypatch.setattr(live, "identity", lambda _: {"protocol": "frozen"})
+    monkeypatch.setattr(
+        live.environment, "hardware", lambda: {"device_hash": "fixture"}
+    )
+    calls = []
+
+    def process(*args):
+        calls.append(1)
+        return dict(status="server", wall=0.01)
+
+    monkeypatch.setattr(live, "execute", process)
+    args = SimpleNamespace(out=tmp_path)
+    first = live.Session(args, None, "search", None)
+    first_batches = search.execute(first)
+    second = live.Session(args, None, "search", None)
+    assert search.execute(second) == first_batches
+    assert second.runs == first.runs and len(calls) == 24
+    assert second.finish()["elapsed"] >= first.setup + sum(
+        x["wall"] + x["journal"] for x in first.runs
+    )
+    data = search.load(o.DATA)
+    data["elapsed"] = sum(
+        x["cost"] - data["setup"]
+        for k, x in data["choices"].items()
+        if k.endswith("-calls")
+    )
+    monkeypatch.setattr(search, "read", lambda *args: data)
+    with pytest.raises(ValueError, match="Impossible charges"):
+        search.load(o.DATA)

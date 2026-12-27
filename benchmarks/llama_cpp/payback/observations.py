@@ -120,7 +120,9 @@ def read(directory, stage, parent=None):
         data["parent"] == (s.digest(parent) if parent else None), "Wrong predecessor"
     )
     require(
-        number(data["elapsed"]) and data["elapsed"] <= 1000 * s.LIMITS[stage],
+        number(data["setup"])
+        and number(data["elapsed"])
+        and data["setup"] <= data["elapsed"] <= 1000 * s.LIMITS[stage],
         "Invalid stage duration",
     )
     host = data["host"]
