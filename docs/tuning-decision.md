@@ -121,6 +121,20 @@ python -m examples.tuning_decision memory --cap 800 --journal decision.sqlite --
 python -m examples.tuning_decision memory --cap 800 --journal decision.sqlite --requests 20000
 ```
 
+To see the effect of reuse, start a different run in that same file.
+
+```sh
+python -m examples.tuning_decision memory --cap 800 --journal decision.sqlite --run-id reuse --requests 100
+```
+
+The bill covers the selected run ID, including charges before a pause.
+The first line from SQLite counts new calls and cache hits on this invocation.
+The run totals include restored hits too. With 20 cached readings the new
+run pays zero for search and saves from request 1. The original run still
+cost 62,797 ms. Repricing the same trials without cache gives a hypothetical
+threshold of 13,523 requests. That cost is never added to the current bill.
+Use the same run ID to resume, or a fresh file for a cold search.
+
 ## Compare search strategies on CPU retrieval
 
 ```sh

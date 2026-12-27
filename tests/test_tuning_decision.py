@@ -242,6 +242,52 @@ def test_resume_keeps_the_whole_search_cost_at_new_volumes(tmp_path, run):
     assert "persistent" in run("memory", "--journal", ":memory:", error=True)
 
 
+def test_price_partial_and_full_reuse_in_separate_runs(tmp_path, run):
+    path = tmp_path / "shared.sqlite"
+    args = ("memory", "--journal", path, "--cap", 800, "--requests", 100, "--run-id")
+    with memory_budget.journal(path, "first") as log:
+        memory_budget.search(800, log, pause_after=7)
+        assert log.budget.confirmed == 19927
+
+    for name, hits, paid, avoided, first in [
+        ("second", 7, 42870, 19927, 9232),
+        ("first", 13, 19927, 42870, 4291),
+        ("reuse", 20, 0, 62797, 1),
+    ]:
+        for replay in (False, True):
+            output = run(*args, name)
+            assert f"Pricing run {name} only" in output
+            assert f"total cache hits {hits}" in output
+            assert f"paid {paid} ms" in output
+            assert (
+                f"Cache avoided {avoided} ms | same search without cache 62797 ms"
+                in output
+            )
+            assert f"current run {first} | after payment 1" in output
+            assert "without cache | first strict saving 13523 requests" in output
+            if replay:
+                assert "restored 20 | new evaluations 0 | new cache hits 0" in output
+        with memory_budget.journal(path, name) as log:
+            assert memory_budget.make_study(800, log).done
+            assert log.budget.confirmed == paid and log.budget.reserved == 0
+
+    fee = run(*args, "reuse", "--switch-ms", 10)
+    assert "current run 3 | after payment 3" in fee
+    assert "without cache | first strict saving 13525 requests" in fee
+    assert "net vs skip +454.400 ms" in fee
+
+
+def test_unresolved_journal_prevents_pricing(tmp_path, run):
+    path = tmp_path / "pending.sqlite"
+    with memory_budget.journal(path, "pending") as log:
+        memory_budget.make_study(800, log).ask(1)
+    args = ("memory", "--cap", 800, "--journal", path, "--run-id")
+    error = run(*args, "pending", error=True)
+    assert "Unresolved IDs" in error and "4080 ms reserved" in error
+    assert "--journal" in run("memory", "--run-id", "missing", error=True)
+    assert "nonempty" in run(*args, " ", error=True)
+
+
 def test_retrieval_summary_matches_all_frozen_decisions():
     from threadpoolctl import threadpool_limits
 

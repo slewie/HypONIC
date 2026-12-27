@@ -69,19 +69,25 @@ def outcome(n, skip, keep, deploy=None):
     )
 
 
-def compare(requests, base, candidate, paid, switch):
+def compare(requests, base, candidate, paid, switch, *, avoided=0):
     """Integer microseconds. Check feasibility before calling this function."""
     requests = volumes(requests)
     base = integer(base, "baseline latency")
     candidate = integer(candidate, "candidate latency")
     paid = integer(paid, "paid cost")
     switch = integer(switch, "switch cost")
+    avoided = integer(avoided, "avoided cost")
     gain = base - candidate
     if gain > 0:
+        scope = "current run" if avoided else "whole search"
         print(
-            f"First strict saving (requests) | whole search {(paid + switch) // gain + 1}"
+            f"First strict saving (requests) | {scope} {(paid + switch) // gain + 1}"
             f" | after payment {switch // gain + 1}"
         )
+        if avoided:
+            print(
+                f"Same trials without cache | first strict saving {(paid + avoided + switch) // gain + 1} requests"
+            )
     else:
         print("No faster than baseline. No finite payback.")
     for n in requests:
@@ -100,6 +106,7 @@ def report(
     switch_ms,
     *,
     baseline_eligible=True,
+    cache_savings_ms=0,
 ):
     """checks maps IDs to (held-out latency in us, peak MiB) or None on failure."""
     requests = volumes(requests)
@@ -107,6 +114,7 @@ def report(
     search_ms = integer(search_ms, "search cost")
     check_ms = integer(check_ms, "check cost")
     switch_ms = integer(switch_ms, "switch cost")
+    cache_savings_ms = integer(cache_savings_ms, "cache savings")
     if not isinstance(baseline_eligible, bool):
         raise ValueError("Specify baseline eligibility as a boolean")
     if winner is not None:
@@ -119,6 +127,11 @@ def report(
     print(
         f"Search {search_ms} ms | check {check_ms} ms | paid {paid} ms | switch only {switch_ms} ms"
     )
+    if cache_savings_ms:
+        print(
+            f"Cache avoided {cache_savings_ms} ms | same search without cache "
+            f"{search_ms + cache_savings_ms} ms (hypothetical)"
+        )
     if winner is None:
         print("No feasible search result. No switch.")
         return
@@ -144,7 +157,14 @@ def report(
     elif winner == baseline:
         print("Baseline selected. Keep it without a switch fee.")
     else:
-        compare(requests, base[0], candidate[0], paid * 1000, switch_ms * 1000)
+        compare(
+            requests,
+            base[0],
+            candidate[0],
+            paid * 1000,
+            switch_ms * 1000,
+            avoided=cache_savings_ms * 1000,
+        )
         return
     for n in requests:
         skip = n * base[0]
@@ -270,7 +290,7 @@ def ledger(args):
 def memory(args):
     print("SmolLM2 | benchmarks/discrete/smol.json | pg1536+24-v1")
     session = (
-        memory_budget.journal(args.journal, "default")
+        memory_budget.journal(args.journal, args.run_id or "default")
         if args.journal
         else nullcontext()
     )
@@ -278,12 +298,22 @@ def memory(args):
         if log is not None and not log.db.execute("PRAGMA database_list").fetchone()[2]:
             raise ValueError("Use a persistent SQLite file")
         study = memory_budget.search(args.cap, log)
+        trials = study.trials
+        cached = [t for t in trials if t.status == "cached"]
+        avoided = sum(
+            memory_budget.SEARCH[memory_budget.GRID.index(t.params)][2] for t in cached
+        )
+        if log is not None:
+            print(
+                f"Pricing run {log.run_id} only, including restored charges | "
+                f"total cache hits {len(cached)} | other runs excluded"
+            )
         result = study.result
         winner = None
         if result.best_params is not None:
             winner = memory_budget.GRID.index(result.best_params)
         print(
-            f"Search slots {len(study.trials)} | evaluations {result.n_evals} | archived checks excluded"
+            f"Search slots {len(trials)} | evaluations {result.n_evals} | archived checks excluded"
         )
         report(
             args.requests,
@@ -291,11 +321,12 @@ def memory(args):
             memory_budget.BASE,
             winner,
             memory_budget.CHECK,
-            sum(t.cost for t in study.trials),
+            sum(t.cost for t in trials),
             0,
             args.switch_ms,
             # The first slot evaluates the baseline on this unique grid.
-            baseline_eligible=study.trials[0].feasible,
+            baseline_eligible=trials[0].feasible,
+            cache_savings_ms=avoided,
         )
 
 
@@ -360,7 +391,10 @@ def main():
                 default=Path(__file__).with_name("decision_ledger.csv"),
             )
         elif run is memory:
-            mode.add_argument("--journal", help="resume the default memory_budget run")
+            mode.add_argument(
+                "--journal", help="create or resume a memory_budget journal"
+            )
+            mode.add_argument("--run-id", help="SQLite run to price (default: default)")
         else:
             mode.add_argument(
                 "--grid", action="store_true", help="also allow 36 evaluations"
@@ -372,6 +406,9 @@ def main():
         parser.error("Use nonnegative memory and switch costs")
     if args.run is memory and args.journal is not None and not args.journal.strip():
         parser.error("Use a persistent SQLite file")
+    if args.run is memory and args.run_id is not None:
+        if not args.journal or not args.run_id.strip():
+            parser.error("A nonempty --run-id requires --journal")
     try:
         args.run(args)
     except (
