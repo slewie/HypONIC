@@ -1,0 +1,136 @@
+"""Convert records from one study or exported run without asking for more trials."""
+
+import json
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+from .payback import Check, Receipt, account, integer, project
+
+
+def _search_rows(records, unit, zero_ids):
+    zero_ids = {integer(i, "confirmed zero ID") for i in zero_ids}
+    rows = []
+    for i, status, evaluated, cost, reserved in records:
+        key = f"trial-{integer(i, 'trial ID')}"
+        if status in ("pending", "unknown") or reserved:
+            raise ValueError(f"{key}: reconcile the outstanding reservation")
+        if status not in ("completed", "failed", "cancelled", "timeout", "cached"):
+            raise ValueError(f"{key}: invalid trial state")
+        if evaluated is False and status != "cached":
+            if status == "completed":
+                raise ValueError(f"{key}: completed without evaluation")
+            status = "unsent"
+        if cost is None:
+            raise ValueError(f"{key}: missing cost")
+        cost = integer(cost, f"{key} cost")
+        if not cost and status not in ("cached", "unsent"):
+            # An unpriced Study also stores 0 when a cost was omitted.
+            if i not in zero_ids:
+                raise ValueError(
+                    f"{key}: confirm a free evaluation in zero_ids or supply manual receipts"
+                )
+            zero_ids.remove(i)
+        rows.append(Receipt(key, "search", status, cost, unit))
+    if zero_ids:
+        raise ValueError(f"Unmatched zero_ids: {sorted(zero_ids)}")
+    if not rows:
+        raise ValueError("No recorded trials for this run")
+    return rows
+
+
+def study_receipts(study, *, unit, zero_ids=()):
+    """Read the public trial snapshot. The caller supplies the recorded cost unit."""
+    return _search_rows(
+        ((t.id, t.status, t.evaluated, t.cost, t.reserved) for t in study.trials),
+        unit,
+        zero_ids,
+    )
+
+
+def journal_receipts(path, run_id, *, unit, zero_ids=()):
+    """Read the existing SQLite trial format from a closed journal, without binding a Study."""
+
+    def records(db):
+        for i, status, reply in db.execute(
+            "SELECT id, status, reply FROM trials WHERE run_id=? ORDER BY id", (run_id,)
+        ):
+            fields = json.loads(reply)
+            if status != fields.get("status"):
+                raise ValueError(f"trial-{i}: conflicting journal state")
+            yield (
+                i,
+                status,
+                fields.get("evaluated"),
+                fields.get("cost"),
+                fields.get("reserved"),
+            )
+
+    uri = Path(path).resolve().as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        return _search_rows(records(db), unit, zero_ids)
+
+
+def optuna_receipts(rows):
+    """Read JSON records with number, state and executor-supplied user_attrs."""
+    states = {"COMPLETE": "completed", "FAIL": "failed", "PRUNED": "pruned"}
+    result = []
+    for row in rows:
+        key = f"trial-{integer(row.get('number'), 'trial number')}"
+        state = row.get("state")
+        if state not in states:
+            raise ValueError(f"{key}: expected a finished trial")
+        attrs = row.get("user_attrs")
+        if not isinstance(attrs, dict) or type(attrs.get("dispatched")) is not bool:
+            raise ValueError(f"{key}: supply dispatched as a boolean")
+        if attrs.get("cost") is None or not attrs.get("unit"):
+            raise ValueError(f"{key}: supply the confirmed cost and unit")
+        status = states[state]
+        if not attrs["dispatched"]:
+            if state != "FAIL":
+                raise ValueError(f"{key}: only FAIL can mark an unsent proposal")
+            status = "unsent"
+        result.append(Receipt(key, "search", status, attrs["cost"], attrs["unit"]))
+    if not result:
+        raise ValueError("Supply the exported trials for one study")
+    return result
+
+
+def main():
+    # Example export. The second proposal failed before dispatch.
+    rows = [
+        {
+            "number": 0,
+            "state": "COMPLETE",
+            "user_attrs": {"dispatched": True, "cost": 6, "unit": "ms"},
+        },
+        {
+            "number": 1,
+            "state": "FAIL",
+            "user_attrs": {"dispatched": False, "cost": 0, "unit": "ms"},
+        },
+        {
+            "number": 2,
+            "state": "FAIL",
+            "user_attrs": {"dispatched": True, "cost": 3, "unit": "ms"},
+        },
+        {
+            "number": 3,
+            "state": "COMPLETE",
+            "user_attrs": {"dispatched": True, "cost": 5, "unit": "ms"},
+        },
+    ]
+    checks = [
+        Receipt("check-A", "check", "completed", 4, "ms"),
+        Receipt("check-B", "check", "completed", 6, "ms"),
+    ]
+    bill = account(optuna_receipts(rows) + checks, unit="ms", switch=8)
+    for n in (5, 16, 17):
+        decision = project(bill, Check(3, "ms"), Check(1, "ms"), n)
+        print(
+            f"{n} requests | paid {bill.paid} ms | {decision.action} | total {decision.chosen} ms | net vs skip {decision.skip - decision.chosen} ms"
+        )
+
+
+if __name__ == "__main__":
+    main()

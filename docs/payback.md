@@ -113,3 +113,76 @@ threshold or recommendation. With two eligible options, `allow_switch=False`
 keeps the original setting even when deployment looks cheaper. The reported
 thresholds describe costs alone. The field `chosen` includes the paid bill
 and applies the switch rule.
+
+
+## Convert an existing search
+
+Run `python -m examples.payback_inputs` from the repository root.
+The [example](../examples/payback_inputs.py) uses a small in-memory
+export. It counts two successful calls, an unsent proposal and a paid
+failure. Search costs 14 ms and the two checks cost 10 ms. With the
+same service rates and fee as above, the whole procedure saves time
+from request 17. This example uses only the Python standard library.
+
+Use one complete run at a time. Here are the equivalent manual receipts.
+
+```python
+from examples.payback import Check, Receipt, account, project
+
+search = [
+    Receipt("trial-0", "search", "completed", 6, "ms"),
+    Receipt("trial-1", "search", "unsent", 0, "ms"),
+    Receipt("trial-2", "search", "failed", 3, "ms"),
+    Receipt("trial-3", "search", "completed", 5, "ms"),
+]
+checks = [
+    Receipt("check-A", "check", "completed", 4, "ms"),
+    Receipt("check-B", "check", "completed", 6, "ms"),
+]
+bill = account(search + checks, unit="ms", switch=8)
+assert project(bill, Check(3, "ms"), Check(1, "ms"), 17).chosen == 49
+```
+
+Replace only `search` when the same trials are stored elsewhere.
+
+- For an existing HypONIC study, use
+  `from examples.payback_inputs import study_receipts` and
+  `search = study_receipts(study, unit="ms")`. Check the recorded unit
+  against the executor. A trial with an omitted charge can have cost zero.
+  Confirm genuinely free evaluated IDs with e.g. `zero_ids=[2]` only after
+  checking the invoice. Otherwise supply corrected manual receipts.
+- For a closed HypONIC journal in the existing SQLite format, use
+  `journal_receipts(path, "default", unit="ms")` from the same module.
+  This reads one run in read-only mode. Neither path finishes a partial
+  run. Verify the slot count and resolve outstanding reservations first.
+- For Optuna, export recorded metadata in the environment where the study
+  lives. The executor must have recorded integer `cost`, string `unit`
+  and boolean `dispatched` in each trial's user attributes. A failed
+  proposal marked before dispatch has zero cost. A failed evaluation
+  after dispatch can carry a charge. An objective score or trial duration
+  cannot establish either fact.
+
+```python
+import json
+from pathlib import Path
+
+rows = [
+    dict(number=t.number, state=t.state.name, user_attrs=t.user_attrs)
+    for t in study.get_trials()
+]
+Path("trials.json").write_text(json.dumps(rows), encoding="utf-8")
+```
+
+Read this export without importing Optuna.
+
+```python
+import json
+from pathlib import Path
+from examples.payback_inputs import optuna_receipts
+
+search = optuna_receipts(json.loads(Path("trials.json").read_text(encoding="utf-8")))
+```
+
+The converters preserve executor charges. Include any separately measured
+coordination cost once under a fresh search ID for serial billing. If
+pricing a parallel interval, use the measured elapsed time instead.
