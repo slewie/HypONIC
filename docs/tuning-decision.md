@@ -14,6 +14,13 @@ search costs 15 ms. After paying 32 ms, keeping A costs 47 ms in total
 and deploying B costs 45 ms. Switching now saves 2 ms. The full procedure
 loses 30 ms compared with skipping the search. Ties favor keeping A.
 
+The first line per volume lists the alternatives. The second prices the
+recommended action after payment. `net vs skip` compares that action with
+never searching. `net vs keeping` compares it with keeping A after paying
+for search and verification. For one request, keeping A costs 35 ms and
+loses 32 ms against skipping. The unused 41 ms deployment is shown only
+as an alternative.
+
 ## Use your own observations
 
 Copy [decision_ledger.csv](../examples/decision_ledger.csv) to `my-run.csv`.

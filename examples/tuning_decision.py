@@ -52,6 +52,23 @@ def milliseconds(us, signed=False):
     return f"{sign}{whole}.{remainder:03d}"
 
 
+def outcome(n, skip, keep, deploy=None):
+    """Show alternatives first, then price only the recommended action."""
+    switching = deploy is not None and deploy < keep
+    chosen = deploy if switching else keep
+    options = f"skip {milliseconds(skip)} | keep after search {milliseconds(keep)}"
+    if deploy is not None:
+        options += f" | deploy {milliseconds(deploy)}"
+    print(f"{n} requests (ms) | {options}")
+    print(
+        f"Whole search: {'saves time' if chosen < skip else 'no saving'}"
+        f" | after payment: {'switch' if switching else 'keep'}"
+        f" | chosen total {milliseconds(chosen)} ms"
+        f" | net vs skip {milliseconds(skip - chosen, signed=True)} ms"
+        f" | net vs keeping {milliseconds(keep - chosen, signed=True)} ms"
+    )
+
+
 def compare(requests, base, candidate, paid, switch):
     """Integer microseconds. Check feasibility before calling this function."""
     requests = volumes(requests)
@@ -69,17 +86,7 @@ def compare(requests, base, candidate, paid, switch):
         print("No faster than baseline. No finite payback.")
     for n in requests:
         skip = n * base
-        keep = paid + skip
-        deploy = paid + switch + n * candidate
-        print(
-            f"{n} requests (ms) | skip {milliseconds(skip)} | keep after search {milliseconds(keep)}"
-            f" | deploy {milliseconds(deploy)} | net vs skip {milliseconds(skip - deploy, signed=True)}"
-        )
-        print(
-            f"Whole search: {'saves time' if deploy < skip else 'no saving'}"
-            f" | after payment: {'switch' if deploy < keep else 'keep'}"
-            f" ({milliseconds(keep - deploy, signed=True)} ms vs keeping)"
-        )
+        outcome(n, skip, paid + skip, paid + switch + n * candidate)
 
 
 def report(
@@ -140,8 +147,8 @@ def report(
         compare(requests, base[0], candidate[0], paid * 1000, switch_ms * 1000)
         return
     for n in requests:
-        total = paid * 1000 + n * base[0]
-        print(f"{n} requests | keep after search {milliseconds(total)} ms")
+        skip = n * base[0]
+        outcome(n, skip, paid * 1000 + skip)
 
 
 def receipts(path):

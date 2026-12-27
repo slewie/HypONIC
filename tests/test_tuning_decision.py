@@ -86,15 +86,16 @@ def test_direct_report_rejects_bad_inputs_before_printing(capsys):
 
 
 def test_paying_to_search_and_switching_after_payment_are_different(run):
-    text = run("ledger", "--requests", 4, 5, 20, 21)
+    text = run("ledger", "--requests", 1, 4, 5, 20, 21)
     assert "slots 6 | evaluations 5 | check calls 2" in text
     assert "Search 22 ms | check 10 ms | paid 32 ms" in text
     assert "whole search 21 | after payment 5" in text
-    for n, skip, keep, deploy in [
-        (4, 12, 44, 44),
-        (5, 15, 47, 45),
-        (20, 60, 92, 60),
-        (21, 63, 95, 61),
+    for n, skip, keep, deploy, chosen, net in [
+        (1, 3, 35, 41, 35, -32),
+        (4, 12, 44, 44, 44, -32),
+        (5, 15, 47, 45, 45, -30),
+        (20, 60, 92, 60, 60, 0),
+        (21, 63, 95, 61, 61, 2),
     ]:
         row, reason = text.split(f"\n{n} requests (ms) | ")[1].splitlines()[:2]
         assert row.startswith(
@@ -102,6 +103,8 @@ def test_paying_to_search_and_switching_after_payment_are_different(run):
         )
         assert ("saves time" in reason) == (n > 20)
         assert ("after payment: switch" in reason) == (n > 4)
+        assert f"chosen total {chosen}.000 ms | net vs skip {net:+d}.000 ms" in reason
+        assert f"net vs keeping {keep - chosen:+d}.000 ms" in reason
     assert "whole search 17 | after payment 1" in run("ledger", "--switch-ms", 0)
 
 
@@ -118,10 +121,7 @@ def test_checks_cannot_reselect_or_erase_paid_work(tmp_path, run):
         text = run("ledger", "--file", path, "--requests", 5)
         assert "selected B" in text and "paid 32 ms" in text
         assert expected in text and "after payment: switch" not in text
-        assert (
-            "keep after search 47.000 ms" in text
-            or "keep after search 47.000 |" in text
-        )
+        assert "chosen total 47.000 ms | net vs skip -32.000 ms" in text
     assert "Payback undefined" in run("ledger", "--cap", 7)
     assert "No feasible search result" in run("ledger", "--cap", 6)
     path.write_text(
@@ -129,6 +129,13 @@ def test_checks_cannot_reselect_or_erase_paid_work(tmp_path, run):
     )
     text = run("ledger", "--file", path)
     assert "No feasible search result" in text and "paid 5 ms" in text
+
+
+def test_baseline_winner_has_no_switch_charge(capsys):
+    demo.report([5], 8, "A", "A", {"A": (3000, 8)}, 22, 4, 100)
+    text = capsys.readouterr().out
+    assert "after payment: keep" in text and "deploy " not in text
+    assert "chosen total 41.000 ms | net vs skip -26.000 ms" in text
 
 
 @pytest.mark.parametrize("repeat", ["failed,,,5", "ok,1,9,5"])
