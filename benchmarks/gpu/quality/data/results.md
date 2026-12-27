@@ -1,6 +1,6 @@
 # Time to a routing target
 
-One RTX 4060 Laptop GPU and one Ryzen 7 7735HS. All times are in ms.
+NVIDIA GeForce RTX 4060 Laptop GPU and AMD Ryzen 7 7735HS with Radeon Graphics. All times are in ms.
 ARC uses 306 validation questions (target 857). Pool includes ARC
 and uses 4,915 (target 28,935). Lower loss is better within a panel.
 Every search runs for 5,157 candidates, including the 37-point tail.

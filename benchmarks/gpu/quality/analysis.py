@@ -4,6 +4,7 @@ from math import ceil
 from statistics import mean, median
 
 from . import protocol as p
+from . import workload as w
 from .evidence import DATA, read
 from .results import check_scores, first, validate
 
@@ -74,3 +75,30 @@ def load(directory=DATA):
     check_scores(sessions, holdout)
     scores = {r["seed"]: r for panel in holdout for r in panel["rows"]}
     return sessions, holdout, diagnostics, scores
+
+
+def comparison(size, cpu, gpu):
+    """Admit a method only if all three conditions hold in the same session."""
+    gain = 1 - gpu["adjusted"] / cpu["adjusted"]
+    hits = gpu["hits"] - cpu["hits"]
+    quality = (gpu["test"] - cpu["test"]) / (20 * w.TEST[size])
+    passed = (
+        gpu["adjusted"] <= (1 - p.GAIN) * cpu["adjusted"]
+        and hits >= 0
+        and gpu["test"] <= cpu["test"] + p.QUALITY_TOL * 20 * w.TEST[size]
+    )
+    return gain, hits, quality, passed
+
+
+def eligible(methods):
+    return [
+        key
+        for key in p.BACKENDS[1:]
+        if all(
+            comparison(
+                size, methods[size, session]["numpy"], methods[size, session][key]
+            )[-1]
+            for size in w.SIZES
+            for session in p.SESSIONS
+        )
+    ]

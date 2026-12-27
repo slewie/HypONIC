@@ -6,6 +6,41 @@ No inference endpoint or paid API is used. It measures time to a validation
 target for an ensemble of routers. The objective and utility units differ
 from the original billing experiment.
 
+## Findings
+
+**Keep GPU search experimental.** On the pooled queue compiled CUDA
+finished 11 of 12 warm blocks faster than NumPy. Its median full search
+was 17.73 ms versus 27.77 ms. Yet it delivered only 4 of 12 targets on
+time versus 8 for NumPy. Charging misses raised its mean time to target
+to 36.57 ms versus 27.04 ms. Eager CUDA delivered 9 of 12, but its
+adjusted saving of 24.4% in one session became a 1.3% slowdown in the
+other. On ARC, NumPy finished every full search faster. See the
+[block results](data/results.md) and [decision checks](data/decision.md).
+
+Inductor backend calls took 6.23–7.73 s inside first runs lasting 9.3–11.7 s.
+Projected full-run crossover on the pooled queue varied from 662 to
+1,305 searches. A cache reused for 1,000 searches cannot count on
+breaking even. Either GPU path would add device ownership, tensor
+validation, synchronization, memory accounting and optional runtime
+testing to the package. The compiled path also needs shape and compiler
+cache management. The measured benefit does not justify that work.
+
+**Defer a custom Triton optimizer update.** Even on the faster PyTorch
+path the [profile](data/profile.md) puts motion and record updates
+individually below 2% of plain time on both panels. The pooled objective
+itself dominates device activity. Its ARC share falls to 12.2%. There is
+no confirmed common 30% operation. Reconsider fusion only with that
+evidence and a full-cycle comparison covering tails, ties, device
+architectures and compiler versions.
+
+The validation thresholds are pilot-derived proxies. Uniform weights
+beat every method's mean final test loss on ARC. On the pooled queue
+the three warm means improve on uniform by only 0.29–0.37%. The panels
+overlap, the hardware is a single machine, and each series is small.
+Different random paths can change the ranking. The measurements do
+not establish a difference in search quality or a general advantage
+for a processor. No public backend or package dependency was added.
+
 ## Workload and pilot
 
 Fit 16 TF-IDF ridge models on the 15,752 training questions to predict

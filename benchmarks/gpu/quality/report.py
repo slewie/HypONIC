@@ -2,18 +2,28 @@
 
 import argparse
 from pathlib import Path
+from statistics import median
 
 from . import protocol as p
 from . import workload as w
-from .analysis import capped, crossover, load, stats, summary, timely
+from .analysis import (
+    capped,
+    comparison,
+    crossover,
+    eligible,
+    load,
+    stats,
+    summary,
+    timely,
+)
 from .evidence import DATA, profile
 
 
-def table(sessions, holdout, scores):
+def table(sessions, holdout, scores, host):
     lines = [
         "# Time to a routing target",
         "",
-        "One RTX 4060 Laptop GPU and one Ryzen 7 7735HS. All times are in ms.",
+        f"{host['gpu']} and {host['processor']}. All times are in ms.",
         "ARC uses 306 validation questions (target 857). Pool includes ARC",
         "and uses 4,915 (target 28,935). Lower loss is better within a panel.",
         "Every search runs for 5,157 candidates, including the 37-point tail.",
@@ -191,12 +201,65 @@ def figure(sessions):
     return "\n".join(svg) + "\n"
 
 
+def decisions(methods, diagnostics):
+    lines = [
+        "# Evidence for the two decisions",
+        "",
+        "## GPU interface",
+        "",
+        "Compare each warm GPU series with NumPy in the same session. Require",
+        "at least 20% lower adjusted time, no fewer timely deliveries and a",
+        "mean final test loss increase of at most 0.005 after division by 20",
+        "times the test count. The same method must pass all four comparisons.",
+        "Positive time savings favor GPU. Positive loss differences favor CPU.",
+        "The decision uses unrounded values, after the [data checks](profile.md).",
+        "",
+        "| Panel | Session | Method | Time saved | Extra timely hits | Test loss difference | Pass |",
+        "|---|---:|---|---:|---:|---:|---|",
+    ]
+    for (size, session), series in methods.items():
+        for key in p.BACKENDS[1:]:
+            gain, hits, quality, passed = comparison(size, series["numpy"], series[key])
+            lines.append(
+                f"| {size} | {session} | {key} | {gain:+.1%} | {hits:+d} | {quality:+.5f} | {'yes' if passed else 'no'} |"
+            )
+    lines += [
+        "",
+        "Eligible methods — " + (", ".join(eligible(methods)) or "none") + ".",
+        "",
+        "## Custom optimizer kernel",
+        "",
+        "Divide median attributed CUDA activity by median plain wall time",
+        "from separate matched replays. The objective includes the application",
+        "matrix product. It is outside the optimizer update. A 30% share would",
+        "only identify a candidate for investigation. The same removable",
+        "operation needs confirmation on both panels before prototyping.",
+        "",
+        "| Panel | Method | Motion | Records | Objective | All device work |",
+        "|---|---|---:|---:|---:|---:|",
+    ]
+    for size in w.SIZES:
+        for name in p.BACKENDS[1:]:
+            rows = diagnostics["results"][size + "-" + name]["passes"]
+            elapsed = median(r["times"]["plain"] for r in rows)
+            shares = [
+                median(r["activity"]["scopes"][k] for r in rows) / elapsed
+                for k in ("motion", "records", "objective")
+            ]
+            shares.append(median(r["activity"]["ms"] for r in rows) / elapsed)
+            lines.append(
+                f"| {size} | {name} | " + " | ".join(f"{r:.1%}" for r in shares) + " |"
+            )
+    return "\n".join(lines) + "\n"
+
+
 def render(directory=DATA):
     sessions, holdout, diagnostics, scores = load(directory)
     return {
-        "results.md": table(sessions, holdout, scores),
+        "results.md": table(sessions, holdout, scores, diagnostics["host"]),
         "attainment.svg": figure(sessions),
         "profile.md": profile(diagnostics),
+        "decision.md": decisions(summary(sessions, scores), diagnostics),
     }
 
 

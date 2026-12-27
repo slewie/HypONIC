@@ -164,3 +164,25 @@ def test_incomplete_or_inconsistent_logs_cannot_support_a_decision():
     row["trace"][1][2] = float("nan")
     with pytest.raises(ValueError, match="checkpoint"):
         results.validate_row(row, "arc")
+
+
+def test_interface_requires_one_method_to_pass_every_session_and_panel():
+    baseline = dict(adjusted=25, hits=3, test=100)
+    for size, n in w.TEST.items():
+        boundary = dict(adjusted=20, hits=3, test=100 + 0.005 * 20 * n)
+        assert analysis.comparison(size, baseline, boundary)[-1]
+        for change in (
+            dict(adjusted=20.001),
+            dict(hits=2),
+            dict(test=boundary["test"] + 0.01),
+        ):
+            assert not analysis.comparison(size, baseline, boundary | change)[-1]
+    faster = baseline | dict(adjusted=19)
+    methods = {
+        (size, s): dict(numpy=baseline, eager=faster, compiled=baseline)
+        for size in w.SIZES
+        for s in p.SESSIONS
+    }
+    assert analysis.eligible(methods) == ["eager"]
+    methods["pool", 1].update(eager=baseline, compiled=faster)
+    assert analysis.eligible(methods) == []
