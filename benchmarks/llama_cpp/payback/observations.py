@@ -36,7 +36,7 @@ def wave_stats(wave, items):
             and number(r["queued"])
             and number(r["sent"])
             and number(r["end"])
-            and free[client] <= r["queued"] <= r["sent"] <= r["end"] <= wave["ms"],
+            and free[client] == r["queued"] <= r["sent"] <= r["end"] <= wave["ms"],
             "Invalid client clock",
         )
         free[client] = r["end"]
@@ -62,6 +62,8 @@ def wave_stats(wave, items):
 
     return dict(
         correct=correct,
+        answered=sum("error" not in r for r in wave["rows"]),
+        unobserved=0,
         first=tail("first"),
         end=tail("end"),
         rate=1000 * correct / wave["ms"],
@@ -83,7 +85,19 @@ def stats(run):
             run["status"] in ("server", "timeout", "memory", "settings", "release"),
             "Unknown status",
         )
-        return dict(ok=False, rate=0, correct=0, first=None, end=None, queue=None)
+        # A telemetry failure can arrive after a complete, measurable wave.
+        if "wave" in run:
+            return dict(wave_stats(run["wave"], items), ok=False)
+        return dict(
+            ok=False,
+            rate=None,
+            correct=None,
+            answered=0,
+            unobserved=len(items),
+            first=None,
+            end=None,
+            queue=None,
+        )
     warm = wave_stats(run["warm"], s.documents("warm"))
     result = wave_stats(run["wave"], items)
     require(
@@ -95,7 +109,9 @@ def stats(run):
         "Inconsistent process clock",
     )
     require(
-        all(number(run[k]) and run[k] > 0 for k in ("ram", "vram", "samples")),
+        type(run["samples"]) is int
+        and run["samples"] >= 2
+        and all(number(run[k]) and run[k] > 0 for k in ("ram", "vram")),
         "Invalid memory samples",
     )
     result["ok"] = (

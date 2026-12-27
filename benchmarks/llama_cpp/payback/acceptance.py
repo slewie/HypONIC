@@ -40,6 +40,9 @@ def rows(data):
             point=k["point"],
             result=reason(r, t),
             correct=t["correct"],
+            answered=t["answered"],
+            errors=s.SIZE - t["answered"] - t["unobserved"],
+            unobserved=t["unobserved"],
             correct_per_second=t["rate"],
             queue_p95_ms=t["queue"],
             first_p95_ms=t["first"],
@@ -77,8 +80,8 @@ def spread(values):
 
 def table(by):
     lines = [
-        "| Label | Eligible waves | Correct | Mean correct/s | Worst p95 first / end (ms) | Peak RAM / VRAM (MiB) | Mean rate difference [range] | Drop-one range |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|",
+        "| Label | Eligible waves | Correct / answered | Errors / unobserved | Mean correct/s | Worst p95 first / end (ms) | Peak RAM / VRAM (MiB) | Mean rate difference [range] | Drop-one range |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for label, items in sorted(by.items()):
         rate = [r["correct_per_second"] for r in items]
@@ -100,9 +103,13 @@ def table(by):
             values = [r[key] for r in items]
             return "—" if None in values else f"{max(values):.1f}"
 
+        speed = "—" if None in rate else f"{mean(rate):.2f}"
+        answered = sum(r["answered"] for r in items)
+        correct = sum(r["correct"] or 0 for r in items)
+        accuracy = f"{correct}/{answered}" if answered else "—"
         lines.append(
             f"| {label} | {sum(r['result'] == 'ok' for r in items)}/{len(items)} "
-            f"| {sum(r['correct'] for r in items)}/{len(items) * s.SIZE} | {mean(rate):.2f} "
+            f"| {accuracy} | {sum(r['errors'] for r in items)} / {sum(r['unobserved'] for r in items)} | {speed} "
             f"| {peak('first_p95_ms')} / {peak('end_p95_ms')} | {peak('ram_mib')} / {peak('vram_mib')} "
             f"| {comparison} |"
         )

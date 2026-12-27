@@ -65,14 +65,14 @@ Seconds saved use the difference of mean totals. Percentages average the six pai
 
 ## Acceptance
 
-| Label | Eligible waves | Correct | Mean correct/s | Worst p95 first / end (ms) | Peak RAM / VRAM (MiB) | Mean rate difference [range] | Drop-one range |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| control | 6/6 | 192/192 | 21.19 | 78.8 / 125.7 | 927.5 / 804.6 | +0.18 [-1.80 to +1.79] | -0.14 to +0.58 |
-| id-10 | 6/6 | 192/192 | 18.40 | 98.1 / 156.9 | 915.5 / 784.6 | -2.61 [-7.26 to -0.44] | -3.05 to -1.69 |
-| id-11 | 6/6 | 192/192 | 22.37 | 62.1 / 116.0 | 920.1 / 796.6 | +1.36 [-0.24 to +2.46] | +1.14 to +1.68 |
-| id-20 | 6/6 | 192/192 | 18.95 | 80.4 / 136.6 | 1164.7 / 858.6 | -2.06 [-4.32 to -0.43] | -2.39 to -1.61 |
-| primary | 6/6 | 192/192 | 21.01 | 79.4 / 140.4 | 932.2 / 804.6 | +0.00 [+0.00 to +0.00] | +0.00 to +0.00 |
+| Label | Eligible waves | Correct / answered | Errors / unobserved | Mean correct/s | Worst p95 first / end (ms) | Peak RAM / VRAM (MiB) | Mean rate difference [range] | Drop-one range |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| control | 6/6 | 192/192 | 0 / 0 | 21.19 | 78.8 / 125.7 | 927.5 / 804.6 | +0.18 [-1.80 to +1.79] | -0.14 to +0.58 |
+| id-10 | 6/6 | 192/192 | 0 / 0 | 18.40 | 98.1 / 156.9 | 915.5 / 784.6 | -2.61 [-7.26 to -0.44] | -3.05 to -1.69 |
+| id-11 | 6/6 | 192/192 | 0 / 0 | 22.37 | 62.1 / 116.0 | 920.1 / 796.6 | +1.36 [-0.24 to +2.46] | +1.14 to +1.68 |
+| id-20 | 6/6 | 192/192 | 0 / 0 | 18.95 | 80.4 / 136.6 | 1164.7 / 858.6 | -2.06 [-4.32 to -0.43] | -2.39 to -1.61 |
+| primary | 6/6 | 192/192 | 0 / 0 | 21.01 | 79.4 / 140.4 | 932.2 / 804.6 | +0.00 [+0.00 to +0.00] | +0.00 to +0.00 |
 
-Rates are correct orders per second. Differences use the primary default within each block. A missing p95 is shown as a dash. Failed processes remain in the [process table](acceptance.csv). A setting must pass all six blocks to qualify. Both defaults must pass for relative claims.
+Accuracy counts returned answers. Request errors and unobserved orders are separate. A telemetry failure preserves recorded answers and disqualifies the process. Rates are correct orders per second. Differences use the primary default within each block. A missing p95 is shown as a dash. Failed processes remain in the [process table](acceptance.csv). A setting must pass all six blocks to qualify. Both defaults must pass for relative claims.
 
-The [block costs](prices.csv) use milliseconds and unrounded fractions. One search seed, one host and six blocks cannot establish an optimizer ranking. The two default processes measure run variation. The ranges describe observed blocks only.
+The [block costs](prices.csv) separate individual process results from full path eligibility. Ineligible paths have no projected total. Times use milliseconds. One search seed, one host and six blocks cannot establish an optimizer ranking. The two default processes measure run variation. The ranges describe observed blocks only.

@@ -240,10 +240,19 @@ def test_failed_acceptance_processes_keep_their_costs():
     assert [r["result"] for r in records[:3]] == ["answer", "memory", "memory"]
     assert records[0]["correct"] == 31 and records[0]["end_p95_ms"] is None
     assert (
-        records[2]["correct_per_second"] == 0
+        records[2]["correct"] == records[2]["answered"] == 32
+        and records[2]["correct_per_second"] > 0
         and records[2]["wall_ms"] == missing["wall"]
     )
     assert "5/6" in a.table(a.groups(records))
+    del missing["wave"]
+    blank = list(a.rows(data))[2]
+    assert blank["correct"] is None and blank["unobserved"] == 32
+    assert (
+        blank["answered"] == blank["errors"] == 0
+        and blank["correct_per_second"] is None
+    )
+    assert "0 / 32" in a.table(a.groups(a.rows(data)))
 
 
 def test_payback_requires_consistency_and_recovers_whole_windows():
@@ -302,6 +311,12 @@ def test_deployment_cost_and_feasibility():
     assert "— | — |" in a.table(
         by
     ) and "No eligible paired comparison" in p.sensitivity(invalid)
+    price = next(p.prices(invalid, by))
+    assert (
+        price["result"] == "ok"
+        and not price["path_eligible"]
+        and price["total_ms"] is None
+    )
     assert invalid["hand"]["total"] > 0 and invalid["random-time"]["total"] is None
     assert "feasible costs only" in p.verdict(invalid)
     for group in by.values():
@@ -488,3 +503,25 @@ def test_comparison_distinguishes_starts_replacements_and_paid_calls():
     locked["choices"]["local-time"] = locked["choices"]["local-calls"]
     text = report.comparison(locked)
     assert "No adaptive" not in text and "27.5%" not in text
+
+
+def test_strict_client_clocks_and_memory_samples():
+    from benchmarks.llama_cpp.payback import acceptance as a
+    from benchmarks.llama_cpp.payback import holdout
+    from benchmarks.llama_cpp.payback import observations as o
+
+    _, data = holdout.load(o.DATA)
+    r = data["runs"][0]
+    for count in (1, 0, 2.1, True):
+        with pytest.raises(ValueError, match="memory samples"):
+            o.stats(dict(r, samples=count))
+    event = r["wave"]["rows"][2]
+    original = event["queued"]
+    event["queued"] = event["sent"]
+    with pytest.raises(ValueError, match="client clock"):
+        o.stats(r)
+    event.update(queued=original, error="transport")
+    del event["answer"]
+    row = next(a.rows(data))
+    assert row["correct"] == row["answered"] == 31
+    assert row["errors"] == 1 and row["unobserved"] == 0 and row["result"] != "ok"

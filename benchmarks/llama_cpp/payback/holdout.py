@@ -46,7 +46,7 @@ def main():
                 r["status"],
                 t["ok"],
                 t["correct"],
-                round(t["rate"], 2),
+                round(t["rate"], 2) if t["rate"] is not None else None,
                 flush=True,
             )
         session.finish()

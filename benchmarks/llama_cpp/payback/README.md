@@ -186,7 +186,7 @@ Each of six blocks uses 32 new documents shared by all settings. Reverse
 the randomized launch order in the second block of each pair. A setting
 chosen more than once is measured once per block. The two default labels
 always get separate processes. The [process table](data/acceptance.csv)
-includes each launch position, p95s, peak memory and clock components.
+includes each launch position, p95s, peak memory and clock components.\nCounts distinguish returned answers, request errors and missing waves. A\nmissing memory reading disqualifies the deployment while preserving the\nobserved answers. Valid launches require at least two memory samples.
 Rebuild it with the offline report below.
 
 All 960 measured responses matched the reference. All processes met both

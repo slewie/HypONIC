@@ -88,12 +88,15 @@ def prices(plans, by):
     for name, plan in plans.items():
         for i, row in enumerate(by[plan["label"]]):
             duration = window(row)
-            total = None if duration is None else plan["charge"] + s.WINDOWS * duration
+            total = (
+                None if plan["total"] is None else plan["charge"] + s.WINDOWS * duration
+            )
             price = dict(
                 path=name,
                 block=i,
                 point=row["point"],
                 result=row["result"],
+                path_eligible=plan["total"] is not None,
                 selection_ms=plan["charge"],
                 window_ms=duration,
                 total_ms=total,
@@ -326,12 +329,15 @@ def render(locked, by, plans, note=""):
             "",
             a.table(by).strip(),
             "",
-            "Rates are correct orders per second. Differences use the primary default within each "
+            "Accuracy counts returned answers. Request errors and unobserved orders are "
+            "separate. A telemetry failure preserves recorded answers and disqualifies the "
+            "process. Rates are correct orders per second. Differences use the primary default within each "
             "block. A missing p95 is shown as a dash. Failed processes remain in the "
             "[process table](acceptance.csv). A setting must pass all six blocks to qualify. "
             "Both defaults must pass for relative claims.",
             "",
-            "The [block costs](prices.csv) use milliseconds and unrounded fractions. "
+            "The [block costs](prices.csv) separate individual process results from full "
+            "path eligibility. Ineligible paths have no projected total. Times use milliseconds. "
             "One search seed, one host and six blocks cannot establish an optimizer ranking. "
             "The two default processes measure run variation. The ranges describe observed blocks only.",
         ]
