@@ -60,6 +60,24 @@ def parity(engine, data, case):
     return errors
 
 
+def check_refresh(engine, data, seed=730):
+    """Change one more label each time, retaining tensor shapes and layout."""
+    pred, correct = data
+    indices = np.flatnonzero(correct[:, 0])[:7]
+    if len(indices) != 7:
+        raise ValueError("Need seven correct baseline predictions")
+    bases = []
+    for count in range(8):
+        changed = correct.copy()
+        changed[indices[:count], 0] = 0
+        panel = pred, changed
+        bases.append(w.inputs(panel)[2])
+        result = engine.measure(panel, seed, "trace")
+        if result["compiler_ms"]:
+            raise ValueError("Changed inputs caused recompilation")
+    return bases
+
+
 def environment():
     from ..environment import manifest
 
@@ -117,6 +135,10 @@ def collect():
                         row["activity"] = activity(engine, data, seed, plain["loss"])
                     passes.append(row)
                 results[f"{size}-{method}"] = dict(errors=checks, passes=passes)
+                if method == "compiled":
+                    results[f"{size}-{method}"]["refresh_bases"] = check_refresh(
+                        engine, data
+                    )
     return dict(host=setup, inputs=p.VALIDATION, results=results)
 
 

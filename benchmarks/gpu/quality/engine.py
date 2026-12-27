@@ -84,6 +84,8 @@ class Engine:
         else:
             centered = xp.as_tensor(centered, device="cuda")
             delta = xp.as_tensor(delta, device="cuda")
+            # A Python int specializes both the full and tail graphs by value.
+            base = xp.as_tensor(base, dtype=xp.float64, device="cuda")
 
             def objective(x):
                 return score(x, centered, delta, base, xp)
