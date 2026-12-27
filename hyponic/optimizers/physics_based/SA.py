@@ -1,3 +1,5 @@
+from math import exp
+
 import numpy as np
 
 from hyponic.optimizers.population import PopulationOptimizer
@@ -67,17 +69,28 @@ class SA(PopulationOptimizer):
         self.n_workers = n_workers
         self.early_stopping = early_stopping
 
+    def _accept_move(self, score, previous, temperature):
+        if score in (np.inf, -np.inf):
+            return False
+        if score == previous or self._is_better(score, previous):
+            return True
+        # The candidate is worse in the configured direction. A gap too
+        # large to represent as a float has effectively zero probability.
+        try:
+            probability = exp(-abs(score - previous) / temperature)
+        except OverflowError:
+            return False
+        return self.rng.random() < probability
+
     def evolve(self, current_epoch):
-        temperature = max(0.01, 1 - current_epoch / self.epoch)
-        steps = self.rng.uniform(-0.1, 0.1, self.coords.shape) * self.intervals
-        candidates = np.clip(self.coords + temperature * steps, self.lb, self.ub)
-        for i, candidate in enumerate(candidates[: self._batch_size()]):
+        # Cool over the epochs reachable under the call budget.
+        temperature = max(0.01, 1 - current_epoch / max(1, self._run_epochs - 1))
+        active = self.coords[: self._batch_size()]
+        steps = self.rng.uniform(-0.1, 0.1, active.shape) * self.intervals
+        with np.errstate(over="ignore"):
+            candidates = np.clip(active + temperature * steps, self.lb, self.ub)
+        for i, candidate in enumerate(candidates):
             score = self._evaluate(candidate)
-            previous = self.fitness[i]
-            if (
-                self._is_better(score, previous)
-                or score == previous
-                or (self.rng.random() < np.exp(-abs(score - previous) / temperature))
-            ):
+            if self._accept_move(score, self.fitness[i], temperature):
                 self.coords[i] = candidate
                 self.fitness[i] = score
