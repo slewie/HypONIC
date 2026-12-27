@@ -158,7 +158,7 @@ fixed. They do not predict the best strategy on a new host.
 ## Run outside the checkout
 
 Install the package from the same revision with `python -m pip install .`.
-Copy `tuning_decision.py`, `decision_ledger.csv` and `memory_budget.py` from
+Copy `tuning_decision.py`, `payback.py`, `decision_ledger.csv` and `memory_budget.py` from
 `examples/` into an `examples/` directory in an empty working directory.
 Run the same module commands from its parent. The package does not ship
 the example files. No benchmark dependencies are required.

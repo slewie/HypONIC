@@ -6,20 +6,10 @@ import sqlite3
 from collections import defaultdict
 from contextlib import nullcontext
 from fractions import Fraction
-from numbers import Integral
 from pathlib import Path
 
 from . import memory_budget
-
-
-def integer(value, field, minimum=0):
-    """Leave fixed-width arithmetic before adding charges or comparing times."""
-    if not isinstance(value, Integral) or isinstance(value, bool):
-        raise ValueError(f"{field} must be an integer")
-    value = int(value)
-    if value < minimum:
-        raise ValueError(f"{field} must be at least {minimum}")
-    return value
+from .payback import Bill, Check, integer, project
 
 
 def volumes(requests):
@@ -52,17 +42,16 @@ def milliseconds(us, signed=False):
     return f"{sign}{whole}.{remainder:03d}"
 
 
-def outcome(n, skip, keep, deploy=None):
+def outcome(row):
     """Show alternatives first, then price only the recommended action."""
-    switching = deploy is not None and deploy < keep
-    chosen = deploy if switching else keep
+    skip, keep, deploy, chosen = row.skip, row.keep, row.deploy, row.chosen
     options = f"skip {milliseconds(skip)} | keep after search {milliseconds(keep)}"
     if deploy is not None:
         options += f" | deploy {milliseconds(deploy)}"
-    print(f"{n} requests (ms) | {options}")
+    print(f"{row.volume} requests (ms) | {options}")
     print(
         f"Whole search: {'saves time' if chosen < skip else 'no saving'}"
-        f" | after payment: {'switch' if switching else 'keep'}"
+        f" | after payment: {row.action}"
         f" | chosen total {milliseconds(chosen)} ms"
         f" | net vs skip {milliseconds(skip - chosen, signed=True)} ms"
         f" | net vs keeping {milliseconds(keep - chosen, signed=True)} ms"
@@ -72,27 +61,27 @@ def outcome(n, skip, keep, deploy=None):
 def compare(requests, base, candidate, paid, switch, *, avoided=0):
     """Integer microseconds. Check feasibility before calling this function."""
     requests = volumes(requests)
-    base = integer(base, "baseline latency")
-    candidate = integer(candidate, "candidate latency")
-    paid = integer(paid, "paid cost")
-    switch = integer(switch, "switch cost")
+    base = Check(integer(base, "baseline latency"), "us")
+    candidate = Check(integer(candidate, "candidate latency"), "us")
+    bill = Bill(unit="us", search=paid, switch=switch)
     avoided = integer(avoided, "avoided cost")
-    gain = base - candidate
-    if gain > 0:
+    first = project(bill, base, candidate, requests[0])
+    if first.whole_from is not None:
         scope = "current run" if avoided else "whole search"
         print(
-            f"First strict saving (requests) | {scope} {(paid + switch) // gain + 1}"
-            f" | after payment {switch // gain + 1}"
+            f"First strict saving (requests) | {scope} {first.whole_from}"
+            f" | after payment {first.switch_from}"
         )
         if avoided:
+            cold = Bill(unit="us", search=bill.paid + avoided, switch=bill.switch)
+            threshold = project(cold, base, candidate, requests[0]).whole_from
             print(
-                f"Same trials without cache | first strict saving {(paid + avoided + switch) // gain + 1} requests"
+                f"Same trials without cache | first strict saving {threshold} requests"
             )
     else:
         print("No faster than baseline. No finite payback.")
     for n in requests:
-        skip = n * base
-        outcome(n, skip, paid + skip, paid + switch + n * candidate)
+        outcome(project(bill, base, candidate, n))
 
 
 def report(
@@ -138,6 +127,12 @@ def report(
     print(f"Check (us, MiB) | baseline {base} | selected {candidate}")
     if not baseline_eligible:
         print("Baseline excluded by the search observations.")
+    bill = Bill(
+        unit="us",
+        search=search_ms * 1000,
+        check=check_ms * 1000,
+        switch=switch_ms * 1000,
+    )
     base_ok = baseline_eligible and base is not None and base[1] <= cap
     if candidate is None or candidate[1] > cap:
         print("Selected setting failed verification. Do not deploy it.")
@@ -151,7 +146,7 @@ def report(
             print("Baseline exceeds cap.")
         print("Selection fits. Payback undefined.")
         for n in requests:
-            total = (paid + switch_ms) * 1000 + n * candidate[0]
+            total = project(bill, None, Check(candidate[0], "us"), n).deploy
             print(f"{n} requests | deploy {milliseconds(total)} ms")
         return
     elif winner == baseline:
@@ -167,8 +162,7 @@ def report(
         )
         return
     for n in requests:
-        skip = n * base[0]
-        outcome(n, skip, paid * 1000 + skip)
+        outcome(project(bill, Check(base[0], "us"), None, n))
 
 
 def receipts(path):

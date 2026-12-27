@@ -116,3 +116,85 @@ class Check:
                 raise ValueError("Missing independent service rate")
         else:
             object.__setattr__(self, "rate", integer(self.rate, "service rate"))
+
+
+@dataclass(frozen=True)
+class Projection:
+    """A cost comparison for one fixed workload and horizon."""
+
+    bill: Bill
+    baseline: Check | None
+    candidate: Check | None
+    volume: int
+    skip: int | None
+    keep: int | None
+    deploy: int | None
+    whole_from: int | None
+    switch_from: int | None
+    action: str | None
+    reason: str
+
+    @property
+    def chosen(self):
+        if self.action is None:
+            return None
+        return self.deploy if self.action == "switch" else self.keep
+
+
+def project(bill, baseline, candidate, volume, *, allow_switch=True):
+    """Price one work unit repeatedly, with a separate deployment decision.
+
+    None means no such setting. Only pass a different setting as candidate.
+    Break-even fields describe strict cost savings, independent of policy.
+    """
+    volume = integer(volume, "volume", 1)
+    if type(allow_switch) is not bool:
+        raise ValueError("Specify allow_switch as a boolean")
+
+    def service(check, field):
+        if check is None:
+            return None
+        if not isinstance(check, Check) or check.unit != bill.unit:
+            raise ValueError(f"{field}: expected a Check in {bill.unit}")
+        return volume * check.rate if check.eligible else None
+
+    skip = service(baseline, "baseline")
+    new = service(candidate, "candidate")
+    keep = None if skip is None else bill.paid + skip
+    deploy = None if new is None else bill.paid + bill.switch + new
+    whole_from = switch_from = None
+    action = None
+    if skip is None and new is None:
+        reason = "no eligible setting"
+    elif skip is None:
+        reason = "missing baseline" if baseline is None else "ineligible baseline"
+    else:
+        action = "keep"
+        if new is None:
+            reason = "no alternative" if candidate is None else "ineligible candidate"
+        elif new >= skip:
+            reason = "no lower rate"
+        else:
+            gain = baseline.rate - candidate.rate
+            whole_from = (bill.paid + bill.switch) // gain + 1
+            switch_from = bill.switch // gain + 1
+            if not allow_switch:
+                reason = "switch rule not met"
+            elif deploy >= keep:
+                reason = "switch fee not recovered"
+            else:
+                action = "switch"
+                reason = "strict saving after payment"
+    return Projection(
+        bill,
+        baseline,
+        candidate,
+        volume,
+        skip,
+        keep,
+        deploy,
+        whole_from,
+        switch_from,
+        action,
+        reason,
+    )

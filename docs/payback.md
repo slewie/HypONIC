@@ -81,3 +81,35 @@ the executor before calling `account`. A reservation is an upper bound.
   from search and verification. Use `Check(None, "ms", eligible=False)`
   for a failed check. Missing checks on eligible finalists must be
   collected before pricing. Cached search values provide no fresh evidence.
+
+
+## Read a projection
+
+The [calculation](../examples/payback.py) takes explicit bills or itemized
+receipts. If the totals are already verified, use this form from the
+repository root.
+
+```python
+from examples.payback import Bill, Check, project
+
+bill = Bill(unit="ms", search=22, check=10, switch=8)
+a, b = Check(3, "ms"), Check(1, "ms")
+row = project(bill, a, b, 5)
+assert (row.skip, row.keep, row.deploy) == (15, 47, 45)
+assert (row.action, row.chosen) == ("switch", 45)
+assert (row.whole_from, row.switch_from) == (21, 5)
+```
+
+For positive per-unit gain `g`, the first strict saving is
+`(bill.paid + bill.switch) // g + 1` for the whole procedure and
+`bill.switch // g + 1` after payment. Equality favors keeping the original.
+If the alternative costs as much or more per unit, both thresholds are
+`None`. Use `row.reason` to distinguish that case from a failed check.
+
+Pass `None` for an absent baseline or when there is no distinct alternative.
+An ineligible option has no projected total. Without an eligible baseline
+the result still prices an eligible alternative but gives no relative
+threshold or recommendation. With two eligible options, `allow_switch=False`
+keeps the original setting even when deployment looks cheaper. The reported
+thresholds describe costs alone. The field `chosen` includes the paid bill
+and applies the switch rule.

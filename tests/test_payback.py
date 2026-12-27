@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from examples.payback import Bill, Check, Receipt, account
+from examples.payback import Bill, Check, Receipt, account, project
 
 pytestmark = pytest.mark.unit
 
@@ -106,3 +106,91 @@ def test_only_confirmed_whole_costs_and_checked_rates():
         Bill(unit="us", search=np.uint64(2**64 - 1), check=np.uint64(1), switch=0).paid
         == 2**64
     )
+
+
+def test_strict_crossings_match_enumeration_and_actual_action():
+    for base in range(5):
+        for other in range(5):
+            for paid in range(6):
+                for fee in range(4):
+                    bill = Bill(unit="ms", search=paid, switch=fee)
+                    # Even a one-unit advantage recovers the largest fee and bill by 9.
+                    rows = [
+                        (n * base, paid + n * base, paid + fee + n * other)
+                        for n in range(1, 11)
+                    ]
+                    whole = next(
+                        (i for i, (s, k, d) in enumerate(rows, 1) if d < s), None
+                    )
+                    switch = next(
+                        (i for i, (s, k, d) in enumerate(rows, 1) if d < k), None
+                    )
+                    for n, (skip, keep, deploy) in enumerate(rows, 1):
+                        r = project(bill, Check(base, "ms"), Check(other, "ms"), n)
+                        assert (r.skip, r.keep, r.deploy) == (skip, keep, deploy)
+                        assert (r.whole_from, r.switch_from) == (whole, switch)
+                        assert r.chosen == min(keep, deploy)
+                        assert r.action == ("switch" if deploy < keep else "keep")
+
+
+def test_boundaries_remain_exact_beyond_float_and_uint64_precision():
+    top = 2**64 - 1
+    bill = Bill(unit="ns", search=np.uint64(top), check=1, switch=1)
+    base, other = Check(np.uint64(top), "ns"), Check(top - 1, "ns")
+    tie = project(bill, base, other, top + 2)
+    assert tie.skip == tie.deploy
+    win = project(bill, base, other, top + 3)
+    assert win.whole_from == top + 3 and win.switch_from == 2
+    assert win.skip - win.deploy == 1
+    assert win.bill == bill and win.volume == top + 3
+
+
+def test_a_positive_saving_does_not_override_an_acceptance_rule():
+    bill = account(ledger(), unit="ms", switch=8)
+    base, other = Check(3, "ms"), Check(1, "ms")
+    r = project(bill, base, other, 21, allow_switch=False)
+    assert (r.skip, r.keep, r.deploy, r.chosen) == (63, 95, 61, 95)
+    assert (r.action, r.reason) == ("keep", "switch rule not met")
+    assert (r.whole_from, r.switch_from) == (21, 5)
+    assert project(replace(bill, check=12), base, other, 21).whole_from == 22
+    # Change the batch tariff as well as volume. No shared linear threshold.
+    assert project(bill, base, Check(4, "ms"), 22).whole_from is None
+
+
+def test_price_only_eligible_options_and_preserve_paid_work():
+    bill = Bill(unit="ms", search=11, switch=8)
+    ok, excluded, failed = (
+        Check(2, "ms"),
+        Check(1, "ms", False),
+        Check(None, "ms", False),
+    )
+    for base, other, reason in [
+        (None, ok, "missing baseline"),
+        (excluded, ok, "ineligible baseline"),
+        (failed, None, "no eligible setting"),
+        (failed, excluded, "no eligible setting"),
+        (ok, None, "no alternative"),
+        (ok, failed, "ineligible candidate"),
+    ]:
+        r = project(bill, base, other, 10)
+        assert r.reason == reason and r.whole_from is r.switch_from is None
+        assert r.bill.paid == 11
+        assert r.deploy == (39 if other is ok else None)
+        assert r.skip == (20 if base is ok else None)
+        assert r.chosen == r.keep == (31 if base is ok else None)
+
+
+def test_require_compatible_units_and_positive_whole_horizon():
+    bill = Bill(unit="ms", search=1, switch=0)
+    good = Check(0, "ms")
+    for n in (False, 0, -1, None, 1.5, np.nan, np.inf):
+        with pytest.raises(ValueError, match="volume"):
+            project(bill, good, good, n)
+    for args, field in [
+        ((Check(1, "us"), good), "baseline"),
+        ((good, Check(1, "us")), "candidate"),
+    ]:
+        with pytest.raises(ValueError, match=field):
+            project(bill, *args, 5)
+    with pytest.raises(ValueError, match="allow_switch"):
+        project(bill, good, good, 4, allow_switch="yes")
