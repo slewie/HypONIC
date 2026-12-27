@@ -349,3 +349,38 @@ def test_validation_recomputes_selected_points_and_baselines(monkeypatch):
     pilot["single"][0] += 1
     with pytest.raises(ValueError, match="baselines"):
         results.check_selection(sessions, None)
+
+
+def test_equal_loss_does_not_hide_a_different_profiler_point():
+    from benchmarks.gpu.population import Result
+    from benchmarks.gpu.quality.engine import verify_replay
+
+    expected = dict(loss=1, position=[0.0] * w.DIM)
+    result = Result(np.zeros(w.DIM), 1, w.BUDGET, 0)
+    verify_replay(result, expected)
+    with pytest.raises(ValueError, match="Profiler"):
+        verify_replay(result._replace(position=np.ones(w.DIM)), expected)
+
+
+@pytest.mark.gpu
+def test_cuda_refresh_matches_cpu_and_keeps_tail_graph():
+    torch = pytest.importorskip("torch")
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA required")
+    pytest.importorskip("triton")
+    from benchmarks.gpu.quality.diagnostics import check_refresh
+
+    rng = np.random.default_rng(59)
+    data = (
+        rng.uniform(-0.2, 0.5, (w.DIM, 306)),
+        rng.integers(2, size=(306, 2), dtype=np.int8),
+    )
+    eager, compiled = Engine("eager"), Engine("compiled")
+    for engine in (eager, compiled):
+        assert parity(engine, data, "routing")["values"] == 0
+        assert parity(engine, data, "ties")["g_best"] == 0
+    assert compiled.compile_ms
+    assert check_refresh(eager, data) == check_refresh(compiled, data)
+    left, right = [engine.measure(data, 731, "trace") for engine in (eager, compiled)]
+    assert [t[:2] for t in left["trace"]] == [t[:2] for t in right["trace"]]
+    assert not right["compiler_ms"] and right["trace"][-1][0] % w.POP == 37

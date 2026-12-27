@@ -211,6 +211,16 @@ class Engine:
         return peak
 
 
+def verify_replay(result, expected):
+    if (
+        result.score != expected["loss"]
+        or result.failures
+        or result.evaluations != w.BUDGET
+        or not np.array_equal(result.position, expected["position"])
+    ):
+        raise ValueError("Profiler changed the search result")
+
+
 def activity(engine, data, seed, expected):
     """Sum actual CUDA activities once. CPU scopes provide diagnostic attribution."""
     from torch.profiler import ProfilerActivity, profile
@@ -218,8 +228,7 @@ def activity(engine, data, seed, expected):
     with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA]) as prof:
         result = engine.run(data, seed, annotate=True)
         engine.sync()
-    if result.score != expected:
-        raise ValueError("Profiler changed the score")
+    verify_replay(result, expected)
     events = prof.events()
     # Kineto also emits GPU-side spans for record_function. These enclose
     # kernels and launch gaps and must never count as device activities.

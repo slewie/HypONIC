@@ -31,6 +31,7 @@ def paired_runs(size, session, engines, data):
 
 def collect(size, session, diagnostics):
     gate(diagnostics)
+    require(diagnostics.get("series") == p.REPEAT, "Use fresh diagnostics")
     data = w.load(w.CACHE, size)
     require(w.identity(data) == p.VALIDATION[size], "Unexpected panel")
     import torch

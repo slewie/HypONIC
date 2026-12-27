@@ -64,6 +64,18 @@ def gate(data):
         set(rows) == {f"{n}-{k}" for n in w.SIZES for k in p.BACKENDS},
         "Incomplete diagnostics",
     )
+    if data.get("series") == p.REPEAT:
+        for size in w.SIZES:
+            bases = rows[size + "-compiled"].get("refresh_bases", [])
+            require(
+                len(bases) == 8
+                and all(
+                    type(b) is int and 0 <= b <= 20 * w.SIZES[size] and b % 20 == 0
+                    for b in bases
+                )
+                and bases == [bases[0] + 20 * i for i in range(8)],
+                "Invalid label refresh control",
+            )
     for key, entry in rows.items():
         errors = entry["errors"]
         require(set(errors) == {"routing", "ties", "sphere"}, "Missing control")
@@ -126,8 +138,8 @@ def profile(data):
     lines = [
         "# Instrumentation checks",
         "",
-        "Three matched seeds per row. Times are medians in ms. Each pass returned",
-        "the same final score and weights within each backend and seed. The",
+        "Three matched seeds per row. Times are medians in ms. The three timed",
+        "passes agreed on final score and weights for each method and seed. The",
         "first three columns are synchronized host wall times for the full search.",
         "Peak is the maximum allocated tensor memory or traced NumPy replay in MiB.",
         "Neither includes all runtime allocations. The last column is the largest",
@@ -196,6 +208,21 @@ def profile(data):
         ):
             times.extend(median(r[field][m] for r in runs) for m in names)
         lines.append(f"| {key} | " + " | ".join(f"{t:.4f}" for t in times) + " |")
+    if data.get("series") == p.REPEAT:
+        lines += [
+            "",
+            "Profiler replays also matched coordinates, loss and budget. Routing",
+            "errors use the worst of three shared random tapes. Each refresh",
+            "changes one more baseline label at fixed shape, including a full",
+            "population and a tail in each search. All checkpoints were verified",
+            "on the host. Any new compiler call fails this control.",
+            "",
+        ]
+        for size in w.SIZES:
+            bases = rows[size + "-compiled"]["refresh_bases"]
+            lines.append(
+                f"* {size} used {len(bases)} offsets from {bases[0]} to {bases[-1]} with zero recompilations."
+            )
     return "\n".join(lines) + "\n"
 
 

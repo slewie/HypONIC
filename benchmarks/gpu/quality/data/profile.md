@@ -1,7 +1,7 @@
 # Instrumentation checks
 
-Three matched seeds per row. Times are medians in ms. Each pass returned
-the same final score and weights within each backend and seed. The
+Three matched seeds per row. Times are medians in ms. The three timed
+passes agreed on final score and weights for each method and seed. The
 first three columns are synchronized host wall times for the full search.
 Peak is the maximum allocated tensor memory or traced NumPy replay in MiB.
 Neither includes all runtime allocations. The last column is the largest

@@ -66,7 +66,10 @@ def validate(sessions, diagnostics):
     gate(diagnostics)
     key = digest(diagnostics)
     series = sessions[0].get("series") if sessions else None
-    require(series in (None, p.REPEAT), "Unknown series")
+    require(
+        series in (None, p.REPEAT) and diagnostics.get("series") == series,
+        "Unknown or mixed series",
+    )
     for result, (size, session) in zip(
         sessions, product(w.SIZES, p.SESSIONS), strict=True
     ):

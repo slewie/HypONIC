@@ -143,14 +143,14 @@ def collect():
                         row["peak"] = engine.memory(data, seed)
                     else:
                         row["peak"] = max(v["peak"] for v in measured.values())
-                        row["activity"] = activity(engine, data, seed, plain["loss"])
+                        row["activity"] = activity(engine, data, seed, plain)
                     passes.append(row)
                 results[f"{size}-{method}"] = dict(errors=checks, passes=passes)
                 if method == "compiled":
                     results[f"{size}-{method}"]["refresh_bases"] = check_refresh(
                         engine, data
                     )
-    return dict(host=setup, inputs=p.VALIDATION, results=results)
+    return dict(series=p.REPEAT, host=setup, inputs=p.VALIDATION, results=results)
 
 
 if __name__ == "__main__":
