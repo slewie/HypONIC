@@ -92,6 +92,30 @@ target attainment and cannot establish a time-to-quality benefit.
 | pool | 0 | numpy | 1305 |
 | pool | 1 | numpy | 662 |
 
+
+## What drove the deadline result?
+
+Warm runs only. Reached counts every hit within the evaluation budget.
+Penalty is the contribution of misses and late hits to the capped mean
+in ms. The range shows adjusted time saved versus NumPy after dropping
+each warm block in turn, including its NumPy run. The cold triplet stays.
+These are sensitivity checks, without confidence bounds.
+
+| Panel | Session | Method | Reached | Late | Timely | Penalty | Savings range |
+|---|---:|---|---:|---:|---:|---:|---|
+| arc | 0 | numpy | 3/6 | 0 | 3 | 25.00 | — |
+| arc | 0 | eager | 1/6 | 0 | 1 | 41.67 | -131.1% to -38.1% |
+| arc | 0 | compiled | 1/6 | 0 | 1 | 41.67 | -143.2% to -69.3% |
+| arc | 1 | numpy | 3/6 | 0 | 3 | 25.00 | — |
+| arc | 1 | eager | 3/6 | 0 | 3 | 25.00 | -64.8% to +4.4% |
+| arc | 1 | compiled | 4/6 | 0 | 4 | 16.67 | -52.0% to +21.1% |
+| pool | 0 | numpy | 5/6 | 0 | 5 | 8.33 | — |
+| pool | 0 | eager | 6/6 | 0 | 6 | 0.00 | -6.1% to +36.4% |
+| pool | 0 | compiled | 1/6 | 0 | 1 | 41.67 | -253.0% to -130.9% |
+| pool | 1 | numpy | 3/6 | 0 | 3 | 25.00 | — |
+| pool | 1 | eager | 3/6 | 0 | 3 | 25.00 | -15.7% to +15.5% |
+| pool | 1 | compiled | 3/6 | 0 | 3 | 25.00 | -46.7% to +2.6% |
+
 ## Within-block differences
 
 GPU minus NumPy in ms. Positive means CPU was faster. Block zero

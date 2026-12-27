@@ -11,12 +11,68 @@ from .analysis import (
     comparison,
     crossover,
     eligible,
+    leave_one_out,
     load,
     stats,
     summary,
     timely,
 )
 from .evidence import DATA, profile
+
+
+def stability(sessions, scores):
+    lines = [
+        "",
+        "## What drove the deadline result?",
+        "",
+        "Warm runs only. Reached counts every hit within the evaluation budget.",
+        "Penalty is the contribution of misses and late hits to the capped mean",
+        "in ms. The range shows adjusted time saved versus NumPy after dropping",
+        "each warm block in turn, including its NumPy run. The cold triplet stays.",
+        "These are sensitivity checks, without confidence bounds.",
+        "",
+        "| Panel | Session | Method | Reached | Late | Timely | Penalty | Savings range |",
+        "|---|---:|---|---:|---:|---:|---:|---|",
+    ]
+    for s in sessions:
+        size = s["size"]
+        methods = summary([s], scores)[size, s["session"]]
+        reduced = list(leave_one_out(s, scores))
+        for name, a in methods.items():
+            gains = [comparison(size, m["numpy"], m[name])[0] for m in reduced]
+            span = "—" if name == "numpy" else f"{min(gains):+.1%} to {max(gains):+.1%}"
+            penalty = (a["n"] - a["hits"]) * p.HORIZON / a["n"]
+            lines.append(
+                f"| {size} | {s['session']} | {name} | {a['hits'] + a['late']}/{a['n']} | {a['late']} | {a['hits']} | {penalty:.2f} | {span} |"
+            )
+    if "pairs" in sessions[0]:
+        lines += [
+            "",
+            "### Matched GPU replays",
+            "",
+            "Both GPU methods replay every native warm CUDA seed in alternating",
+            "order after the main series. Their checkpoint losses must match the",
+            "original path. These rows reuse the same seeds and are excluded from",
+            "all primary estimates. The independent CPU generator is checked using",
+            "a common random tape in the numerical pass.",
+            "",
+            "| Panel | Session | Method | Reached | Timely | Capped ms | Full median ms |",
+            "|---|---:|---|---:|---:|---:|---:|",
+        ]
+        for s in sessions:
+            size = s["size"]
+            for key in p.BACKENDS[1:]:
+                runs = [
+                    r for pair in s["pairs"] for r in pair["runs"] if r["method"] == key
+                ]
+                reached = sum(r["trace"][-1][1] <= p.TARGET[size] for r in runs)
+                hits = sum(timely(r, size) is not None for r in runs)
+                cost = sum(capped(r, size) for r in runs) / len(runs)
+                full = median(r["trace"][-1][2] for r in runs)
+                lines.append(
+                    f"| {size} | {s['session']} | {key} | {reached}/{len(runs)} | {hits} | {cost:.2f} | {full:.2f} |"
+                )
+    return lines
 
 
 def table(sessions, holdout, scores, host):
@@ -115,6 +171,8 @@ def table(sessions, holdout, scores, host):
         "| Panel | Session | Alternative | Full searches to parity |",
         "|---|---:|---|---:|",
         *payback,
+        "",
+        *stability(sessions, scores),
         "",
         "## Within-block differences",
         "",

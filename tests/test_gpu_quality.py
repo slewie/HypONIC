@@ -186,3 +186,52 @@ def test_interface_requires_one_method_to_pass_every_session_and_panel():
     assert analysis.eligible(methods) == ["eager"]
     methods["pool", 1].update(eager=baseline, compiled=faster)
     assert analysis.eligible(methods) == []
+
+
+def test_repeat_paths_are_fresh_and_matched_after_timing():
+    from copy import deepcopy
+
+    seen = {
+        seed
+        for size in w.SIZES
+        for sid in p.SESSIONS
+        for _, _, seed in p.schedule(size, sid)
+    }
+    for size in w.SIZES:
+        for sid in p.SESSIONS:
+            runs = list(p.schedule(size, sid, repeat=True))
+            assert seen.isdisjoint(seed for _, _, seed in runs)
+            seen.update(seed for _, _, seed in runs)
+            pairs = list(p.pairs(size, sid))
+            assert sorted(seed for seed, _ in pairs) == sorted(
+                seed for b, k, seed in runs if b and k != "numpy"
+            )
+            assert sum(order[0] == "compiled" for _, order in pairs) == 6
+    trace = [[n, 123, i + 1] for i, n in enumerate(p.CHECKS)]
+    session = dict(
+        size=size,
+        session=sid,
+        rows=[dict(seed=seed, trace=trace) for seed, _ in pairs],
+        pairs=[
+            dict(
+                seed=seed,
+                runs=[dict(method=k, trace=deepcopy(trace), peak=1) for k in order],
+            )
+            for seed, order in pairs
+        ],
+    )
+    e.validate_pairs(session)
+    session["pairs"][0]["runs"][0]["trace"][1][1] += 1
+    with pytest.raises(ValueError, match="Divergent"):
+        e.validate_pairs(session)
+
+
+def test_one_complete_block_can_change_the_screen():
+    sessions, _, _, scores = analysis.load()
+    s = sessions[2]
+    all_rows = analysis.summary([s], scores)["pool", 0]
+    reduced = list(analysis.leave_one_out(s, scores))
+    assert len(reduced) == 6 and all(m["numpy"]["n"] == 5 for m in reduced)
+    assert all(m["compiled"]["cold"] == all_rows["compiled"]["cold"] for m in reduced)
+    assert analysis.comparison("pool", all_rows["numpy"], all_rows["eager"])[-1]
+    assert analysis.comparison("pool", reduced[4]["numpy"], reduced[4]["eager"])[0] < 0

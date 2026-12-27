@@ -56,6 +56,15 @@ def summary(sessions, scores):
     return result
 
 
+def leave_one_out(session, scores):
+    """Preserve the cold triplet and remove all three methods together."""
+    for block in sorted({r["block"] for r in session["rows"]} - {0}):
+        reduced = dict(
+            session, rows=[r for r in session["rows"] if r["block"] != block]
+        )
+        yield summary([reduced], scores)[session["size"], session["session"]]
+
+
 def crossover(methods):
     """Minimum full searches at cost parity against the faster warm alternative."""
     other = min(("numpy", "eager"), key=lambda k: methods[k]["full"])

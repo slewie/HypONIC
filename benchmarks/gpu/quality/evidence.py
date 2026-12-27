@@ -33,6 +33,30 @@ def digest(data):
     )
 
 
+def validate_pairs(session):
+    size = session["size"]
+    reference = {r["seed"]: r["trace"] for r in session["rows"]}
+    for pair, (seed, order) in zip(
+        session["pairs"], p.pairs(size, session["session"]), strict=True
+    ):
+        require(
+            pair["seed"] == seed and tuple(r["method"] for r in pair["runs"]) == order,
+            "Mismatched paired seed or order",
+        )
+        for r in pair["runs"]:
+            require(
+                type(r["peak"]) is int and 0 < r["peak"] <= p.MEMORY,
+                "Invalid paired peak",
+            )
+            prev = 0
+            for (count, value, t), ref in zip(r["trace"], reference[seed], strict=True):
+                require(
+                    [count, value] == ref[:2] and finite(t) and t > prev,
+                    "Divergent paired checkpoint",
+                )
+                prev = t
+
+
 def gate(data):
     require(data["inputs"] == p.VALIDATION, "Wrong validation panel")
     rows = data["results"]

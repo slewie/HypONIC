@@ -105,6 +105,29 @@ workspace and reduces the threshold mask with a matrix-vector product.
   implementation on both sizes. Event intervals alone cannot qualify.
 
 
+## Repeat protocol after review
+
+The primary repeat uses fresh seeds (offset 20,000) with the same targets,
+budget, thread counts, checkpoint cadence, order-balancing rule, two
+sessions per panel and decision criteria. Keep the original runs separate.
+The public test split has already been used. Repeated scoring checks
+generalization on that split and cannot provide fresh independent evidence.
+
+After the primary triplets, replay all 12 warm CUDA seeds of that session
+on **both** GPU implementations, alternating which runs first. Require
+matching loss at every checkpoint, including the partial batch. Report
+this matched comparison separately. It reuses paths, so it adds no
+independent trials. The cross-device check uses explicit random draws
+outside the timer because NumPy and PyTorch have different generators.
+
+Separate misses by evaluation budget from late hits. Remove each complete
+warm block in turn, retaining the cold triplet, to show sensitivity of the
+adjusted saving. These ranges are descriptive. Neither a confidence interval
+nor a new acceptance criterion is implied. Keep both startup projections
+(medians for the original decision and means for cumulative cost).
+Use a new process per session. A change of labels at fixed shape must
+pass the numerical checks without further compiler calls after warm-up.
+
 ## Numerical and instrumentation checks
 
 The [profile](data/profile.md) separates wall time, CUDA intervals and

@@ -9,7 +9,7 @@ import numpy as np
 
 from . import protocol as p
 from . import workload as w
-from .evidence import DATA, digest, finite, gate, read, require
+from .evidence import DATA, digest, finite, gate, read, require, validate_pairs
 
 # Fingerprints of the independent scoring inputs. Never imported by the timer.
 TEST_INPUTS = {
@@ -64,10 +64,13 @@ def validate_row(row, size):
 def validate(sessions, diagnostics):
     gate(diagnostics)
     key = digest(diagnostics)
+    series = sessions[0].get("series") if sessions else None
+    require(series in (None, p.REPEAT), "Unknown series")
     for result, (size, session) in zip(
         sessions, product(w.SIZES, p.SESSIONS), strict=True
     ):
         require("failure" not in result, "Failed session")
+        require(result.get("series") == series, "Mixed series")
         require(
             (result["size"], result["session"]) == (size, session)
             and result["diagnostics"] == key,
@@ -80,12 +83,16 @@ def validate(sessions, diagnostics):
         )
         require(result["blas"] == sessions[0]["blas"], "Mixed BLAS versions")
         for row, expected in zip(
-            result["rows"], p.schedule(size, session), strict=True
+            result["rows"],
+            p.schedule(size, session, repeat=series == p.REPEAT),
+            strict=True,
         ):
             require(
                 (row["block"], row["method"], row["seed"]) == expected, "Wrong schedule"
             )
             validate_row(row, size)
+        if series == p.REPEAT:
+            validate_pairs(result)
 
 
 def save(path, items):
@@ -95,9 +102,13 @@ def save(path, items):
 
     lines = []
     for item in items:
-        header = pack({k: v for k, v in item.items() if k != "rows"})
-        body = ",\n".join(pack(r) for r in item["rows"])
-        lines.append(header[:-1] + ',"rows":[\n' + body + "\n]}")
+        header = pack({k: v for k, v in item.items() if k not in ("rows", "pairs")})
+        arrays = []
+        for field in ("rows", "pairs"):
+            if field in item:
+                body = ",\n".join(pack(r) for r in item[field])
+                arrays.append(f'"{field}":[\n{body}\n]')
+        lines.append(header[:-1] + "," + ",".join(arrays) + "}")
     with path.open("x", encoding="utf-8", newline="\n") as file:
         file.write("[\n" + ",\n".join(lines) + "\n]\n")
 

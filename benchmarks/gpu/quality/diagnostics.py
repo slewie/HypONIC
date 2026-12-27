@@ -12,8 +12,8 @@ from . import workload as w
 from .engine import Engine, activity
 
 
-def tape(tied):
-    rng = np.random.default_rng(42)
+def tape(tied, seed=42):
+    rng = np.random.default_rng(seed)
     shape = (w.POP, w.DIM)
     x = rng.uniform(-1, 1, shape)
     v = rng.uniform(-2, 2, shape)
@@ -23,12 +23,16 @@ def tape(tied):
     return [x, v, *(rng.uniform(0, 1, 2) for _ in range((w.BUDGET - 1) // w.POP))]
 
 
-def parity(engine, data, case):
+def parity(engine, data, case, seed=42):
     runs = []
     for impl in (Engine("numpy"), engine):
         states = []
         impl.run(
-            data, 0, tape=tape(case == "ties"), capture=states, control=case == "sphere"
+            data,
+            0,
+            tape=tape(case == "ties", seed),
+            capture=states,
+            control=case == "sphere",
         )
         runs.append(states)
     if len(runs[0]) != 21 or len(runs[0][-1]["values"]) != 37:
@@ -102,6 +106,13 @@ def collect():
                     case: parity(engine, data, case)
                     for case in ("routing", "ties", "sphere")
                 }
+                # Take the worst routing error across three shared trajectories.
+                for seed in (43, 44):
+                    extra = parity(engine, data, "routing", seed)
+                    checks["routing"] = {
+                        key: max(value, extra[key])
+                        for key, value in checks["routing"].items()
+                    }
                 # Warm the regular path, distinct from the numerical tape.
                 engine.measure(data, 701, "plain")
                 passes = []

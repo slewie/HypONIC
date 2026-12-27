@@ -14,7 +14,19 @@ from . import protocol as p
 from . import workload as w
 from .diagnostics import environment
 from .engine import Engine
-from .evidence import digest, gate, read, require
+from .evidence import digest, gate, read, require, validate_pairs
+
+
+def paired_runs(size, session, engines, data):
+    pairs = []
+    for seed, order in p.pairs(size, session):
+        runs = []
+        for method in order:
+            row = engines[method].measure(data, seed, "trace")
+            require(not row["compiler_ms"], "Recompiled during matched run")
+            runs.append(dict(method=method, trace=row["trace"], peak=row["peak"]))
+        pairs.append(dict(seed=seed, runs=runs))
+    return pairs
 
 
 def collect(size, session, diagnostics):
@@ -42,7 +54,7 @@ def collect(size, session, diagnostics):
         )
         before = device_state()
         rows = []
-        for block, method, seed in p.schedule(size, session):
+        for block, method, seed in p.schedule(size, session, repeat=True):
             row = engines[method].measure(data, seed, "trace")
             require(
                 bool(row["compiler_ms"]) == (method == "compiled" and block == 0),
@@ -53,7 +65,10 @@ def collect(size, session, diagnostics):
         for row in rows:
             if row["method"] == "numpy":
                 row["peak"] = engines["numpy"].memory(data, row["seed"])
-    return dict(
+        pairs = paired_runs(size, session, engines, data)
+    result = dict(
+        series=p.REPEAT,
+        pairs=pairs,
         size=size,
         session=session,
         diagnostics=digest(diagnostics),
@@ -65,14 +80,17 @@ def collect(size, session, diagnostics):
         after=after,
         rows=rows,
     )
+    validate_pairs(result)
+    return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("size", choices=w.SIZES)
     parser.add_argument("session", type=int, choices=p.SESSIONS)
+    parser.add_argument("--out", type=Path, default=w.CACHE / "repeat")
     args = parser.parse_args()
-    output = w.CACHE / f"{args.size}-{args.session}.json"
+    output = args.out / f"{args.size}-{args.session}.json"
     with (
         output.open("x", encoding="utf-8") as file,
         tempfile.TemporaryDirectory() as cache,
@@ -80,7 +98,7 @@ def main():
         os.environ["TORCHINDUCTOR_CACHE_DIR"] = str(Path(cache) / "inductor")
         os.environ["TRITON_CACHE_DIR"] = str(Path(cache) / "triton")
         try:
-            result = collect(args.size, args.session, read(w.CACHE / "profile.json"))
+            result = collect(args.size, args.session, read(args.out / "profile.json"))
         except Exception as error:
             json.dump(dict(failure=type(error).__name__, reason=str(error)), file)
             raise
