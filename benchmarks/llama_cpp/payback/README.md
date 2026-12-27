@@ -141,8 +141,16 @@ final archive publication and validation are outside standalone prices.
 Stage limits use active time through the last checkpoint and final scoring,
 excluding idle time between invocations and archive publication. A missing
 charge or unresolved attempt stops recovery. Start a new series for legacy
-unsealed journals without a clock. The 18 s view uses complete pairs only. It models an affordable
-prefix and excludes the next pair even if a single call would fit. The full
+unsealed journals without a clock.
+
+The 18 s view uses complete pairs only. It models an affordable
+prefix and excludes the next pair even if a single call would fit.
+When setup consumes the whole budget, the capped view charges the limit
+and records zero evaluations. If setup fits but the first pair does not,
+only setup is charged. Both cases retain the incumbent. Time comparisons
+and whole-window thresholds use integer nanoseconds. For mean payback the
+numerator is the charge times the block count and the denominator is the
+sum of the gains. The full
 run still pays for that pair. The 18 s prefix is retrospective. No adaptive\nproposals fit as a complete pair. An empty feasible set retains the incumbent
 with sunk costs. Best IDs and the decision to stay are sealed before acceptance.
 

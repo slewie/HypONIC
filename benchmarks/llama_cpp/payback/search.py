@@ -5,7 +5,7 @@ import random
 
 from . import calibrate
 from . import scenario as s
-from .observations import number, read, require, stats
+from .observations import NS_PER_MS, number, read, require, stats, ticks
 
 
 def order():
@@ -124,14 +124,30 @@ def execute(session):
 
 def decision(groups, setup, deadline=None):
     """Charge completed pairs. A partial pair cannot affect the recommendation."""
-    cost = setup
+    require(
+        number(setup) and (deadline is None or number(deadline)),
+        "Invalid search budget",
+    )
+    cost = ticks(setup)
+    limit = ticks(deadline) if deadline is not None else None
+    if limit is not None and cost >= limit:
+        return dict(
+            ids=[],
+            cost=limit / NS_PER_MS,
+            eligible=0,
+            choice=None,
+            keep=True,
+            exhausted="setup",
+        )
     eligible = []
     history = []
     for rows, overhead in groups:
         require(len(rows) == s.WIDTH, "Incomplete proposal pair")
         require(number(overhead), "Invalid coordinator cost")
-        price = overhead + sum(r["wall"] + r["journal"] for r in rows)
-        if deadline is not None and cost + price > deadline:
+        price = ticks(overhead) + sum(
+            ticks(r["wall"]) + ticks(r["journal"]) for r in rows
+        )
+        if limit is not None and cost + price > limit:
             break
         cost += price
         for r in rows:
@@ -142,8 +158,9 @@ def decision(groups, setup, deadline=None):
     pick = min(eligible)[1] if eligible else None
     return dict(
         ids=history,
-        cost=cost,
+        cost=cost / NS_PER_MS,
         eligible=len(eligible),
+        **({"exhausted": "first pair"} if limit is not None and not history else {}),
         choice=pick,
         keep=pick is None or pick == s.BASE,
     )
@@ -223,22 +240,32 @@ def selections(data, audit=False):
     }
 
 
+def same_choices(saved, computed):
+    # Older archives accumulated binary floats. Allow only sub-tick differences.
+    def normalized(paths):
+        return {
+            key: dict(path, cost=ticks(path["cost"])) for key, path in paths.items()
+        }
+
+    return normalized(saved) == normalized(computed)
+
+
 def load(directory, audit=False):
     calibration = calibrate.load(directory)
     data = read(directory, "search", calibration)
     choices = selections(data, audit)
-    require(data["choices"] == choices, "Selection changed")
+    require(same_choices(data["choices"], choices), "Selection changed")
     require(
         data["margin"] == calibration["calibration"]["margin"], "Changed calibration"
     )
     require(
-        data["setup"]
+        ticks(data["setup"])
         + sum(
-            c["cost"] - data["setup"]
+            ticks(c["cost"]) - ticks(data["setup"])
             for k, c in choices.items()
             if k.endswith("-calls")
         )
-        <= data["elapsed"] + 0.01,
+        <= ticks(data["elapsed"]),
         "Impossible charges",
     )
     return data

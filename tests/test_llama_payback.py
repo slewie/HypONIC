@@ -525,3 +525,40 @@ def test_strict_client_clocks_and_memory_samples():
     row = next(a.rows(data))
     assert row["correct"] == row["answered"] == 31
     assert row["errors"] == 1 and row["unobserved"] == 0 and row["result"] != "ok"
+
+
+def test_exact_costs_at_one_nanosecond_boundaries():
+    from benchmarks.llama_cpp.payback import report as p
+    from benchmarks.llama_cpp.payback import search
+
+    gain = 5000.0004
+    price = 35000.0028
+    for delta, n in ((-0.000001, 7), (0, 7), (0.000001, 8)):
+        assert p.break_even(price + delta, gain) == n
+        outcome = p.compare([10000.0004] * 6, [5000] * 6, price + delta, 0)
+        assert outcome["payback"] == n and outcome["individual"] == [n] * 6
+    # Mean gain is 1/6 of a tick. Rounding the mean first would discard it.
+    assert p.compare([1] * 6, [1] * 5 + [0.999999], 0.000001, 0)["payback"] == 6
+    for setup in (18000, 18000.000001, 18100):
+        result = search.decision([], setup, 18000)
+        assert result["exhausted"] == "setup" and result["cost"] == 18000
+        assert result["keep"] and not result["ids"]
+
+
+def test_equal_deadline_keeps_only_complete_pairs():
+    from benchmarks.llama_cpp.payback import observations as o
+    from benchmarks.llama_cpp.payback import search
+
+    rows = search.load(o.DATA)["runs"][:2]
+    import decimal
+
+    total = (
+        sum(round(r["wall"] * 1e6) + round(r["journal"] * 1e6) for r in rows) + 300000
+    )
+    exact = float(decimal.Decimal(total) / 1000000)
+    pairs = [(rows, 0.2)]
+    result = search.decision(pairs, 0.1, exact - 0.000001)
+    assert result["exhausted"] == "first pair" and result["cost"] == 0.1
+    for cap in (exact, exact + 0.000001):
+        paid = search.decision(pairs, 0.1, cap)
+        assert paid["cost"] == exact and paid["ids"] == [23, 10]

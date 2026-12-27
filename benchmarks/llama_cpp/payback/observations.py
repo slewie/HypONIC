@@ -19,6 +19,14 @@ def number(value):
     return type(value) in (float, int) and isfinite(value) and value >= 0
 
 
+NS_PER_MS = 1_000_000
+
+
+def ticks(ms):
+    """Recover integer perf_counter_ns units from the millisecond archive."""
+    return round(ms * NS_PER_MS)
+
+
 def p95(values):
     return sorted(values)[ceil(0.95 * len(values)) - 1]
 

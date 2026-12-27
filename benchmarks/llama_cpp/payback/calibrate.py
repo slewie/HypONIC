@@ -4,7 +4,7 @@ import random
 from statistics import median
 
 from . import scenario as s
-from .observations import read, require, stats
+from .observations import read, require, stats, ticks
 
 
 def schedule():
@@ -22,8 +22,9 @@ def check_order(data, expected):
         "Wrong run order",
     )
     require(
-        data["setup"] + sum(r["wall"] + r["journal"] for r in data["runs"])
-        <= data["elapsed"] + 0.01,
+        ticks(data["setup"])
+        + sum(ticks(r["wall"]) + ticks(r["journal"]) for r in data["runs"])
+        <= ticks(data["elapsed"]),
         "Impossible run durations",
     )
 

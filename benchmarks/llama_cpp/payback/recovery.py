@@ -43,7 +43,7 @@ def verify(directory, locked, audit=False):
     for r in rows:
         stats(r)
     require(
-        search.selections(original, audit) == first["choices"],
+        search.same_choices(first["choices"], search.selections(original, audit)),
         "First selection changed",
     )
     discarded = [

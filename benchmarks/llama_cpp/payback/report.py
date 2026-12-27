@@ -8,7 +8,7 @@ from statistics import mean
 from . import acceptance as a
 from . import holdout, recovery, search
 from . import scenario as s
-from .observations import DATA, require
+from .observations import DATA, NS_PER_MS, require, ticks
 
 DEFAULTS = ("primary", "control")
 PRIMARY = "local-calls"
@@ -19,27 +19,34 @@ def window(row):
     """Elapsed milliseconds for one restart and all overlapping work."""
     if row["result"] != "ok":
         return None
-    return row["cold_ms"] + row["warm_ms"] + row["stop_ms"] + s.WAVES * row["wave_ms"]
+    deployment = sum(ticks(row[field]) for field in ("cold_ms", "warm_ms", "stop_ms"))
+    return (deployment + s.WAVES * ticks(row["wave_ms"])) / NS_PER_MS
+
+
+def _windows(charge_ns, gain_ns):
+    return max(1, (charge_ns + gain_ns - 1) // gain_ns) if gain_ns > 0 else None
 
 
 def break_even(charge, gain):
     """First complete window that recovers the charge, or no finite payback."""
-    return max(1, ceil(charge / gain)) if gain > 0 else None
+    return _windows(ticks(charge), ticks(gain))
 
 
 def compare(base, candidate, charge, margin):
     require(len(base) == len(candidate) == s.BLOCKS, "Incomplete comparison")
-    gains = [b - c for b, c in zip(base, candidate)]
-    net = [g * s.WINDOWS - charge for g in gains]
-    fractions = [n / (s.WINDOWS * b) for n, b in zip(net, base)]
+    baseline = list(map(ticks, base))
+    gains = [b - ticks(c) for b, c in zip(baseline, candidate)]
+    cost = ticks(charge)
+    net = [g * s.WINDOWS - cost for g in gains]
+    fractions = [n / (s.WINDOWS * b) for n, b in zip(net, baseline)]
     dropped = a.leave_one_out(fractions)
     return dict(
-        seconds=mean(net) / 1000,
+        seconds=mean(net) / 1_000_000_000,
         average=mean(fractions),
         blocks=fractions,
         dropped=dropped,
-        payback=break_even(charge, mean(gains)),
-        individual=[break_even(charge, v) for v in gains],
+        payback=_windows(cost * len(gains), sum(gains)),
+        individual=[_windows(cost, v) for v in gains],
         switch=min(fractions) > 0
         and min(dropped) > margin
         and mean(fractions) > margin,
@@ -64,7 +71,7 @@ def evaluate(locked, by):
         choice = path["choice"]
         retained = choice in (None, s.BASE)
         label = "primary" if retained else f"id-{choice}"
-        cost = path["cost"]
+        cost = ticks(path["cost"]) / NS_PER_MS
         checks = {}
         usable = comparable if retained else label in valid
         if comparable and usable:
@@ -89,7 +96,9 @@ def prices(plans, by):
         for i, row in enumerate(by[plan["label"]]):
             duration = window(row)
             total = (
-                None if plan["total"] is None else plan["charge"] + s.WINDOWS * duration
+                None
+                if plan["total"] is None
+                else (ticks(plan["charge"]) + s.WINDOWS * ticks(duration)) / NS_PER_MS
             )
             price = dict(
                 path=name,
@@ -294,6 +303,8 @@ def render(locked, by, plans, note=""):
     for name, plan in plans.items():
         path = locked["choices"].get(name)
         tried = f"{path['eligible']}/{len(path['ids'])}" if path else "—"
+        if path and "exhausted" in path:
+            tried += f" (budget exhausted at {path['exhausted']})"
         label = plan["label"]
         total = f"{plan['total']:.2f}" if plan["total"] is not None else "ineligible"
         lines.append(
