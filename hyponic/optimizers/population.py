@@ -1,8 +1,24 @@
 """Shared state for optimizers that update individual population members."""
 
+from math import isfinite
+from numbers import Real
+
 import numpy as np
 
 from hyponic.optimizers.base_optimizer import _EvaluatedOptimizer
+
+
+def nonnegative(value, name):
+    """Validate a finite scalar before starting an expensive objective."""
+    if isinstance(value, bool) or not isinstance(value, Real):
+        raise TypeError(f"{name} must be a real number")
+    try:
+        x = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"{name} must be finite") from exc
+    if not isfinite(x) or x < 0:
+        raise ValueError(f"{name} must be finite and nonnegative")
+    return x
 
 
 class PopulationOptimizer(_EvaluatedOptimizer):
@@ -41,6 +57,11 @@ class PopulationOptimizer(_EvaluatedOptimizer):
             self.best_score = score
             self.best_solution = point.copy()
         return score
+
+    def _ranked(self, scores, *, worst_first=False):
+        """Stable ordering, including ties and integers too large for float64."""
+        descending = (self.minmax == "max") != worst_first
+        return sorted(range(len(scores)), key=scores.__getitem__, reverse=descending)
 
     def _preference_weights(self):
         """Rank finite scores by preference. Fall back to uniform if all failed."""

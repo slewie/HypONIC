@@ -83,3 +83,39 @@ def test_bee_budget_stops_between_scout_replacements():
     with pytest.raises(ValueError, match="limits"):
         solver.solve(problem(lambda x: 0))
     assert solver.trials is None and solver.n_evals == 0
+
+
+@pytest.mark.parametrize("size", [1, 3])
+def test_ants_can_leave_initial_support_in_one_dimension(size):
+    log = []
+    solver = hp.ACO(epoch=8, population_size=size, seed=0, q=0, rho=1, beta=1e6)
+    with np.errstate(all="raise"):
+        solver.solve(problem(lambda x: log.append(x[0]) or x[0] ** 2))
+    assert len(set(log)) > size and all(-1 <= v <= 1 for v in log)
+    assert solver.get_best_score() == min(v**2 for v in log)
+
+
+def test_partial_ant_step_carries_the_selected_source_trail(monkeypatch):
+    solver = hp.ACO(epoch=2, population_size=3, seed=0, max_evals=4, q=2, rho=0.5)
+    scores = iter([10, 20, 30, 5])
+    solver.initialize(problem(lambda x: next(scores)))
+    old = solver.pheromone.copy()
+    monkeypatch.setattr(solver, "_sample", lambda n: (np.array([[0.7]]), old[[2]]))
+    solver.evolve(0)
+    assert list(solver.fitness) == [5, 10, 20]
+    np.testing.assert_allclose(
+        solver.pheromone[:, 0], old[[2, 0, 1], 0] / 2 + np.array([1, 2 / 3, 1 / 3])
+    )
+    assert solver.get_best_solution()[0] == 0.7
+
+
+def test_ant_weight_extremes_and_invalid_sources():
+    solver = hp.ACO(seed=1, alpha=1e308, beta=1e308)
+    with np.errstate(all="raise"):
+        probs = solver._probabilities(
+            np.array([1e300, 0.0, 1.0]), np.array([1.0, 2.0, 0.0])
+        )
+    np.testing.assert_equal(probs, [1.0, 0.0, 0.0])
+    for name in ("alpha", "beta", "rho", "q"):
+        with pytest.raises(ValueError, match=name):
+            hp.ACO(**{name: np.nan}).solve(problem(lambda x: pytest.fail("called")))

@@ -1,15 +1,15 @@
 import numpy as np
 
-from hyponic.optimizers.population import PopulationOptimizer
+from hyponic.optimizers.population import PopulationOptimizer, nonnegative
 
 
 class ACO(PopulationOptimizer):
     """
-    Ant Colony Optimization (ACO)
+    Continuous ant search with a ranked archive and coordinate pheromones.
 
     Hyperparameters:
         + alpha(float), default=1: the importance of pheromone
-        + beta(float), default=1: the importance of heuristic information
+        + beta(float), default=1: the importance of solution rank
         + rho(float), default=0.5: the pheromone evaporation rate
         + q(float), default=1: the pheromone intensity
 
@@ -69,7 +69,7 @@ class ACO(PopulationOptimizer):
         :param early_stopping: number of epochs to wait before stopping the optimization process. If None, then early
         stopping is not used
         :param alpha: the importance of pheromone
-        :param beta: the importance of heuristic information
+        :param beta: the importance of solution rank
         :param rho: the pheromone evaporation rate
         :param q: the pheromone intensity
         """
@@ -95,40 +95,68 @@ class ACO(PopulationOptimizer):
 
     def _before_initialization(self):
         super()._before_initialization()
-        if self.alpha < 0:
-            raise ValueError("alpha should be a positive float")
-        if self.beta < 0:
-            raise ValueError("beta should be a positive float")
-        if self.rho < 0 or self.rho > 1:
-            raise ValueError("rho should be a float between 0 and 1")
-        if self.q < 0:
-            raise ValueError("q should be a positive float")
+        for name in ("alpha", "beta", "rho", "q"):
+            setattr(self, name, nonnegative(getattr(self, name), name))
+        if self.rho > 1:
+            raise ValueError("rho must be in [0, 1]")
+
+    def _reset_results(self):
+        super()._reset_results()
+        self.pheromone = None
 
     def initialize(self, problem_dict):
         super().initialize(problem_dict)
-
         self.pheromone = np.ones_like(self.coords)
         self._update_pheromone()
 
-    def evolve(self, epoch):
-        population = self.coords.copy()
-        scores = self.fitness.copy()
-        for i in range(self._batch_size()):
-            ant = self.rng.uniform(self.lb, self.ub)
-            for j in range(self.dimensions):
-                distance = np.abs(ant[j] - self.coords[:, j]) + 1e-6
-                weights = self.pheromone[:, j] ** self.alpha / distance**self.beta
-                total = weights.sum()
-                probs = weights / total if total else None
-                ant[j] = self.rng.choice(self.coords[:, j], p=probs)
-            scores[i] = self._evaluate(ant)
-            population[i] = ant
-        self.coords = population
-        self.fitness = scores
-        self._update_pheromone()
-
     def _update_pheromone(self):
-        # Deposit by rank rather than dividing by zero or a signed objective.
         ranks = self._preference_weights()
-        deposit = self.q * ranks[:, None] / ranks.max()
+        deposit = self.q * (ranks[:, None] / ranks.max())
         self.pheromone = (1 - self.rho) * self.pheromone + self.rho * deposit
+
+    def _probabilities(self, trail, ranks):
+        # Normalize the exponents before combining logs. Reapply the scale
+        # only after centering, so even extreme preferences have a winner.
+        mask = ranks > 0
+        use_trail = self.alpha > 0 and np.any(trail[mask] > 0)
+        if use_trail:
+            mask &= trail > 0
+        scale = max(1, self.alpha, self.beta)
+        logits = (self.beta / scale) * np.log(ranks[mask])
+        if use_trail:
+            logits += (self.alpha / scale) * np.log(trail[mask])
+        weights = np.zeros(len(ranks))
+        with np.errstate(over="ignore", under="ignore"):
+            weights[mask] = np.exp((logits - logits.max()) * scale)
+            return weights / weights.sum()
+
+    def _sample(self, n):
+        ranks = self._preference_weights()
+        donors = np.empty((n, self.dimensions), dtype=int)
+        for j in range(self.dimensions):
+            p = self._probabilities(self.pheromone[:, j], ranks)
+            donors[:, j] = self.rng.choice(len(p), size=n, p=p)
+        columns = np.arange(self.dimensions)
+        centers = self.coords[donors, columns]
+        trails = self.pheromone[donors, columns]
+        # Draw continuous coordinates at the scale of the current archive.
+        # A collapsed coordinate still needs a way to leave its sole value.
+        points = np.empty_like(centers)
+        for i, center in enumerate(centers):
+            spread = np.sum(
+                np.abs(self.coords - center) / (2 * len(self.coords)), axis=0
+            )
+            sigma = np.where(spread > 0, spread, 0.1 * self.intervals)
+            with np.errstate(over="ignore"):
+                points[i] = np.clip(self.rng.normal(center, sigma), self.lb, self.ub)
+        return points, trails
+
+    def evolve(self, epoch):
+        candidates, inherited = self._sample(self._batch_size())
+        scores = [self._evaluate(point) for point in candidates]
+        all_scores = np.concatenate((self.fitness, np.asarray(scores, dtype=object)))
+        keep = self._ranked(all_scores)[: len(self.coords)]
+        self.coords = np.vstack((self.coords, candidates))[keep]
+        self.fitness = all_scores[keep]
+        self.pheromone = np.vstack((self.pheromone, inherited))[keep]
+        self._update_pheromone()
