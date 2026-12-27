@@ -1,6 +1,16 @@
+from math import gamma, pi, sin
+
 import numpy as np
 
-from hyponic.optimizers.population import PopulationOptimizer
+from hyponic.optimizers.population import PopulationOptimizer, nonnegative
+
+# Mantegna's symmetric flight, with standard normal denominator.
+_BETA = 1.5
+_SIGMA = (
+    gamma(1 + _BETA)
+    * sin(pi * _BETA / 2)
+    / (gamma((1 + _BETA) / 2) * _BETA * 2 ** ((_BETA - 1) / 2))
+) ** (1 / _BETA)
 
 
 class CS(PopulationOptimizer):
@@ -91,44 +101,49 @@ class CS(PopulationOptimizer):
         remaining = max(0, self._run_limit - self.population_size)
         return min(self.epoch, remaining)
 
+    def _reset_results(self):
+        super()._reset_results()
+        self.cuckoo_coords = None
+
     def _before_initialization(self):
         super()._before_initialization()
-        if isinstance(self.pa, float) is False and isinstance(self.pa, int) is False:
-            raise TypeError("pa should be a float or an integer")
-        if not 0 <= self.pa <= 1:
+        self.pa = nonnegative(self.pa, "pa")
+        if self.pa > 1:
             raise ValueError("pa must be in [0, 1]")
-        if (
-            isinstance(self.alpha, float) is False
-            and isinstance(self.alpha, int) is False
-        ):
-            raise TypeError("alpha should be a float or an integer")
-        if isinstance(self.k, float) is False and isinstance(self.k, int) is False:
-            raise TypeError("k should be a float or an integer")
-
-    def initialize(self, problem_dict):
-        super().initialize(problem_dict)
-
-        self.cuckoo_coords = self.rng.uniform(self.lb, self.ub, self.dimensions)
+        self._scale = nonnegative(self.alpha, "alpha") * nonnegative(self.k, "k")
+        if not np.isfinite(self._scale):
+            raise ValueError("alpha * k must be finite")
 
     def _levy_flight(self, x):
-        u = self.rng.normal(size=self.dimensions)
-        v = np.maximum(np.abs(self.rng.normal(size=self.dimensions)), 1e-12)
-        return x + self.alpha * self.k * u / v ** (1 / 1.5) * (self.best_solution - x)
+        if not self._scale:
+            return x.copy()
+        delta = x - self.best_solution
+        if not np.any(delta):
+            # A record nest (including a singleton) still needs room to explore.
+            delta = self.intervals * 0.1
+        u = self.rng.normal(size=self.dimensions) * _SIGMA
+        v = np.maximum(
+            np.abs(self.rng.normal(size=self.dimensions)), np.finfo(float).eps
+        )
+        with np.errstate(over="ignore"):
+            step = u / v ** (1 / _BETA)
+            return np.clip(x + (step * delta) * self._scale, self.lb, self.ub)
 
     def evolve(self, current_epoch):
-        self.cuckoo_coords = np.clip(
-            self._levy_flight(self.cuckoo_coords), self.lb, self.ub
-        )
-        nest = self.rng.integers(self.population_size)
+        size = len(self.coords)
+        source = self.coords[self.rng.integers(size)]
+        self.cuckoo_coords = self._levy_flight(source)
+        nest = self.rng.integers(size)
         score = self._evaluate(self.cuckoo_coords)
         if self._is_better(score, self.fitness[nest]):
             self.coords[nest] = self.cuckoo_coords
             self.fitness[nest] = score
 
-        count = int(self.pa * self.population_size)
+        # Preserve the expected discovery rate even when pa * size < 1.
+        count = min(self.rng.binomial(size, self.pa), self._batch_size())
         if count:
-            order = np.argsort(self.fitness)
-            worst = order[-count:] if self.minmax == "min" else order[:count]
-            for i in worst[: self._batch_size()]:
-                self.coords[i] = self.rng.uniform(self.lb, self.ub)
-                self.fitness[i] = self._evaluate(self.coords[i])
+            for i in self._ranked(self.fitness, worst_first=True)[:count]:
+                replacement = self.rng.uniform(self.lb, self.ub)
+                score = self._evaluate(replacement)
+                self.coords[i] = replacement
+                self.fitness[i] = score

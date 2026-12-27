@@ -168,3 +168,52 @@ def test_large_finite_wolf_bounds_do_not_overflow():
 
     with np.errstate(over="raise", invalid="raise"):
         solver.solve(dict(fit_func=objective, lb=[1e308], ub=[1.5e308], minmax="min"))
+
+
+def test_cuckoo_flight_scale_and_record_nest():
+    from unittest.mock import Mock
+
+    solver = hp.CS(population_size=1, seed=2, alpha=0.5, k=2)
+    solver.initialize(problem(lambda x: x[0]))
+    solver.best_solution[:] = 0
+    solver.rng = Mock()
+    solver.rng.normal.side_effect = [np.array([1.0]), np.array([1.0])] * 2
+    for start, width in [(0.5, 0.5), (0.0, 0.2)]:
+        flight = solver._levy_flight(np.array([start]))
+        assert flight[0] == pytest.approx(start + width * 0.6965745025576968)
+
+
+@pytest.mark.parametrize("direction,sign", [("min", 1), ("max", -1)])
+def test_cuckoo_replaces_worst_first_with_one_call_left(direction, sign):
+    scores = iter([3 * sign, sign, 2 * sign, 9 * sign, 8 * sign])
+    solver = hp.CS(population_size=3, pa=1, max_evals=5, seed=7)
+    _, best = solver.solve(problem(lambda x: next(scores), direction))
+    assert solver.n_evals == 5 and best == sign
+    assert list(solver.fitness) == [8 * sign, sign, 2 * sign]
+
+
+def test_single_nest_can_be_discovered_or_explore_alone():
+    for pa in (0, 0.25, 1):
+        trace = []
+        solver = hp.CS(epoch=30, population_size=1, pa=pa, seed=3)
+        solver.solve(problem(lambda x: trace.append(x[0]) or len(trace)))
+        assert trace[0] != trace[1]
+        assert solver.get_best_score() == 1
+        if pa == 0:
+            assert len(trace) == 31
+        elif pa == 1:
+            assert len(trace) == 61 and solver.get_current_best_score() == 61
+        else:
+            assert 31 < len(trace) < 61
+
+
+def test_invalid_cuckoo_options_fail_before_evaluation():
+    for options in (
+        dict(pa=1.1),
+        dict(pa=np.nan),
+        dict(alpha=-1),
+        dict(k=np.inf),
+        dict(k=1e300, alpha=1e300),
+    ):
+        with pytest.raises(ValueError):
+            hp.CS(**options).solve(problem(lambda x: pytest.fail("called")))
