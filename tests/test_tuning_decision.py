@@ -4,6 +4,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from examples import memory_budget
@@ -31,6 +32,27 @@ def run(monkeypatch, capsys):
         return output.out
 
     return invoke
+
+
+def test_fixed_width_inputs_match_python_integers(capsys):
+    def report(dtype):
+        checks = {"A": (dtype(3000), 8), "B": (dtype(4000), 7)}
+        demo.report(
+            [dtype(600000)], 8, "A", "B", checks, dtype(22), dtype(10), dtype(8)
+        )
+        return capsys.readouterr().out.split("Check (us, MiB)")[1].splitlines()[1:]
+
+    reference = report(int)
+    assert "deploy 2400040.000" in reference[1]
+    assert "after payment: keep" in reference[2]
+    with np.errstate(over="raise"):
+        for dtype in (np.int32, np.uint64):
+            assert report(dtype) == reference
+        large = np.uint64(2**64 - 1)
+        demo.report([1], 8, 0, 1, [(2, 8), (1, 7)], large, np.uint64(1), 0)
+        text = capsys.readouterr().out
+        assert f"whole search {2**64 * 1000 + 1}" in text
+        assert f"deploy {2**64}.001" in text
 
 
 def test_paying_to_search_and_switching_after_payment_are_different(run):

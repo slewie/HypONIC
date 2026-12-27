@@ -6,13 +6,31 @@ import sqlite3
 from collections import defaultdict
 from contextlib import nullcontext
 from fractions import Fraction
+from numbers import Integral
 from pathlib import Path
 
 from . import memory_budget
 
 
+def integer(value, field):
+    """Leave fixed-width arithmetic before adding charges or comparing times."""
+    if not isinstance(value, Integral) or isinstance(value, bool):
+        raise ValueError(f"{field} must be an integer")
+    return int(value)
+
+
+def milliseconds(us, signed=False):
+    whole, remainder = divmod(abs(us), 1000)
+    sign = "-" if us < 0 else "+" if signed else ""
+    return f"{sign}{whole}.{remainder:03d}"
+
+
 def compare(requests, base, candidate, paid, switch):
     """Integer microseconds. Check feasibility before calling this function."""
+    base = integer(base, "baseline latency")
+    candidate = integer(candidate, "candidate latency")
+    paid = integer(paid, "paid cost")
+    switch = integer(switch, "switch cost")
     gain = base - candidate
     if gain > 0:
         print(
@@ -22,22 +40,27 @@ def compare(requests, base, candidate, paid, switch):
     else:
         print("No faster than baseline. No finite payback.")
     for n in requests:
+        n = integer(n, "requests")
         skip = n * base
         keep = paid + skip
         deploy = paid + switch + n * candidate
         print(
-            f"{n} requests (ms) | skip {skip / 1000:.3f} | keep after search {keep / 1000:.3f}"
-            f" | deploy {deploy / 1000:.3f} | net vs skip {(skip - deploy) / 1000:+.3f}"
+            f"{n} requests (ms) | skip {milliseconds(skip)} | keep after search {milliseconds(keep)}"
+            f" | deploy {milliseconds(deploy)} | net vs skip {milliseconds(skip - deploy, signed=True)}"
         )
         print(
             f"Whole search: {'saves time' if deploy < skip else 'no saving'}"
             f" | after payment: {'switch' if deploy < keep else 'keep'}"
-            f" ({(keep - deploy) / 1000:+.3f} ms vs keeping)"
+            f" ({milliseconds(keep - deploy, signed=True)} ms vs keeping)"
         )
 
 
 def report(requests, cap, baseline, winner, checks, search_ms, check_ms, switch_ms):
     """checks maps IDs to (held-out latency in us, peak MiB) or None on failure."""
+    requests = [integer(n, "requests") for n in requests]
+    search_ms = integer(search_ms, "search cost")
+    check_ms = integer(check_ms, "check cost")
+    switch_ms = integer(switch_ms, "switch cost")
     print(f"Baseline {baseline} | selected {winner} | cap {cap} MiB (selection only)")
     paid = search_ms + check_ms
     print(
@@ -59,8 +82,8 @@ def report(requests, cap, baseline, winner, checks, search_ms, check_ms, switch_
     elif base[1] > cap:
         print("Baseline exceeds cap. Selection fits. Payback undefined.")
         for n in requests:
-            total = paid + switch_ms + n * candidate[0] / 1000
-            print(f"{n} requests | deploy {total:.3f} ms")
+            total = (paid + switch_ms) * 1000 + n * integer(candidate[0], "latency")
+            print(f"{n} requests | deploy {milliseconds(total)} ms")
         return
     elif winner == baseline:
         print("Baseline selected. Keep it without a switch fee.")
@@ -68,7 +91,8 @@ def report(requests, cap, baseline, winner, checks, search_ms, check_ms, switch_
         compare(requests, base[0], candidate[0], paid * 1000, switch_ms * 1000)
         return
     for n in requests:
-        print(f"{n} requests | keep after search {paid + n * base[0] / 1000:.3f} ms")
+        total = paid * 1000 + n * integer(base[0], "latency")
+        print(f"{n} requests | keep after search {milliseconds(total)} ms")
 
 
 def receipts(path):
