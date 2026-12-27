@@ -217,3 +217,34 @@ def test_invalid_cuckoo_options_fail_before_evaluation():
     ):
         with pytest.raises(ValueError):
             hp.CS(**options).solve(problem(lambda x: pytest.fail("called")))
+
+
+@pytest.mark.parametrize("direction,sign", [("min", 1), ("max", -1)])
+def test_annealing_mixed_gap_changes_the_selected_point(direction, sign):
+    from math import exp
+    from unittest.mock import Mock
+
+    def objective(x):
+        if x[0] < -0.5:
+            return sign * (2**53 + 1)
+        if x[0] < -0.478:
+            return sign * (2**53 - 1)
+        return sign * float(2**53)
+
+    solver = hp.SA(epoch=2, population_size=1, seed=2)
+    point, value = solver.solve(problem(objective, direction))
+    assert value == sign * (2**53 - 1)
+    assert point[0] == pytest.approx(-0.4784080677328268)
+
+    solver.rng = Mock()
+    for previous, score, gap in [
+        (float(2**53), 2**53 + 1, 1),
+        (2**53 + 1, float(2**53 + 2), 1),
+        (1, 1.25, 0.25),
+        (1.75, 2, 0.25),
+    ]:
+        solver.rng.random.return_value = exp(-gap)
+        assert not solver._accept_move(sign * score, sign * previous, 1)
+        solver.rng.random.return_value = np.nextafter(exp(-gap), 0)
+        assert solver._accept_move(sign * score, sign * previous, 1)
+    assert not solver._accept_move(sign * 10**500, sign * 0.5, 1)

@@ -76,6 +76,20 @@ class SA(PopulationOptimizer):
             return True
         # The candidate is worse in the configured direction. A gap too
         # large to represent as a float has effectively zero probability.
+        # A mixed subtraction rounds the integer first. At and above 2**53
+        # even a gap of one can disappear. Integral floats convert exactly.
+        if (
+            isinstance(score, int)
+            and isinstance(previous, float)
+            and previous.is_integer()
+        ):
+            previous = int(previous)
+        elif (
+            isinstance(previous, int)
+            and isinstance(score, float)
+            and score.is_integer()
+        ):
+            score = int(score)
         try:
             probability = exp(-abs(score - previous) / temperature)
         except OverflowError:
