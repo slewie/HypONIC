@@ -19,7 +19,7 @@ Keeping the default without a search costs 1,541.60 s. Following the acceptance 
 | tpe-calls | 20 | 7/8 | 41.126 | 1749.42 |
 | tpe-time | 23 | 2/2 | 12.929 | 1554.53 |
 
-Each total includes one search plus ten deployments. One deployment is cold start, warm-up, 100 times the elapsed time for one concurrent wave of 32 orders, and shutdown. These projections assume a stable workload. The two clients overlap. Individual latencies are never added together. The time rows use completed pairs within 18 s. The calls rows include eight evaluations. Only local-calls is the primary comparison. Calibration and acceptance are shared experiment costs.
+Each total includes ten deployments and any search charge. One deployment is cold start, warm-up, 100 times the elapsed time for one concurrent wave of 32 orders, and shutdown. These projections assume a stable workload. The two clients overlap. Individual latencies are never added together. The time rows use completed pairs within 18 s. The calls rows include eight evaluations. Only local-calls is the primary comparison. Calibration and acceptance are shared experiment costs.
 
 Before acceptance, the flash attention log check was corrected. The first 18 launches were retained after verification. All final pairs were rerun. The resulting pause may affect selection. Collection used 154.987 s including 27.884 s for 6 superseded launches. Standalone costs exclude those launches.
 
@@ -62,6 +62,28 @@ The same default took 27.5% longer in TPE's start than in local's. Replaying TPE
 | tpe-time | control | -12.93 | -0.85% | -0.89 to -0.79 | -0.86 to -0.84 | none | — | 6/6 |
 
 Seconds saved use the difference of mean totals. Percentages average the six paired fractions, each divided by its own default total. The drop-one range omits one block at a time. Break-even divides the one-time search cost by the mean saving per deployment and rounds up to whole windows. The last columns show the range of finite thresholds across individual blocks and how often the deployment saves no time. A retained default uses the same process as its reference, so it only loses the search cost.
+
+## How much validation can the local pick cover?
+
+These scenarios charge different shares of validation to the same local pick. They do not change the registered decision. Each row includes search. Primary and control show seconds saved by deploying the pick, relative to skipping tuning. Rule cost includes the one-time expense even if the default is retained. It uses the primary reference.
+
+| Costs charged | One-time (s) | Rule cost (s) | Primary (s) | Windows (orders) | Control (s) | Windows (orders) |
+|---|---:|---:|---:|---:|---:|---:|
+| Search alone | 36.947 | 1578.54 | +57.67 | 4 (12,800) | +45.04 | 5 (16,000) |
+| Add calibration | 73.225 | 1614.82 | +21.39 | 8 (25,600) | +8.76 | 9 (28,800) |
+| Calibration and 18 launches | 129.304 | 1670.90 | -34.68 | 14 (44,800) | -47.32 | 16 (51,200) |
+| Calibration and full acceptance | 174.592 | 1716.19 | -79.97 | 19 (60,800) | -92.61 | 22 (70,400) |
+
+The smaller acceptance estimate sums process and journal costs for the local pick and both defaults, excluding shared setup. The last row assigns all acceptance work to one search as a sensitivity check only.
+
+Each process served one measured wave after warm-up. The projection repeats that duration 100 times per deployment. Holding other clocks fixed, the table gives the change in mean local wave duration that would erase the net difference for search alone. A negative change requires faster service.
+
+| Reference | Wave change to break even | Net range dropping one order pair |
+|---|---:|---:|
+| primary | +57.67 ms (+4.03%) | +1.31% to +6.63% |
+| control | +45.04 ms (+3.15%) | +1.93% to +4.18% |
+
+Each omission removes one randomized launch order and its reversal together. These are descriptive ranges. Sustained service was not measured.
 
 ## Acceptance
 

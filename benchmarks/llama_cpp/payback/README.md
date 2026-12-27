@@ -4,8 +4,8 @@
 projects 1,541.60 seconds for 32,000 orders without search. Following the
 decision rule after search costs 1,578.54 seconds including 36.947 seconds
 of sunk search time. Both figures exclude shared checks. Deploying ID 11
-would cost 1,483.92 seconds including the search. The mean paired savings of 3.60% fall below the
-8.10% threshold. The [chart](data/windows.svg) shows how the result varies
+would cost 1,483.92 seconds including the search. Mean paired savings of
+3.60% fall below the 8.10% threshold. The [chart](data/windows.svg) shows how the result varies
 by block. Neither the hand setting nor the Optuna TPE pick recovered its cost.
 
 Two workers submit purchase documents to one local service before a warehouse
@@ -150,8 +150,9 @@ and records zero evaluations. If setup fits but the first pair does not,
 only setup is charged. Both cases retain the incumbent. Time comparisons
 and whole-window thresholds use integer nanoseconds. For mean payback the
 numerator is the charge times the block count and the denominator is the
-sum of the gains. The full
-run still pays for that pair. The 18 s prefix is retrospective. No adaptive\nproposals fit as a complete pair. An empty feasible set retains the incumbent
+sum of the gains. The full run still pays for all pairs. The 18 s prefix
+is retrospective. No adaptive proposals fit as a complete pair. An empty
+feasible set retains the incumbent
 with sunk costs. Best IDs and the decision to stay are sealed before acceptance.
 
 ### Collection deviation
@@ -194,7 +195,10 @@ Each of six blocks uses 32 new documents shared by all settings. Reverse
 the randomized launch order in the second block of each pair. A setting
 chosen more than once is measured once per block. The two default labels
 always get separate processes. The [process table](data/acceptance.csv)
-includes each launch position, p95s, peak memory and clock components.\nCounts distinguish returned answers, request errors and missing waves. A\nmissing memory reading disqualifies the deployment while preserving the\nobserved answers. Valid launches require at least two memory samples.
+includes each launch position, p95s, peak memory and clock components.
+Counts distinguish returned answers, request errors and missing waves. A
+missing memory reading disqualifies the deployment while preserving the
+observed answers. Valid launches require at least two memory samples.
 Rebuild it with the offline report below.
 
 All 960 measured responses matched the reference. All processes met both
@@ -217,6 +221,22 @@ in four windows (12,800 orders) against the primary default, or five
 (16,000 orders) against the control. Against each reference one block has
 no finite payback. The primary comparison still loses time in two blocks
 at 32,000 orders. A single seed and one machine give no general ranking.
+
+If the operator also pays for calibration and the 18 validation launches
+of ID 11 and both defaults, the estimate rises to 14 or 16 windows
+(44,800 or 51,200 orders). This allocates 36.278 s for calibration and
+56.079 s in process and journal charges for those launches. At 32,000
+orders even applying the pick would then lose 34.68 or 47.32 seconds.
+The offline report also shows the cost of the full acceptance experiment
+as a sensitivity check. Its shared costs are excluded from method rankings.
+
+Only one wave was measured per process. If its duration increased by
+57.67 ms (4.03%) for ID 11 while other timings stayed fixed, projected
+savings against the primary default would disappear even with free
+validation. Dropping each matched pair of forward and reversed launch
+orders leaves mean net savings of 1.31–6.63% and 1.93–4.18%. These ranges
+describe this single search and workload. The calibration margin is a
+practical switching rule and carries no statistical significance level.
 
 For example, the first block's primary default took 1,125.3179 + 123.5321
 + 100 × 1,485.9467 + 140.4550 = 149,983.975 ms per deployment. ID 11 took

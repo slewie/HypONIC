@@ -6,117 +6,21 @@ from pathlib import Path
 from statistics import mean
 
 from . import acceptance as a
-from . import holdout, recovery, search
+from . import calibrate, holdout, recovery, search
 from . import scenario as s
-from .observations import DATA, NS_PER_MS, require, ticks
-
-DEFAULTS = ("primary", "control")
-PRIMARY = "local-calls"
-ORDERS = s.SIZE * s.WAVES
-
-
-def window(row):
-    """Elapsed milliseconds for one restart and all overlapping work."""
-    if row["result"] != "ok":
-        return None
-    deployment = sum(ticks(row[field]) for field in ("cold_ms", "warm_ms", "stop_ms"))
-    return (deployment + s.WAVES * ticks(row["wave_ms"])) / NS_PER_MS
-
-
-def _windows(charge_ns, gain_ns):
-    return max(1, (charge_ns + gain_ns - 1) // gain_ns) if gain_ns > 0 else None
-
-
-def break_even(charge, gain):
-    """First complete window that recovers the charge, or no finite payback."""
-    return _windows(ticks(charge), ticks(gain))
-
-
-def compare(base, candidate, charge, margin):
-    require(len(base) == len(candidate) == s.BLOCKS, "Incomplete comparison")
-    baseline = list(map(ticks, base))
-    gains = [b - ticks(c) for b, c in zip(baseline, candidate)]
-    cost = ticks(charge)
-    net = [g * s.WINDOWS - cost for g in gains]
-    fractions = [n / (s.WINDOWS * b) for n, b in zip(net, baseline)]
-    dropped = a.leave_one_out(fractions)
-    return dict(
-        seconds=mean(net) / 1_000_000_000,
-        average=mean(fractions),
-        blocks=fractions,
-        dropped=dropped,
-        payback=_windows(cost * len(gains), sum(gains)),
-        individual=[_windows(cost, v) for v in gains],
-        switch=min(fractions) > 0
-        and min(dropped) > margin
-        and mean(fractions) > margin,
-    )
-
-
-def evaluate(locked, by):
-    """Keep the original default process for every decision to stay."""
-    expected = {label for _, label, _ in holdout.schedule(locked["choices"])}
-    require(expected == set(by), "Incomplete acceptance settings")
-    for rows in by.values():
-        require(
-            [r["block"] for r in rows] == list(range(s.BLOCKS)), "Incomplete comparison"
-        )
-    clocks = {k: list(map(window, rows)) for k, rows in by.items()}
-    valid = {k for k, values in clocks.items() if None not in values}
-    comparable = valid.issuperset(DEFAULTS)
-    paths = dict(default=dict(choice=s.BASE, cost=0), hand=dict(choice=s.HAND, cost=0))
-    paths.update(locked["choices"])
-    plans = {}
-    for name, path in paths.items():
-        choice = path["choice"]
-        retained = choice in (None, s.BASE)
-        label = "primary" if retained else f"id-{choice}"
-        cost = ticks(path["cost"]) / NS_PER_MS
-        checks = {}
-        usable = comparable if retained else label in valid
-        if comparable and usable:
-            for ref in DEFAULTS:
-                candidate = ref if retained else label
-                checks[ref] = compare(
-                    clocks[ref], clocks[candidate], cost, locked["margin"]
-                )
-        total = (cost + s.WINDOWS * mean(clocks[label])) / 1000 if usable else None
-        plans[name] = dict(
-            label=label,
-            charge=cost,
-            total=total,
-            checks=checks,
-            switch=bool(checks) and all(c["switch"] for c in checks.values()),
-        )
-    return plans
-
-
-def prices(plans, by):
-    for name, plan in plans.items():
-        for i, row in enumerate(by[plan["label"]]):
-            duration = window(row)
-            total = (
-                None
-                if plan["total"] is None
-                else (ticks(plan["charge"]) + s.WINDOWS * ticks(duration)) / NS_PER_MS
-            )
-            price = dict(
-                path=name,
-                block=i,
-                point=row["point"],
-                result=row["result"],
-                path_eligible=plan["total"] is not None,
-                selection_ms=plan["charge"],
-                window_ms=duration,
-                total_ms=total,
-            )
-            for ref in DEFAULTS:
-                check = plan["checks"].get(ref)
-                price[ref + "_net_fraction"] = check["blocks"][i] if check else None
-                price[ref + "_payback_windows"] = (
-                    check["individual"][i] if check else None
-                )
-            yield price
+from .observations import DATA, require
+from .pricing import (
+    DEFAULTS,
+    ORDERS,
+    PRIMARY,
+    drop_pairs,
+    evaluate,
+    prices,
+    scenarios,
+    window,
+)
+from .pricing import break_even as break_even
+from .pricing import compare as compare
 
 
 def verdict(plans):
@@ -281,7 +185,60 @@ def comparison(locked):
     return "\n".join(lines)
 
 
-def render(locked, by, plans, note=""):
+def robustness(plans, by, cases):
+    if not cases:
+        return "No eligible change from the incumbent for the primary comparison."
+    local = plans[PRIMARY]
+    lines = [
+        "These scenarios charge different shares of validation to the same local pick. "
+        "They do not change the registered decision. Each row includes search. "
+        "Primary and control show seconds saved by deploying the pick, relative to "
+        "skipping tuning. Rule cost includes the one-time expense even if the default "
+        "is retained. It uses the primary reference.",
+        "",
+        "| Costs charged | One-time (s) | Rule cost (s) | Primary (s) | Windows (orders) | Control (s) | Windows (orders) |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for row in cases:
+        primary, control = (row[k] for k in DEFAULTS)
+        lines.append(
+            f"| {row['scope']} | {row['charge']:.3f} | {row['policy']:.2f} | {primary['seconds']:+.2f} | "
+            f"{payback_text(primary)} | {control['seconds']:+.2f} | {payback_text(control)} |"
+        )
+    lines.extend(
+        [
+            "",
+            "The smaller acceptance estimate sums process and journal costs for the local "
+            "pick and both defaults, excluding shared setup. The last row assigns all "
+            "acceptance work to one search as a sensitivity check only.",
+            "",
+            "Each process served one measured wave after warm-up. The projection repeats "
+            "that duration 100 times per deployment. Holding other clocks fixed, the "
+            "table gives the change in mean local wave duration that would erase the "
+            "net difference for search alone. A negative change requires faster service.",
+            "",
+            "| Reference | Wave change to break even | Net range dropping one order pair |",
+            "|---|---:|---:|",
+        ]
+    )
+    wave = mean(r["wave_ms"] for r in by[local["label"]])
+    for ref, check in local["checks"].items():
+        delta = 1000 * check["seconds"] / (s.WAVES * s.WINDOWS)
+        dropped = drop_pairs(check["blocks"])
+        lines.append(
+            f"| {ref} | {delta:+.2f} ms ({delta / wave:+.2%}) | {min(dropped):+.2%} to {max(dropped):+.2%} |"
+        )
+    lines.extend(
+        [
+            "",
+            "Each omission removes one randomized launch order and its reversal together. "
+            "These are descriptive ranges. Sustained service was not measured.",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def render(locked, by, plans, cases, note=""):
     host = locked["host"]
     lines = [
         "# Should we tune the order extractor?",
@@ -313,7 +270,7 @@ def render(locked, by, plans, note=""):
     lines.extend(
         [
             "",
-            "Each total includes one search plus ten deployments. One deployment is cold start, "
+            "Each total includes ten deployments and any search charge. One deployment is cold start, "
             "warm-up, 100 times the elapsed time for one concurrent wave of 32 orders, and shutdown. "
             "These projections assume a stable workload. The two clients overlap. Individual "
             "latencies are never added together. The time rows use completed pairs within 18 s. "
@@ -335,6 +292,10 @@ def render(locked, by, plans, note=""):
             "deployment and rounds up to whole windows. The last columns show the range of "
             "finite thresholds across individual blocks and how often the deployment saves no time. "
             "A retained default uses the same process as its reference, so it only loses the search cost.",
+            "",
+            "## How much validation can the local pick cover?",
+            "",
+            robustness(plans, by, cases),
             "",
             "## Acceptance",
             "",
@@ -415,12 +376,15 @@ def generate(directory, out, audit=False):
     by = a.groups(rows)
     plans = evaluate(locked, by)
     note = collection_note(directory, locked, audit)
+    cal = calibrate.load(directory)
+    require(s.digest(cal) == locked["parent"], "Changed calibration")
+    cases = scenarios(plans, by, cal["elapsed"], data)
     out.mkdir(exist_ok=True, parents=True)
     a.write_csv(out / "acceptance.csv", rows)
     a.write_csv(out / "prices.csv", list(prices(plans, by)))
     (out / "windows.svg").write_text(chart(by), encoding="utf-8", newline="\n")
     (out / "results.md").write_text(
-        render(locked, by, plans, note), encoding="utf-8", newline="\n"
+        render(locked, by, plans, cases, note), encoding="utf-8", newline="\n"
     )
     return verdict(plans)
 
