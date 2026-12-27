@@ -192,6 +192,36 @@ def test_conflicting_or_unsettled_receipts_stop_pricing(tmp_path, run):
     assert "nonnegative" in run("ledger", "--switch-ms", -1, error=True)
 
 
+def test_checks_belong_to_the_search_and_are_billed_once(tmp_path, run):
+    data = LEDGER.read_text()
+    path = tmp_path / "checks.csv"
+    args = ("ledger", "--file", path)
+    path.write_text(data + "9,check,Z,ok,1,7,100\n")
+    assert "outside this search" in run(*args, error=True)
+    path.write_text(data + "9,check,B,ok,1,7,100\n")
+    assert "one fresh check" in run(*args, error=True)
+    path.write_text(data + "8,check,B,ok,1,7,6\n")
+    assert "paid 32 ms" in run(*args)
+    # At 9 MiB D wins the search tie. Its check was missing at 8 MiB.
+    assert "Missing independent check" in run(*args, "--cap", 9, error=True)
+    path.write_text(data + "9,check,D,ok,1,9,7\n")
+    out = run(*args, "--cap", 9)
+    assert "selected D" in out and "Additional check B | 6 ms" in out
+    assert "check 17 ms | paid 39 ms" in out
+    out = run(*args, "--cap", 6)
+    assert out.count("Additional check") == 3 and "paid 39 ms" in out
+    assert "No feasible search result" in out
+    path.write_text(data.replace("7,check,A,ok,3,8,4\n", ""))
+    assert "Missing independent check" in run(*args, error=True)
+    path.write_text(
+        "id,stage,config,status,latency_ms,peak_mib,charge_ms\n"
+        "1,search,A,ok,3,8,6\n2,check,A,ok,3,8,4\n"
+    )
+    out = run(*args)
+    assert "check calls 1" in out and "paid 10 ms" in out
+    assert "Additional check" not in out
+
+
 def test_resume_keeps_the_whole_search_cost_at_new_volumes(tmp_path, run):
     path = tmp_path / "demo.sqlite"
     with memory_budget.journal(path, "default") as log:

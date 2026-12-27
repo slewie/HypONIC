@@ -53,8 +53,13 @@ python -m examples.tuning_decision ledger --file my-run.csv --cap 8 --switch-ms 
    verification even if it rejects the winner. Stop if no setting qualified.
    Checks never change the ranking. A missing charge or required check
    prevents a projection. Changing the cap can require different checks.
-   Replaying a stricter cap still counts every charge already in the file,
-   even when that cap rules out all search candidates.
+   The file covers one search. A check for a setting absent from that
+   search stops pricing. Reconcile the source records before retrying.
+   Replaying a different cap can leave previously checked settings outside
+   the finalists. The report itemizes these additional checks and keeps
+   their costs in the bill even if no setting qualifies. Use a single check
+   when the baseline wins. Check the slot count against the executor's
+   records since a missing row cannot be detected from the CSV alone.
 4. **Price.** Pass several volumes in one command. The first strict saving
    uses unrounded totals. The whole search includes all confirmed costs,
    plus the switch fee on deployment. After payment only the switch fee

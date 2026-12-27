@@ -217,7 +217,8 @@ def ledger(args):
     print(f"Serial ledger v1 | {args.file.name}")
     samples = defaultdict(list)
     checks = {}
-    slots = calls = search_ms = check_ms = 0
+    check_charges = {}
+    slots = calls = search_ms = 0
     for stage, config, status, reading, charge in receipts(args.file):
         if stage == "search" and not checks:
             slots += 1
@@ -229,7 +230,7 @@ def ledger(args):
             search_ms += charge
             samples[config].append(reading)
         elif stage == "check" and status != "cached" and config not in checks:
-            check_ms += charge
+            check_charges[config] = charge
             checks[config] = reading
         else:
             raise ValueError(
@@ -240,8 +241,19 @@ def ledger(args):
     baseline = next(iter(samples))
     winner = select(samples, args.cap)
     print(f"Search slots {slots} | evaluations {calls} | check calls {len(checks)}")
-    if winner is not None and not {baseline, winner} <= checks.keys():
-        raise ValueError("Missing independent check for baseline or selection")
+    required = {baseline, winner} if winner is not None else set()
+    foreign = checks.keys() - samples.keys()
+    if foreign:
+        raise ValueError(
+            f"Check outside this search: {sorted(foreign)}. Reconcile the ledger."
+        )
+    missing = required - checks.keys()
+    if missing:
+        raise ValueError(f"Missing independent check for {sorted(missing)}")
+    # A different cap can change the finalists, but cannot undo a payment.
+    for config, charge in check_charges.items():
+        if config not in required:
+            print(f"Additional check {config} | {charge} ms included in paid checks")
     report(
         args.requests,
         args.cap,
@@ -249,7 +261,7 @@ def ledger(args):
         winner,
         checks,
         search_ms,
-        check_ms,
+        sum(check_charges.values()),
         args.switch_ms,
         baseline_eligible=eligible(samples[baseline], args.cap),
     )
