@@ -61,4 +61,10 @@ def verify(directory, locked, audit=False):
             first["batches"][j]["proposal"] == locked["batches"][j]["proposal"],
             "Reused a different proposal",
         )
+    if audit:
+        for source in ("random", "local"):
+            require(
+                search.anchor_check(locked, source) == (3, [15, 8]),
+                "Anchor replay changed",
+            )
     return record

@@ -25,6 +25,23 @@ Before acceptance, the flash attention log check was corrected. The first 18 lau
 
 ![Projected deployment time by block](windows.svg)
 
+## What the searches observed
+
+One search per method used seed 3701. Round order was random → local → tpe / random → local → tpe / random → local → tpe / tpe → random → local.
+
+| Method | ID 23 wave (ms) | ID 10 wave (ms) | Calls in 18 s prefix |
+|---|---:|---:|---:|
+| random | 1,630.38 | 1,942.74 | 2 |
+| local | 1,460.68 | 2,542.00 | 2 |
+| tpe | 1,862.81 | 2,485.76 | 2 |
+
+Optuna TPE used n_startup_trials=2. Its 8 server evaluations comprised 2 fixed starts, 4 direct proposals and 2 uniform replacements of duplicates. Unsent trials were marked FAIL before dispatch (23 → 5, 20 → 2). Each evaluated setting received its own feedback after the pair completed.
+
+The 18 s rows only replay affordable prefixes of complete pairs. They cannot guarantee a live deadline because the next pair's duration is unknown.
+No adaptive proposal entered any timed prefix.
+
+The same default took 27.5% longer in TPE's start than in local's. Replaying TPE with either other starting pair changes its last proposals from 1 and 2 to 15 and 8. Replay stops at that divergence. The six acceptance blocks compare the selected settings from one search each.
+
 ## Net time saved and break-even
 
 | Path | Reference | Seconds saved | Mean net | Range (%) | Drop-one (%) | Windows (orders) | Finite range | No gain |

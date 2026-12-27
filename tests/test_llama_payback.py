@@ -473,3 +473,18 @@ def test_corrected_archive_requires_original_charges_and_proposals(tmp_path):
     with pytest.raises(ValueError, match="First pass mismatch"):
         report.generate(tmp_path, tmp_path / "out")
     assert not (tmp_path / "out").exists()
+
+
+def test_comparison_distinguishes_starts_replacements_and_paid_calls():
+    from benchmarks.llama_cpp.payback import observations as o
+    from benchmarks.llama_cpp.payback import report, search
+
+    locked = search.load(o.DATA)
+    text = report.comparison(locked)
+    assert "4 direct proposals and 2 uniform" in text
+    assert "23 → 5, 20 → 2" in text and "No adaptive" in text
+    assert "1,862.81" in text and "1,460.68" in text
+    locked["session"] = "fresh"
+    locked["choices"]["local-time"] = locked["choices"]["local-calls"]
+    text = report.comparison(locked)
+    assert "No adaptive" not in text and "27.5%" not in text

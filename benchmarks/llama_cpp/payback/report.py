@@ -6,7 +6,7 @@ from pathlib import Path
 from statistics import mean
 
 from . import acceptance as a
-from . import holdout, recovery
+from . import holdout, recovery, search
 from . import scenario as s
 from .observations import DATA, require
 
@@ -202,6 +202,73 @@ def collection_note(directory, locked, audit=False):
     )
 
 
+def comparison(locked):
+    """Describe the information available at proposal time, including replacements."""
+    starts = {}
+    orders = []
+    replaced = []
+    for i, m, b, rows in search.rounds(locked):
+        if len(orders) == i:
+            orders.append([])
+        orders[i].append(m)
+        if i == 0:
+            starts[m] = [
+                f"{r['wave']['ms']:,.2f}" if r["status"] == "ok" else "failed"
+                for r in rows
+            ]
+        if m == "tpe":
+            for (raw, _), point in zip(
+                b["proposal"]["tpe"], b["proposal"]["ids"], strict=True
+            ):
+                if raw != point:
+                    replaced.append(f"{raw} → {point}")
+    lines = [
+        "## What the searches observed",
+        "",
+        f"One search per method used seed {s.SEED}. Round order was "
+        + " / ".join(" → ".join(row) for row in orders)
+        + ".",
+        "",
+        f"| Method | ID {s.BASE} wave (ms) | ID {s.HAND} wave (ms) | Calls in 18 s prefix |",
+        "|---|---:|---:|---:|",
+    ]
+    for m in s.METHODS:
+        count = len(locked["choices"][m + "-time"]["ids"])
+        lines.append(f"| {m} | {starts[m][0]} | {starts[m][1]} | {count} |")
+    lines.extend(
+        [
+            "",
+            f"Optuna TPE used n_startup_trials={s.WIDTH}. Its {s.BUDGET} server evaluations "
+            f"comprised {s.WIDTH} fixed starts, {s.BUDGET - s.WIDTH - len(replaced)} direct proposals "
+            f"and {len(replaced)} uniform replacements of duplicates. "
+            + (
+                "Unsent trials were marked FAIL before dispatch ("
+                + ", ".join(replaced)
+                + "). "
+                if replaced
+                else ""
+            )
+            + "Each evaluated setting received its own feedback after the pair completed.",
+            "",
+            "The 18 s rows only replay affordable prefixes of complete pairs. They cannot "
+            "guarantee a live deadline because the next pair's duration is unknown.",
+        ]
+    )
+    if all(len(locked["choices"][m + "-time"]["ids"]) <= s.WIDTH for m in s.METHODS):
+        lines.append("No adaptive proposal entered any timed prefix.")
+    if locked["session"] == recovery.SERIES:
+        lines.extend(
+            [
+                "",
+                "The same default took 27.5% longer in TPE's start than in local's. "
+                "Replaying TPE with either other starting pair changes its last proposals "
+                "from 1 and 2 to 15 and 8. Replay stops at that divergence. The six "
+                "acceptance blocks compare the selected settings from one search each.",
+            ]
+        )
+    return "\n".join(lines)
+
+
 def render(locked, by, plans, note=""):
     host = locked["host"]
     lines = [
@@ -241,6 +308,8 @@ def render(locked, by, plans, note=""):
             *(["", note] if note else []),
             "",
             "![Projected deployment time by block](windows.svg)",
+            "",
+            comparison(locked),
             "",
             "## Net time saved and break-even",
             "",

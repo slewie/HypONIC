@@ -149,8 +149,30 @@ def decision(groups, setup, deadline=None):
     )
 
 
+def rounds(data):
+    for j, ((batch, method), entry) in enumerate(
+        zip(order(), data["batches"], strict=True)
+    ):
+        require((batch, method) == (entry["batch"], entry["method"]), "Wrong batch")
+        yield batch, method, entry, data["runs"][j * s.WIDTH : (j + 1) * s.WIDTH]
+
+
+def anchor_check(data, source):
+    """Stop as soon as the recorded TPE evaluations no longer cover the proposals."""
+    engine = Search("tpe")
+    anchors = next(rows for i, m, _, rows in rounds(data) if i == 0 and m == source)
+    for i, method, entry, rows in rounds(data):
+        if method != "tpe":
+            continue
+        proposed = engine.ask(i)["ids"]
+        if proposed != entry["proposal"]["ids"]:
+            return i, proposed
+        engine.tell(anchors if i == 0 else rows)
+    return None
+
+
 def selections(data, audit=False):
-    runs, batches = data["runs"], data["batches"]
+    runs = data["runs"]
     require(
         number(data["setup"]) and len(runs) == len(s.METHODS) * s.BUDGET,
         "Invalid search",
@@ -159,9 +181,7 @@ def selections(data, audit=False):
     engines = {}
     seen = {m: set() for m in s.METHODS}
     trials = dict.fromkeys(s.METHODS, 0)
-    for j, ((batch, method), entry) in enumerate(zip(order(), batches, strict=True)):
-        require((batch, method) == (entry["batch"], entry["method"]), "Wrong batch")
-        rows = runs[j * s.WIDTH : (j + 1) * s.WIDTH]
+    for batch, method, entry, rows in rounds(data):
         proposal = entry["proposal"]
         ids = proposal["ids"]
         require(entry["outcomes"] == s.digest(rows), "Mismatched batch")
@@ -179,6 +199,10 @@ def selections(data, audit=False):
             )
             if method == "tpe":
                 raw, num = proposal["tpe"][i]
+                require(
+                    type(raw) is int and 0 <= raw < len(s.POINTS) and type(num) is int,
+                    "Invalid Optuna trial",
+                )
                 duplicate = raw in seen[method]
                 require(
                     (raw != p) == duplicate and num == trials[method] + duplicate,

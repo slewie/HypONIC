@@ -122,6 +122,15 @@ Rank by elapsed time then lower ID. A failed trial stays charged. A duplicate
 Optuna proposal gets FAIL before dispatch and its unseen replacement gets its
 own trial. Each TPE audit pair gives the original ID and evaluated trial number.
 
+TPE uses integer coordinates and two startup trials. Of eight evaluated
+points, two were fixed starts, four were fresh TPE proposals and two were
+uniform replacements (23 → 5 and 20 → 2). The winner, ID 20, was a direct
+proposal. The first three round orders happened to match. The default's
+wave took 1,460.68 ms for local and 1,862.81 ms for TPE. The archived audit
+substitutes each other method's starting observations into a separate TPE
+replay and stops at the first changed pair. Both replays diverge in the
+fourth pair. This diagnostic assigns no outcomes to the changed proposals.
+
 Each standalone cost includes the common preflight once, server wall time,
 journal reservations and result writes, proposals, feedback and batch
 checkpoints. New runs time each result and batch through its final durable
@@ -134,7 +143,7 @@ excluding idle time between invocations and archive publication. A missing
 charge or unresolved attempt stops recovery. Start a new series for legacy
 unsealed journals without a clock. The 18 s view uses complete pairs only. It models an affordable
 prefix and excludes the next pair even if a single call would fit. The full
-run still pays for that pair. An empty feasible set retains the incumbent
+run still pays for that pair. The 18 s prefix is retrospective. No adaptive\nproposals fit as a complete pair. An empty feasible set retains the incumbent
 with sunk costs. Best IDs and the decision to stay are sealed before acceptance.
 
 ### Collection deviation
