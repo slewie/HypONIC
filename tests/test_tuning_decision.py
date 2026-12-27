@@ -131,6 +131,21 @@ def test_checks_cannot_reselect_or_erase_paid_work(tmp_path, run):
     assert "No feasible search result" in text and "paid 5 ms" in text
 
 
+@pytest.mark.parametrize("repeat", ["failed,,,5", "ok,1,9,5"])
+def test_good_check_cannot_restore_an_excluded_baseline(tmp_path, run, repeat):
+    path = tmp_path / "disqualified.csv"
+    data = LEDGER.read_text().replace("7,check,A", f"9,search,A,{repeat}\n7,check,A")
+    for candidate in ("ok,1,7,6", "ok,1,9,6", "failed,,,6"):
+        path.write_text(data.replace("8,check,B,ok,1,7,6", "8,check,B," + candidate))
+        out = run("ledger", "--file", path, "--requests", 1)
+        assert "Baseline excluded" in out and "paid 37 ms" in out
+        assert "keep" not in out and "net vs skip" not in out
+        if candidate == "ok,1,7,6":
+            assert "Payback undefined" in out and "deploy 46.000 ms" in out
+        else:
+            assert "No verified feasible setting" in out
+
+
 def test_conflicting_or_unsettled_receipts_stop_pricing(tmp_path, run):
     path = tmp_path / "receipts.csv"
     for old, new, error in [

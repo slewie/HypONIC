@@ -33,7 +33,10 @@ python -m examples.tuning_decision ledger --file my-run.csv --cap 8 --switch-ms 
    ID counts once. Leave an unknown charge empty until reconciled.
 2. **Select.** Among settings whose real calls all succeeded and stayed
    within the cap, take the lowest mean search latency. Ties keep the first
-   setting observed. The cap filters results after execution. It cannot
+   setting observed. The same rule applies to keeping the baseline.
+   A successful check cannot undo a failure or cap violation in search.
+   If only the winner qualifies, report its cost without relative payback.
+   The cap filters results after execution. It cannot
    protect the device during a trial.
 3. **Check.** Freeze that choice. Append one fresh `check` per distinct
    baseline and winner on held-out requests. Record the full cost of
@@ -75,7 +78,9 @@ Use nonnegative Python or NumPy integers throughout. Check readings are
 `(latency_us, peak_mib)` pairs. Round peaks up to whole MiB when recording
 them. Use `None` for a failed check and still include its confirmed charge.
 Missing payments, fractions, booleans and non-finite readings are rejected.
-Zero means the charge was confirmed as zero.
+Zero means the charge was confirmed as zero. Pass `baseline_eligible=False`
+to `report` if any real baseline call failed or exceeded the cap in search.
+The default assumes the baseline passed the search screen.
 
 ## Replay the existing memory search
 

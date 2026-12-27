@@ -82,14 +82,29 @@ def compare(requests, base, candidate, paid, switch):
         )
 
 
-def report(requests, cap, baseline, winner, checks, search_ms, check_ms, switch_ms):
+def report(
+    requests,
+    cap,
+    baseline,
+    winner,
+    checks,
+    search_ms,
+    check_ms,
+    switch_ms,
+    *,
+    baseline_eligible=True,
+):
     """checks maps IDs to (held-out latency in us, peak MiB) or None on failure."""
     requests = volumes(requests)
     cap = integer(cap, "cap (MiB)")
     search_ms = integer(search_ms, "search cost")
     check_ms = integer(check_ms, "check cost")
     switch_ms = integer(switch_ms, "switch cost")
+    if not isinstance(baseline_eligible, bool):
+        raise ValueError("Specify baseline eligibility as a boolean")
     if winner is not None:
+        if winner == baseline and not baseline_eligible:
+            raise ValueError("An ineligible baseline cannot be the search winner")
         base = reading(checks, baseline)
         candidate = base if winner == baseline else reading(checks, winner)
     print(f"Baseline {baseline} | selected {winner} | cap {cap} MiB (selection only)")
@@ -101,16 +116,20 @@ def report(requests, cap, baseline, winner, checks, search_ms, check_ms, switch_
         print("No feasible search result. No switch.")
         return
     print(f"Check (us, MiB) | baseline {base} | selected {candidate}")
+    if not baseline_eligible:
+        print("Baseline excluded by the search observations.")
+    base_ok = baseline_eligible and base is not None and base[1] <= cap
     if candidate is None or candidate[1] > cap:
         print("Selected setting failed verification. Do not deploy it.")
-        if base is None or base[1] > cap:
+        if not base_ok:
             print("No verified feasible setting.")
             return
-    elif base is None:
-        print("Baseline check failed. Cannot estimate payback.")
-        return
-    elif base[1] > cap:
-        print("Baseline exceeds cap. Selection fits. Payback undefined.")
+    elif not base_ok:
+        if base is None:
+            print("Baseline check failed.")
+        elif base[1] > cap:
+            print("Baseline exceeds cap.")
+        print("Selection fits. Payback undefined.")
         for n in requests:
             total = (paid + switch_ms) * 1000 + n * candidate[0]
             print(f"{n} requests | deploy {milliseconds(total)} ms")
@@ -172,12 +191,16 @@ def receipts(path):
             yield row["stage"], row["config"], status, reading, charge
 
 
+def eligible(rows, cap):
+    return all(r is not None and r[1] <= cap for r in rows)
+
+
 def select(samples, cap):
     """Rank search measurements only. Ties keep the earlier configuration."""
     scores = {
         key: Fraction(sum(r[0] for r in rows), len(rows))
         for key, rows in samples.items()
-        if all(r is not None and r[1] <= cap for r in rows)
+        if eligible(rows, cap)
     }
     return min(scores, key=scores.get, default=None)
 
@@ -220,6 +243,7 @@ def ledger(args):
         search_ms,
         check_ms,
         args.switch_ms,
+        baseline_eligible=eligible(samples[baseline], args.cap),
     )
 
 
@@ -250,6 +274,8 @@ def memory(args):
             sum(t.cost for t in study.trials),
             0,
             args.switch_ms,
+            # The first slot evaluates the baseline on this unique grid.
+            baseline_eligible=study.trials[0].feasible,
         )
 
 
