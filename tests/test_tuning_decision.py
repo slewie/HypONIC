@@ -146,6 +146,25 @@ def test_good_check_cannot_restore_an_excluded_baseline(tmp_path, run, repeat):
             assert "No verified feasible setting" in out
 
 
+def test_receipt_identity_rejects_padding_without_merging_distinct_ids(tmp_path, run):
+    path = tmp_path / "ids.csv"
+    original = LEDGER.read_text()
+    for replacement, field in [
+        ("6 ,search,B", "id"),
+        ("\t6,search,B", "id"),
+        ("6,search, B", "config"),
+        ("6,search,B\u00a0", "config"),
+    ]:
+        path.write_text(
+            original.replace("6,search,B", replacement, 1), encoding="utf-8"
+        )
+        error = run("ledger", "--file", path, error=True)
+        assert f"Line 7: {field}" in error
+    path.write_text(original.replace("6,search,B", "06,search,B", 1))
+    out = run("ledger", "--file", path)
+    assert "slots 7 | evaluations 6" in out and "paid 36 ms" in out
+
+
 def test_conflicting_or_unsettled_receipts_stop_pricing(tmp_path, run):
     path = tmp_path / "receipts.csv"
     for old, new, error in [

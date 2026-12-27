@@ -30,7 +30,10 @@ python -m examples.tuning_decision ledger --file my-run.csv --cap 8 --switch-ms 
    peak and cost. A failed call uses `failed` and empty readings. Include
    its actual cost. A `cached` slot repeats a previous successful reading
    at zero cost and adds no evidence. An identical delivery with the same
-   ID counts once. Leave an unknown charge empty until reconciled.
+   ID counts once. IDs and setting names are exact strings. Empty values
+   and leading or trailing whitespace are rejected to prevent accidental
+   duplicate charges or split groups. Leave an unknown charge empty until
+   reconciled.
 2. **Select.** Among settings whose real calls all succeeded and stayed
    within the cap, take the lowest mean search latency. Ties keep the first
    setting observed. The same rule applies to keeping the baseline.

@@ -161,14 +161,15 @@ def receipts(path):
         if reader.fieldnames != fields:
             raise ValueError(f"Expected CSV header {','.join(fields)}")
         for row in reader:
+            if None in row or None in row.values():
+                raise ValueError(f"Malformed receipt on line {reader.line_num}")
+            for field in ("id", "config"):
+                value = row[field]
+                if not value or value != value.strip():
+                    raise ValueError(
+                        f"Line {reader.line_num}: {field} is empty or has surrounding whitespace"
+                    )
             key = row["id"]
-            if (
-                None in row
-                or None in row.values()
-                or not key.strip()
-                or not row["config"].strip()
-            ):
-                raise ValueError(f"Malformed receipt {key!r}")
             if key in seen:
                 if row != seen[key]:
                     raise ValueError(f"Conflicting confirmation for ID {key}")
