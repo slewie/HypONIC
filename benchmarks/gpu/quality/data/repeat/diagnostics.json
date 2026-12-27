@@ -1,0 +1,782 @@
+{
+  "series": "refresh-v2",
+  "host": {
+    "python": "3.12.11",
+    "system": "Linux",
+    "machine": "x86_64",
+    "processor": "AMD Ryzen 7 7735HS with Radeon Graphics",
+    "gcc": "9.4.0",
+    "cuda": "13.2",
+    "torch": "2.15.0+cu132",
+    "triton": "3.9.0",
+    "ptxas": "Cuda compilation tools, release 12.9, V12.9.86",
+    "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "capability": [
+      8,
+      9
+    ],
+    "memory": 8585216000,
+    "driver": "617.14",
+    "shared_memory": 101376,
+    "settings": {
+      "TRITON_DEFAULT_FP_FUSION": "1",
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "TORCHINDUCTOR_COMPILE_THREADS": "2"
+    },
+    "numpy": "2.5.5"
+  },
+  "inputs": {
+    "arc": "cdaee5fb3bc6c3f0f6b480b29c63af276c9de53908340f3d8e66425bb6ec2a06",
+    "pool": "060c9bd2987c2dc0b439d9c3bd52c02d38820acf2ca2757c2722170dd2b3d9ad"
+  },
+  "results": {
+    "arc-numpy": {
+      "errors": {
+        "routing": {
+          "values": 0,
+          "coords": 0,
+          "velocities": 0,
+          "p_best_coords": 0,
+          "p_best": 0,
+          "g_best_coords": 0,
+          "g_best": 0,
+          "failures": 0
+        },
+        "ties": {
+          "values": 0,
+          "coords": 0,
+          "velocities": 0,
+          "p_best_coords": 0,
+          "p_best": 0,
+          "g_best_coords": 0,
+          "g_best": 0,
+          "failures": 0
+        },
+        "sphere": {
+          "values": 0,
+          "coords": 0,
+          "velocities": 0,
+          "p_best_coords": 0,
+          "p_best": 0,
+          "g_best_coords": 0,
+          "g_best": 0,
+          "failures": 0
+        }
+      },
+      "passes": [
+        {
+          "seed": 711,
+          "loss": 859,
+          "times": {
+            "plain": 4.493548,
+            "trace": 4.396001,
+            "events": 4.4995
+          },
+          "intervals": {
+            "inputs": 0.04534700000391467,
+            "rng": 0.28913199999891503,
+            "objective": 2.476661999985197,
+            "records": 0.9042620000130341,
+            "sync": 0.0047389999977554,
+            "motion": 0.7324980000049663,
+            "result": 0.004968999995469403
+          },
+          "peak": 874136
+        },
+        {
+          "seed": 712,
+          "loss": 891,
+          "times": {
+            "trace": 4.783586,
+            "events": 4.585093,
+            "plain": 4.184054
+          },
+          "intervals": {
+            "inputs": 0.02037900000573245,
+            "rng": 0.2784090000105266,
+            "objective": 2.401038000009237,
+            "records": 1.0684199999744237,
+            "sync": 0.0033170000008908573,
+            "motion": 0.7977690000018356,
+            "result": 0.004979999999932261
+          },
+          "peak": 874024
+        },
+        {
+          "seed": 713,
+          "loss": 862,
+          "times": {
+            "events": 4.54159,
+            "plain": 4.423234,
+            "trace": 4.568642
+          },
+          "intervals": {
+            "inputs": 0.03705099999962158,
+            "rng": 0.2778910000174051,
+            "objective": 2.513253999993026,
+            "records": 0.9608559999918498,
+            "sync": 0.00426900000149999,
+            "motion": 0.7338909999958787,
+            "result": 0.004979999999932261
+          },
+          "peak": 873944
+        }
+      ]
+    },
+    "arc-eager": {
+      "errors": {
+        "routing": {
+          "values": 0,
+          "coords": 0,
+          "velocities": 0,
+          "p_best_coords": 0,
+          "p_best": 0,
+          "g_best_coords": 0,
+          "g_best": 0,
+          "failures": 0
+        },
+        "ties": {
+          "values": 0,
+          "coords": 0,
+          "velocities": 0,
+          "p_best_coords": 0,
+          "p_best": 0,
+          "g_best_coords": 0,
+          "g_best": 0,
+          "failures": 0
+        },
+        "sphere": {
+          "values": 1.1102230246251565e-16,
+          "coords": 0,
+          "velocities": 0,
+          "p_best_coords": 0,
+          "p_best": 1.1102230246251565e-16,
+          "g_best_coords": 0,
+          "g_best": 1.3877787807814457e-17,
+          "failures": 0
+        }
+      },
+      "passes": [
+        {
+          "seed": 711,
+          "loss": 851,
+          "times": {
+            "plain": 27.262337,
+            "trace": 27.803726,
+            "events": 29.379882
+          },
+          "intervals": {
+            "inputs": 0.3285120129585266,
+            "rng": 1.4363840073347092,
+            "objective": 6.868992030620575,
+            "records": 12.708864033222198,
+            "sync": 0.1793919950723648,
+            "motion": 7.4937280267477036,
+            "result": 0.31225600838661194
+          },
+          "peak": 9326080,
+          "activity": {
+            "events": 936,
+            "ms": 1.9186149999999815,
+            "scopes": {
+              "other": 0.04704000000000815,
+              "objective": 0.8649519999999431,
+              "records": 0.6488699999999858,
+              "motion": 0.3577530000000444
+            },
+            "transfers": {
+              "HtoD": 0.004543999999999869,
+              "DtoH": 0.0037120000000031724
+            }
+          }
+        },
+        {
+          "seed": 712,
+          "loss": 862,
+          "times": {
+            "trace": 39.350487,
+            "events": 36.152637,
+            "plain": 33.19568
+          },
+          "intervals": {
+            "inputs": 0.42364799976348877,
+            "rng": 1.7957439981400967,
+            "objective": 8.524831980466843,
+            "records": 15.720863997936249,
+            "sync": 0.24220800399780273,
+            "motion": 9.100831925868988,
+            "result": 0.24185599386692047
+          },
+          "peak": 9326080,
+          "activity": {
+            "events": 936,
+            "ms": 1.9174789999999375,
+            "scopes": {
+              "other": 0.04632900000000154,
+              "objective": 0.8646530000000269,
+              "records": 0.6489999999999733,
+              "motion": 0.3574969999999378
+            },
+            "transfers": {
+              "HtoD": 0.0043190000000004145,
+              "DtoH": 0.00351999999999407
+            }
+          }
+        },
+        {
+          "seed": 713,
+          "loss": 859,
+          "times": {
+            "events": 36.397307,
+            "plain": 30.964064,
+            "trace": 34.293197
+          },
+          "intervals": {
+            "inputs": 0.4660800099372864,
+            "rng": 1.7829759791493416,
+            "objective": 8.492192029953003,
+            "records": 15.497152030467987,
+            "sync": 0.20732800662517548,
+            "motion": 9.645792037248611,
+            "result": 0.24527999758720398
+          },
+          "peak": 9326080,
+          "activity": {
+            "events": 936,
+            "ms": 1.9196920000000872,
+            "scopes": {
+              "other": 0.04655000000000928,
+              "objective": 0.8659050000000429,
+              "records": 0.6494320000000278,
+              "motion": 0.3578050000000076
+            },
+            "transfers": {
+              "HtoD": 0.004608999999999924,
+              "DtoH": 0.0034900000000111504
+            }
+          }
+        }
+      ]
+    },
+    "arc-compiled": {
+      "errors": {
+        "routing": {
+          "values": 0,
+          "coords": 1.2212453270876722e-15,
+          "velocities": 7.563394355258879e-16,
+          "p_best_coords": 9.992007221626409e-16,
+          "p_best": 0,
+          "g_best_coords": 5.134781488891349e-16,
+          "g_best": 0,
+          "failures": 0
+        },
+        "ties": {
+          "values": 0,
+          "coords": 3.608224830031759e-16,
+          "velocities": 3.3306690738754696e-16,
+          "p_best_coords": 0,
+          "p_best": 0,
+          "g_best_coords": 0,
+          "g_best": 0,
+          "failures": 0
+        },
+        "sphere": {
+          "values": 2.220446049250313e-16,
+          "coords": 6.661338147750939e-16,
+          "velocities": 4.440892098500626e-16,
+          "p_best_coords": 5.551115123125783e-16,
+          "p_best": 1.1102230246251565e-16,
+          "g_best_coords": 3.3306690738754696e-16,
+          "g_best": 1.3877787807814457e-17,
+          "failures": 0
+        }
+      },
+      "passes": [
+        {
+          "seed": 711,
+          "loss": 851,
+          "times": {
+            "plain": 13.133864,
+            "trace": 15.253264,
+            "events": 27.900677
+          },
+          "intervals": {
+            "inputs": 0.9827200174331665,
+            "rng": 3.5438079982995987,
+            "objective": 8.728095978498459,
+            "records": 7.986719980835915,
+            "sync": 0.2722559869289398,
+            "motion": 5.852800041437149,
+            "result": 0.3744319975376129
+          },
+          "peak": 9326080,
+          "activity": {
+            "events": 180,
+            "ms": 2.5873920000000066,
+            "scopes": {
+              "other": 0.13658800000000523,
+              "objective": 2.057706000000003,
+              "records": 0.2833630000000017,
+              "motion": 0.10973499999999603
+            },
+            "transfers": {
+              "HtoD": 0.008226000000000113,
+              "DtoH": 0.008386999999996987
+            }
+          }
+        },
+        {
+          "seed": 712,
+          "loss": 862,
+          "times": {
+            "trace": 16.7401,
+            "events": 18.715355,
+            "plain": 23.72902
+          },
+          "intervals": {
+            "inputs": 0.7911040186882019,
+            "rng": 1.8677120162174106,
+            "objective": 6.8947839587926865,
+            "records": 4.629472024738789,
+            "sync": 0.289247989654541,
+            "motion": 3.840511992573738,
+            "result": 0.316864013671875
+          },
+          "peak": 9326080,
+          "activity": {
+            "events": 180,
+            "ms": 2.5779100000000343,
+            "scopes": {
+              "other": 0.1333720000000067,
+              "objective": 2.0518340000000252,
+              "records": 0.28307200000000465,
+              "motion": 0.10963199999999776
+            },
+            "transfers": {
+              "HtoD": 0.00796900000000005,
+              "DtoH": 0.005503999999996267
+            }
+          }
+        },
+        {
+          "seed": 713,
+          "loss": 859,
+          "times": {
+            "events": 19.887534,
+            "plain": 13.629695,
+            "trace": 15.131838
+          },
+          "intervals": {
+            "inputs": 1.1344959735870361,
+            "rng": 2.0999999791383743,
+            "objective": 6.55574394762516,
+            "records": 5.148223951458931,
+            "sync": 0.3253119885921478,
+            "motion": 4.2120000422000885,
+            "result": 0.3256640136241913
+          },
+          "peak": 9326080,
+          "activity": {
+            "events": 180,
+            "ms": 2.5812349999999835,
+            "scopes": {
+              "other": 0.13345899999998984,
+              "objective": 2.0546200000000057,
+              "records": 0.2835369999999939,
+              "motion": 0.10961899999999426
+            },
+            "transfers": {
+              "HtoD": 0.007968000000000301,
+              "DtoH": 0.00566599999999653
+            }
+          }
+        }
+      ],
+      "refresh_bases": [
+        920,
+        940,
+        960,
+        980,
+        1000,
+        1020,
+        1040,
+        1060
+      ]
+    },
+    "pool-numpy": {
+      "errors": {
+        "routing": {
+          "values": 0,
+          "coords": 0,
+          "velocities": 0,
+          "p_best_coords": 0,
+          "p_best": 0,
+          "g_best_coords": 0,
+          "g_best": 0,
+          "failures": 0
+        },
+        "ties": {
+          "values": 0,
+          "coords": 0,
+          "velocities": 0,
+          "p_best_coords": 0,
+          "p_best": 0,
+          "g_best_coords": 0,
+          "g_best": 0,
+          "failures": 0
+        },
+        "sphere": {
+          "values": 0,
+          "coords": 0,
+          "velocities": 0,
+          "p_best_coords": 0,
+          "p_best": 0,
+          "g_best_coords": 0,
+          "g_best": 0,
+          "failures": 0
+        }
+      },
+      "passes": [
+        {
+          "seed": 711,
+          "loss": 28894,
+          "times": {
+            "plain": 31.141029,
+            "trace": 34.705872,
+            "events": 37.389596
+          },
+          "intervals": {
+            "inputs": 0.1195700000096167,
+            "rng": 0.8567359999744895,
+            "objective": 31.931801000013138,
+            "records": 2.8277850000222315,
+            "sync": 0.010140000000546934,
+            "motion": 1.6158709999842813,
+            "result": 0.009387999995169594
+          },
+          "peak": 10940528
+        },
+        {
+          "seed": 712,
+          "loss": 29063,
+          "times": {
+            "trace": 32.029059,
+            "events": 31.005431,
+            "plain": 31.667471
+          },
+          "intervals": {
+            "inputs": 0.09052299999723346,
+            "rng": 0.5706650000547597,
+            "objective": 26.939366999968684,
+            "records": 2.1599549999820056,
+            "sync": 0.006944000006114948,
+            "motion": 1.2037709999930257,
+            "result": 0.012193000003435372
+          },
+          "peak": 10940624
+        },
+        {
+          "seed": 713,
+          "loss": 28909,
+          "times": {
+            "events": 34.529218,
+            "plain": 29.807385,
+            "trace": 34.961265
+          },
+          "intervals": {
+            "inputs": 0.16267200000186222,
+            "rng": 0.7105930000079752,
+            "objective": 29.72613200000751,
+            "records": 2.576411999996253,
+            "sync": 0.007353999990300508,
+            "motion": 1.3183509999947773,
+            "result": 0.009398000003102425
+          },
+          "peak": 10940624
+        }
+      ]
+    },
+    "pool-eager": {
+      "errors": {
+        "routing": {
+          "values": 0,
+          "coords": 0,
+          "velocities": 0,
+          "p_best_coords": 0,
+          "p_best": 0,
+          "g_best_coords": 0,
+          "g_best": 0,
+          "failures": 0
+        },
+        "ties": {
+          "values": 0,
+          "coords": 0,
+          "velocities": 0,
+          "p_best_coords": 0,
+          "p_best": 0,
+          "g_best_coords": 0,
+          "g_best": 0,
+          "failures": 0
+        },
+        "sphere": {
+          "values": 1.1102230246251565e-16,
+          "coords": 0,
+          "velocities": 0,
+          "p_best_coords": 0,
+          "p_best": 1.1102230246251565e-16,
+          "g_best_coords": 0,
+          "g_best": 1.3877787807814457e-17,
+          "failures": 0
+        }
+      },
+      "passes": [
+        {
+          "seed": 711,
+          "loss": 28990,
+          "times": {
+            "plain": 69.60706,
+            "trace": 81.733427,
+            "events": 51.140634
+          },
+          "intervals": {
+            "inputs": 1.1291520595550537,
+            "rng": 2.956127993762493,
+            "objective": 15.474336117506027,
+            "records": 18.937344141304493,
+            "sync": 0.1635199934244156,
+            "motion": 11.99587208032608,
+            "result": 0.3544960021972656
+          },
+          "peak": 19392000,
+          "activity": {
+            "events": 936,
+            "ms": 7.998488999999935,
+            "scopes": {
+              "other": 0.09382899999999772,
+              "objective": 6.897203999999973,
+              "records": 0.6493109999999558,
+              "motion": 0.3581450000000066
+            },
+            "transfers": {
+              "HtoD": 0.05158699999999999,
+              "DtoH": 0.0035839999999943755
+            }
+          }
+        },
+        {
+          "seed": 712,
+          "loss": 28911,
+          "times": {
+            "trace": 45.055957,
+            "events": 40.166057,
+            "plain": 42.688853
+          },
+          "intervals": {
+            "inputs": 0.5338240265846252,
+            "rng": 1.9654719941318035,
+            "objective": 13.504639983177185,
+            "records": 13.869983971118927,
+            "sync": 0.2317119985818863,
+            "motion": 9.730655997991562,
+            "result": 0.2505919933319092
+          },
+          "peak": 19392000,
+          "activity": {
+            "events": 936,
+            "ms": 8.004213000000014,
+            "scopes": {
+              "other": 0.09854699999999182,
+              "objective": 6.898183,
+              "records": 0.6497870000000009,
+              "motion": 0.35769600000002
+            },
+            "transfers": {
+              "HtoD": 0.05642599999999993,
+              "DtoH": 0.003616999999993368
+            }
+          }
+        },
+        {
+          "seed": 713,
+          "loss": 28930,
+          "times": {
+            "events": 56.742304,
+            "plain": 52.590275,
+            "trace": 41.321716
+          },
+          "intervals": {
+            "inputs": 1.192352056503296,
+            "rng": 3.2269760156050324,
+            "objective": 15.986367970705032,
+            "records": 20.618719935417175,
+            "sync": 0.34777599573135376,
+            "motion": 14.795744001865387,
+            "result": 0.40992000699043274
+          },
+          "peak": 19392000,
+          "activity": {
+            "events": 936,
+            "ms": 8.002602000000001,
+            "scopes": {
+              "other": 0.09722600000001419,
+              "objective": 6.897649000000113,
+              "records": 0.6493149999999461,
+              "motion": 0.358411999999933
+            },
+            "transfers": {
+              "HtoD": 0.05498200000000088,
+              "DtoH": 0.0035859999999865977
+            }
+          }
+        }
+      ]
+    },
+    "pool-compiled": {
+      "errors": {
+        "routing": {
+          "values": 0,
+          "coords": 7.771561172376096e-16,
+          "velocities": 4.440892098500626e-16,
+          "p_best_coords": 7.771561172376096e-16,
+          "p_best": 0,
+          "g_best_coords": 3.3306690738754696e-16,
+          "g_best": 0,
+          "failures": 0
+        },
+        "ties": {
+          "values": 0,
+          "coords": 3.608224830031759e-16,
+          "velocities": 3.3306690738754696e-16,
+          "p_best_coords": 0,
+          "p_best": 0,
+          "g_best_coords": 0,
+          "g_best": 0,
+          "failures": 0
+        },
+        "sphere": {
+          "values": 2.220446049250313e-16,
+          "coords": 6.661338147750939e-16,
+          "velocities": 4.440892098500626e-16,
+          "p_best_coords": 5.551115123125783e-16,
+          "p_best": 1.1102230246251565e-16,
+          "g_best_coords": 3.3306690738754696e-16,
+          "g_best": 1.3877787807814457e-17,
+          "failures": 0
+        }
+      },
+      "passes": [
+        {
+          "seed": 711,
+          "loss": 28990,
+          "times": {
+            "plain": 34.786598,
+            "trace": 42.923046,
+            "events": 35.471292
+          },
+          "intervals": {
+            "inputs": 1.2656320333480835,
+            "rng": 0.4764799904078245,
+            "objective": 31.60191985964775,
+            "records": 0.5792960003018379,
+            "sync": 0.13596799969673157,
+            "motion": 0.6806400157511234,
+            "result": 0.5856959819793701
+          },
+          "peak": 19418624,
+          "activity": {
+            "events": 180,
+            "ms": 31.640939999999983,
+            "scopes": {
+              "other": 0.372686000000002,
+              "objective": 30.736692999999985,
+              "records": 0.38283599999999646,
+              "motion": 0.1487250000000013
+            },
+            "transfers": {
+              "HtoD": 0.19736999999999988,
+              "DtoH": 0.01421100000000024
+            }
+          }
+        },
+        {
+          "seed": 712,
+          "loss": 28911,
+          "times": {
+            "trace": 37.465814,
+            "events": 23.365261,
+            "plain": 22.860668
+          },
+          "intervals": {
+            "inputs": 1.4352960586547852,
+            "rng": 0.48025599401444197,
+            "objective": 19.775423914194107,
+            "records": 0.47241599671542645,
+            "sync": 0.12179200351238251,
+            "motion": 0.49507199320942163,
+            "result": 0.42297598719596863
+          },
+          "peak": 19418624,
+          "activity": {
+            "events": 180,
+            "ms": 19.37359699999995,
+            "scopes": {
+              "other": 0.31268099999997584,
+              "objective": 18.700677,
+              "records": 0.26097099999997225,
+              "motion": 0.09926800000000185
+            },
+            "transfers": {
+              "HtoD": 0.19754200000000038,
+              "DtoH": 0.007521999999989021
+            }
+          }
+        },
+        {
+          "seed": 713,
+          "loss": 28930,
+          "times": {
+            "events": 22.961771,
+            "plain": 22.184195,
+            "trace": 29.81907
+          },
+          "intervals": {
+            "inputs": 1.5609920024871826,
+            "rng": 0.4555840101093054,
+            "objective": 19.43916791677475,
+            "records": 0.46899199299514294,
+            "sync": 0.12886400520801544,
+            "motion": 0.45251199416816235,
+            "result": 0.33478400111198425
+          },
+          "peak": 19418624,
+          "activity": {
+            "events": 180,
+            "ms": 13.821106000000007,
+            "scopes": {
+              "other": 0.27998300000001275,
+              "objective": 13.278812000000002,
+              "records": 0.19048299999999066,
+              "motion": 0.07182800000000134
+            },
+            "transfers": {
+              "HtoD": 0.19717299999999988,
+              "DtoH": 0.004803000000011707
+            }
+          }
+        }
+      ],
+      "refresh_bases": [
+        34700,
+        34720,
+        34740,
+        34760,
+        34780,
+        34800,
+        34820,
+        34840
+      ]
+    }
+  }
+}

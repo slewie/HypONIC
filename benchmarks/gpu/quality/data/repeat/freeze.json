@@ -1,0 +1,25 @@
+{
+  "measurements": "2f892fb31006208e73e4e7dcddf9fcfdad7f40f89bf93a8298681d71297e3bf5",
+  "validation": {
+    "arc": "cdaee5fb3bc6c3f0f6b480b29c63af276c9de53908340f3d8e66425bb6ec2a06",
+    "pool": "060c9bd2987c2dc0b439d9c3bd52c02d38820acf2ca2757c2722170dd2b3d9ad"
+  },
+  "pilot": "e6fc6257128c6186a40a195be106b32db56eeff4f1ddca0f33033995ac691e89",
+  "single": {
+    "arc": 15,
+    "pool": 3
+  },
+  "target": {
+    "arc": 857,
+    "pool": 28935
+  },
+  "horizon": 50,
+  "budget": 5157,
+  "population": 256,
+  "reuse": 1000,
+  "required_gain": 0.2,
+  "quality_tolerance": 0.005,
+  "memory": 2147483648,
+  "atol": 1e-10,
+  "loss": "20 * errors + 3 * escalations"
+}
