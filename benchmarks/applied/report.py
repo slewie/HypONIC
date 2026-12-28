@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+from collections import defaultdict
 from pathlib import Path
 from statistics import mean, median
 
@@ -72,17 +73,17 @@ def describe(task, data, lines, *, historical=False):
         ]
     )
     reasons = []
-    if (
-        any(r["status"] == "no_start" for r in runs)
-        or any(c["error"] for c in checks.values())
-        or any(
-            c["score"] is None
-            for panel in ("controls", "calibration")
-            for c in data[panel].values()
-        )
-    ):
-        return ["Missing pilot choice, check or control"], []
-    if not any(r["winner"] > BATCH for r in runs):
+    for panel in ("controls", "calibration"):
+        for name, c in data[panel].items():
+            if c["score"] is None:
+                reasons.append(f"{panel} {name} failed ({c['folds'][-1]['error']})")
+    for (name, seed), check in checks.items():
+        if check["error"]:
+            reasons.append(f"Transfer failed for {name} seed {seed} ({check['error']})")
+    for run in runs:
+        if run["status"] == "no_start":
+            reasons.append(f"No valid start for {run['method']} seed {run['seed']}")
+    if not any((r["winner"] or 0) > BATCH for r in runs):
         reasons.append("No improvement after initialization")
     if len({r["score"] for r in rows if r["score"] is not None}) < 2:
         reasons.append("No variation in loss")
@@ -94,6 +95,8 @@ def describe(task, data, lines, *, historical=False):
         reasons.append("No adaptive round in at least one search")
 
     def metric(x):
+        if x is None:
+            return "—"
         return f"{100 * x:.3f}%" if task.name == "digits" else f"{x:.4f}"
 
     lines.extend(
@@ -106,22 +109,42 @@ def describe(task, data, lines, *, historical=False):
         lines.append(
             f"| {name} | {metric(row['score'])} | {metric(checks[name, None]['loss'])} | — | — | — | — | — |"
         )
-    for method in METHODS:
-        subset = [r for r in runs if r["method"] == method]
-        scores = [r["best"]["score"] for r in subset]
-        losses = [checks[method, r["seed"]]["loss"] for r in subset]
+    groups = defaultdict(list)
+    for run in runs:
+        groups[run["method"], len(run["rows"]), run["status"]].append(run)
+    for method, calls, status in sorted(
+        groups, key=lambda k: (METHODS.index(k[0]), k[1], k[2])
+    ):
+        subset = groups[method, calls, status]
+        scores = [r["best"]["score"] for r in subset if r["best"] is not None]
+        losses = [
+            checks[method, r["seed"]]["loss"]
+            for r in subset
+            if (method, r["seed"]) in checks
+            and checks[method, r["seed"]]["error"] is None
+        ]
         times = [r["seconds"] for r in subset]
-        improved = sum(r["winner"] > BATCH for r in subset)
+        improved = sum((r["winner"] or 0) > BATCH for r in subset)
         post = sum(len(r["rows"]) - BATCH for r in subset)
         adaptive = sum(c["adaptive"] for r in subset for c in r["rows"])
         repeats = sum(
             len(r["rows"]) - len({tuple(c["params"].values()) for c in r["rows"]})
             for r in subset
         )
+        label = (
+            method
+            if historical
+            else f"{method} ({calls}/{BUDGET}, {status}, checks {len(losses)}/{len(subset)})"
+        )
         lines.append(
-            f"| {method} | {metric(median(scores))} | {metric(median(losses))} | {improved}/6 | "
+            f"| {label} | {metric(median(scores) if scores else None)} | {metric(median(losses) if losses else None)} | {improved}/{len(subset)} | "
             f"{post} | {adaptive} | {repeats} | {median(times):.3f} [{min(times):.3f}, {max(times):.3f}] |"
         )
+    if reasons:
+        lines.extend(
+            ["", "Analysis stopped. Available observations are descriptive only."]
+        )
+        return reasons, []
     lines.extend(
         [
             "",
@@ -282,7 +305,7 @@ def finish(panels, common, stops, samples, lines, out, historical):
             )
             if p["seconds"] > MAIN_LIMIT[task.name]:
                 common.discard(n)
-    if not common:
+    if not common and not stops:
         stops.append(
             "No common sample size met the sensitivity, precision and time limits"
             if historical
