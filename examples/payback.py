@@ -2,13 +2,18 @@
 
 from dataclasses import dataclass
 from numbers import Integral
+from operator import index
 
 
 def integer(value, field, minimum=0):
     """Leave fixed-width arithmetic before adding charges or comparing times."""
     if not isinstance(value, Integral) or isinstance(value, bool):
         raise ValueError(f"{field} must be an integer")
-    value = int(value)
+    # Some durations register as Integral and int() silently drops their unit.
+    try:
+        value = index(value)
+    except TypeError as exc:
+        raise ValueError(f"{field} must be an integer") from exc
     if value < minimum:
         raise ValueError(f"{field} must be at least {minimum}")
     return value

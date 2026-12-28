@@ -138,6 +138,8 @@ def test_read_only_snapshot_of_existing_journal_selects_one_run(tmp_path):
 def test_export_requires_billing_facts_and_completed_states():
     r = optuna_export()[0]
     r.update(value=10, duration=8)
+    with pytest.raises(ValueError, match="trial number"):
+        optuna_receipts([{**r, "number": np.timedelta64(0, "ns")}])
     for changes, match in [
         ({"cost": None}, "cost"),
         ({"dispatched": None}, "dispatched"),

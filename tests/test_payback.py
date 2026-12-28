@@ -194,3 +194,26 @@ def test_require_compatible_units_and_positive_whole_horizon():
             project(bill, *args, 5)
     with pytest.raises(ValueError, match="allow_switch"):
         project(bill, good, good, 4, allow_switch="yes")
+
+
+def test_durations_cannot_silently_change_rates_charges_or_volume():
+    bill = Bill(unit="ms", search=np.int32(1), switch=0)
+    base, candidate = Check(3, "ms"), Check(np.uint64(1), "ms")
+    assert project(bill, base, candidate, np.uint64(1)).action == "switch"
+    for value in (
+        np.timedelta64(1_000_000, "ns"),
+        np.timedelta64(1, "ms"),
+        np.timedelta64("NaT", "ns"),
+    ):
+        with pytest.raises(ValueError, match="service rate"):
+            Check(value, "ms")
+        with pytest.raises(ValueError, match="volume"):
+            project(bill, base, candidate, value)
+        with pytest.raises(ValueError, match="switch"):
+            replace(bill, switch=value)
+        with pytest.raises(ValueError, match="trial-5 cost"):
+            account(
+                [Receipt("trial-5", "search", "completed", value, "ms")],
+                unit="ms",
+                switch=0,
+            )

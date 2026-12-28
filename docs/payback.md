@@ -49,7 +49,8 @@ setting is kept after tuning and **45 ms** if the choice is deployed.
 The first strict savings are at 21 requests for the whole procedure and
 5 for switching after payment.
 
-Use integer costs in a common unit. A service rate is the cost of one
+Use integer costs in a common unit. Convert durations to that unit before
+passing their integer counts. A service rate is the cost of one
 complete work unit. A linear projection assumes a fixed one-time cost
 and constant rate. Price each batch size, tariff or restart schedule
 separately. For overlapping workers use the measured elapsed search
