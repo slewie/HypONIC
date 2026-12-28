@@ -138,8 +138,10 @@ def optuna_receipts(rows, *, expected_trials=None):
         if attrs.get("cost") is None or not isinstance(unit, str) or not unit.strip():
             raise ValueError(f"{key}: supply the confirmed cost and unit")
         cost = integer(attrs["cost"], f"{key} cost")
-        if not attrs["dispatched"] and (state != "FAIL" or cost):
-            raise ValueError(f"{key}: only a free FAIL can mark an unsent proposal")
+        if not attrs["dispatched"] and (state not in ("FAIL", "PRUNED") or cost):
+            raise ValueError(
+                f"{key}: unsent proposals require FAIL or PRUNED and zero cost"
+            )
         confirmation = state, attrs["dispatched"], cost, unit
         if number in confirmations and confirmations[number] != confirmation:
             raise ValueError(f"{key}: conflicting confirmation")

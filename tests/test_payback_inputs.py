@@ -267,3 +267,33 @@ def test_journal_requires_exact_run_and_intact_accounting_fields(tmp_path):
             db.execute("DELETE FROM runs WHERE run_id='01'")
         with pytest.raises(ValueError, match="No recorded"):
             journal_receipts(path, "01", unit="ms")
+
+
+def test_optuna_pruning_before_and_after_dispatch():
+    import optuna
+
+    study = optuna.create_study()
+    for sent, cost in [(False, 0), (True, 7), (True, 0)]:
+        trial = study.ask()
+        trial.set_user_attr("dispatched", sent)
+        trial.set_user_attr("cost", cost)
+        trial.set_user_attr("unit", "ms")
+        study.tell(trial, state=optuna.trial.TrialState.PRUNED)
+    exported = [
+        dict(number=t.number, state=t.state.name, user_attrs=t.user_attrs)
+        for t in study.get_trials()
+    ]
+    rows = optuna_receipts(exported, expected_trials=3)
+    assert [(r.status, r.cost) for r in rows] == [
+        ("unsent", 0),
+        ("pruned", 7),
+        ("pruned", 0),
+    ]
+    assert account(rows, unit="ms", switch=0).paid == 7
+    # Redelivery with a different terminal state still conflicts, even if
+    # both states would have become an unsent receipt.
+    with pytest.raises(ValueError, match="trial-0.*conflicting"):
+        optuna_receipts(exported + [{**exported[0], "state": "FAIL"}])
+    exported[0]["user_attrs"]["cost"] = 1
+    with pytest.raises(ValueError, match="trial-0.*unsent"):
+        optuna_receipts(exported)

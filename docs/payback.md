@@ -166,10 +166,11 @@ Replace only `search` when the same trials are stored elsewhere.
   resolve outstanding reservations first.
 - For Optuna, export recorded metadata in the environment where the study
   lives. The executor must have recorded integer `cost`, string `unit`
-  and boolean `dispatched` in each trial's user attributes. A failed
-  proposal marked before dispatch has zero cost. A failed evaluation
-  after dispatch can carry a charge. An objective score or trial duration
-  cannot establish either fact.
+  and boolean `dispatched` in each trial's user attributes. For `FAIL`
+  or `PRUNED` before dispatch, record `dispatched=False` and zero cost.
+  After dispatch, record `dispatched=True` and the confirmed cost, even
+  when a trial fails or stops early. A `COMPLETE` trial requires dispatch.
+  An objective score or trial duration cannot establish these facts.
 
 ```python
 import json
