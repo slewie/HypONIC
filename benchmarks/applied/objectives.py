@@ -97,13 +97,15 @@ def loss(task, total, n):
     return total / n if task.name == "digits" else (total / n) ** 0.5
 
 
-def fit(task, params, x, y, xv, yv, deadline):
+def fit(task, params, x, y, xv, yv, deadline, progress=None):
     if perf_counter() >= deadline:
         raise TimeoutError("Pilot fit deadline")
-    start = perf_counter()
     cls = SVC if task.name == "digits" else SVR
     model = make_pipeline(StandardScaler(), cls(**params))
     row = dict(n=len(yv), train=len(y), error=None, total=None, loss=None)
+    if progress:
+        progress("fit_start", dict(n=len(yv), train=len(y)))
+    start = perf_counter()
     try:
         model.fit(x, y)
         predictions = model.predict(xv)
@@ -119,10 +121,12 @@ def fit(task, params, x, y, xv, yv, deadline):
     except (ValueError, ArithmeticError, RuntimeError) as exc:
         row["error"] = type(exc).__name__ + ": " + str(exc)
     row["seconds"] = perf_counter() - start
+    if progress:
+        progress("fit_end", row)
     return row
 
 
-def evaluate(task, data, params, deadline=float("inf")):
+def evaluate(task, data, params, deadline=float("inf"), progress=None):
     folds = []
     for train, valid in data.folds:
         row = fit(
@@ -133,6 +137,7 @@ def evaluate(task, data, params, deadline=float("inf")):
             data.x[valid],
             data.y[valid],
             deadline,
+            progress,
         )
         folds.append(row)
         if row["error"]:
@@ -141,8 +146,8 @@ def evaluate(task, data, params, deadline=float("inf")):
     return dict(params=params, folds=folds, score=score)
 
 
-def refit(task, data, params, check, deadline=float("inf")):
-    return fit(task, params, data.x, data.y, *check, deadline)
+def refit(task, data, params, check, deadline=float("inf"), progress=None):
+    return fit(task, params, data.x, data.y, *check, deadline, progress)
 
 
 def partition_id(*arrays):
@@ -170,7 +175,7 @@ def receipt_id(row):
     return sha256(encoded.encode()).hexdigest()
 
 
-def transfer(task, train, check, frozen, deadline=float("inf")):
+def transfer(task, train, check, frozen, deadline=float("inf"), progress=None):
     """Keep the fitted inputs and the observed outcome together at the producer."""
     inputs = choice(
         task,
@@ -183,6 +188,6 @@ def transfer(task, train, check, frozen, deadline=float("inf")):
     )
     if inputs != frozen:
         raise ValueError("Mismatched refit inputs")
-    result = refit(task, train, inputs["params"], check, deadline)
+    result = refit(task, train, inputs["params"], check, deadline, progress)
     row = dict(**inputs, **result)
     return dict(**row, receipt=receipt_id(row))

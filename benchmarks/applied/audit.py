@@ -98,11 +98,36 @@ def reconstruct(task, events, meta):
     require(take("environment") == meta, "Environment mismatch")
     require(meta["protocol"] in (ARCHIVE, VERSION), "Unknown protocol")
     historical = meta["protocol"] == ARCHIVE
+
+    def measurement(stage, method, seed=None, call_id=None):
+        if historical:
+            return take(stage)
+        key = take("begin")
+        attempts = []
+        while items and items[0][0] == "fit_start":
+            sizes = take("fit_start")
+            fit = take("fit_end")
+            require(sizes == dict(train=fit["train"], n=fit["n"]), "Fit size mismatch")
+            attempts.append(fit)
+        row = take(stage)
+        expected = dict(
+            stage=stage, method=method, seed=seed, call_id=call_id, params=row["params"]
+        )
+        require(receipt_id(key) == receipt_id(expected), "Wrong evaluation key")
+        if stage == "check":
+            summary = [
+                {k: row[k] for k in ("train", "n", "error", "total", "loss", "seconds")}
+            ]
+        else:
+            summary = row["folds"]
+        require(receipt_id(attempts) == receipt_id(summary), "Different fit receipts")
+        return row
+
     train, check, full, _ = prepare(task, expected=take("split"))
     choices = []
     controls, calibration, runs = {}, {}, []
     for name, params in task.controls().items():
-        row = take("control")
+        row = measurement("control", name)
         require(row["name"] == name, "Wrong control")
         check_eval(task, train, row, params)
         choices.append(choice(task, name, None, None, params, train, check))
@@ -122,7 +147,7 @@ def reconstruct(task, events, meta):
         for index in range(BUDGET):
             if index % BATCH == 0:
                 feedback = successful
-            row = take("call")
+            row = measurement("call", method, seed, index + 1)
             point = row["point"]
             require(
                 all(type(row[k]) is int for k in ("id", "batch", "feedback"))
@@ -216,14 +241,14 @@ def reconstruct(task, events, meta):
     checks = {}
     for item in choices:
         method, seed = item["method"], item["seed"]
-        row = take("check")
+        row = measurement("check", method, seed, item["call_id"])
         require((row["method"], row["seed"]) == (method, seed), "Unexpected transfer")
         if not historical:
             verify_receipt(item, row)
         check_fit(task, row, len(train.y), len(check[1]))
         checks[method, seed] = row
     for name, params in task.controls().items():
-        row = take("calibration")
+        row = measurement("calibration", name)
         require(row["name"] == name, "Wrong calibration")
         check_eval(task, full, row, params)
         calibration[name] = row

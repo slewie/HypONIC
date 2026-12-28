@@ -78,10 +78,20 @@ def collect(task, emit):
     emit("split", split)
     controls = task.controls()
     choices = []
+
+    def begin(stage, method, params, seed=None, call_id=None):
+        if perf_counter() >= deadline:
+            raise TimeoutError("Pilot evaluation deadline")
+        emit(
+            "begin",
+            dict(stage=stage, method=method, seed=seed, call_id=call_id, params=params),
+        )
+
     for name, params in controls.items():
+        begin("control", name, params)
         emit(
             "control",
-            dict(name=name, **objectives.evaluate(task, train, params, deadline)),
+            dict(name=name, **objectives.evaluate(task, train, params, deadline, emit)),
         )
         choices.append(objectives.choice(task, name, None, None, params, train, check))
 
@@ -89,11 +99,19 @@ def collect(task, emit):
         if perf_counter() >= deadline:
             raise TimeoutError("Pilot search deadline")
         emit("start", dict(seed=seed, method=method))
+        index = 0
+
+        def measure(params):
+            nonlocal index
+            index += 1
+            begin("call", method, params, seed, index)
+            return objectives.evaluate(task, train, params, deadline, emit)
+
         run = search(
             task,
             method,
             seed,
-            lambda p: objectives.evaluate(task, train, p, deadline),
+            measure,
             record=lambda row: emit("call", row),
         )
         rows = run.pop("rows")
@@ -118,11 +136,19 @@ def collect(task, emit):
     # No check predictions until every choice for this task has been written.
     emit("frozen", choices)
     for frozen in choices:
-        emit("check", objectives.transfer(task, train, check, frozen, deadline))
+        begin(
+            "check",
+            frozen["method"],
+            frozen["params"],
+            frozen["seed"],
+            frozen["call_id"],
+        )
+        emit("check", objectives.transfer(task, train, check, frozen, deadline, emit))
     for name, params in controls.items():
+        begin("calibration", name, params)
         emit(
             "calibration",
-            dict(name=name, **objectives.evaluate(task, full, params, deadline)),
+            dict(name=name, **objectives.evaluate(task, full, params, deadline, emit)),
         )
     elapsed = perf_counter() - start
     if elapsed > PILOT_LIMIT:
@@ -139,6 +165,7 @@ def main(out):
         for task in TASKS:
             path = out / (task.name + ".jsonl")
             with path.open("x", encoding="utf-8", newline="\n") as journal:
+                counts = dict(begun=0, finished=0, failed=0, unknown=0)
 
                 def emit(event, data):
                     journal.write(
@@ -148,6 +175,14 @@ def main(out):
                         + "\n"
                     )
                     journal.flush()
+                    if event == "begin":
+                        counts["begun"] += 1
+                    elif event == "fit_start":
+                        counts["unknown"] += 1
+                    elif event == "fit_end":
+                        counts["unknown"] -= 1
+                        counts["finished"] += 1
+                        counts["failed"] += int(data["error"] is not None)
 
                 emit("environment", manifest)
                 started = perf_counter()
@@ -156,7 +191,11 @@ def main(out):
                 except BaseException as exc:
                     emit(
                         "aborted",
-                        dict(error=str(exc), seconds=perf_counter() - started),
+                        dict(
+                            error=type(exc).__name__ + ": " + str(exc),
+                            seconds=perf_counter() - started,
+                            **counts,
+                        ),
                     )
                     raise
     manifest["journals"] = {p.name: digest(p) for p in out.glob("*.jsonl")}

@@ -25,7 +25,7 @@ def test_measurement_deadline_leaves_partial_journal(tmp_path, monkeypatch):
 def test_freeze_precedes_checks(monkeypatch):
     events = []
 
-    def evaluate(task, data, params, deadline):
+    def evaluate(task, data, params, deadline, progress):
         return dict(params=params, score=sum(params.values()), folds=[])
 
     monkeypatch.setattr(pilot.objectives, "evaluate", evaluate)
