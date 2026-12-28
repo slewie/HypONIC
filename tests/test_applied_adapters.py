@@ -20,7 +20,7 @@ def test_equal_starts_direction_and_partial(method):
     rows = run["rows"]
     assert [r["id"] for r in rows] == list(range(1, 21))
     assert [r["feedback"] for r in rows] == [0] * 10 + [10] * 10
-    assert sum(r["adaptive"] for r in rows) == (0 if method == "Random" else 10)
+    assert sum(r["feedback_ready"] for r in rows) == (0 if method == "Random" else 10)
     assert run["winner"] == np.argmin([r["score"] for r in rows]) + 1
     np.testing.assert_allclose(
         [r["point"] for r in rows[:10]],
@@ -96,7 +96,24 @@ def test_tpe_failures_delay_feedback(monkeypatch):
         assert events[batch * 20 : batch * 20 + 20] == [("call", None)] * 10 + [
             ("tell", batch * 10 + i) for i in range(10)
         ]
-    assert [r["adaptive"] for r in rows] == [False] * 20 + [True] * 10
+    assert [r["feedback_ready"] for r in rows] == [False] * 20 + [True] * 10
+
+
+@pytest.mark.parametrize("task", TASKS)
+def test_real_second_batch_responds_to_feedback(task):
+    probe = a.feedback_probe(task)
+    assert probe["Random"] == probe["TPE with one FAIL"] == 0
+    assert all(probe[m] > 0 for m in METHODS if m != "Random")
+
+
+def test_feedback_blind_local_fails_probe(monkeypatch):
+    def repeat(initial, bounds, budget, call, key):
+        for i in range(budget):
+            call(initial[min(i, 9)])
+
+    monkeypatch.setattr(a, "_local", repeat)
+    with pytest.raises(ValueError, match="feedback for Local"):
+        a.feedback_probe(TASK)
 
 
 def test_bad_initial_draw_aborts_before_call(monkeypatch):

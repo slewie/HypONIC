@@ -159,7 +159,7 @@ def search(
             score is not None and not isfinite(score)
         ):
             raise ValueError("Invalid observation")
-        adaptive = (
+        ready = (
             method != "Random"
             and index >= BATCH
             and (method != "TPE" or feedback >= BATCH)
@@ -169,11 +169,11 @@ def search(
             batch=index // BATCH,
             point=np.asarray(x).tolist(),
             feedback=feedback,
-            adaptive=adaptive,
             seconds=end - before,
             elapsed=end - start,
             **observation,
         )
+        row["adaptive" if version == ARCHIVE else "feedback_ready"] = ready
         rows.append(row)
         if record is not None:
             record(row)
@@ -254,3 +254,45 @@ def search(
         winner=best["id"] if best else None,
         seconds=perf_counter() - start,
     )
+
+
+def feedback_probe(task):
+    """Reverse only the synthetic initial ranks and count changed proposals."""
+
+    def trace(method, direction, fail=False):
+        i = 0
+
+        def fake(params):
+            nonlocal i
+            i += 1
+            score = direction * i if i <= BATCH else i
+            if fail and i == 1:
+                score = None
+            return dict(params=params, score=score, folds=[])
+
+        run = search(task, method, 1515, fake, budget=2 * BATCH)
+        return [r["point"] for r in run["rows"]]
+
+    def changes(method, fail=False):
+        a, b = trace(method, 1, fail), trace(method, -1, fail)
+        if a[:BATCH] != b[:BATCH] or len(a) != 2 * BATCH or len(b) != 2 * BATCH:
+            raise ValueError("Invalid probe batches")
+        return sum(x != y for x, y in zip(a[BATCH:], b[BATCH:]))
+
+    changed = {m: changes(m) for m in METHODS}
+    changed["TPE with one FAIL"] = changes("TPE", True)
+    check_probe(changed)
+    return changed
+
+
+def check_probe(changed):
+    controls = {"Random", "TPE with one FAIL"}
+    if set(changed) != set(METHODS) | controls:
+        raise ValueError("Incomplete feedback probe")
+    for method, n in changed.items():
+        if (
+            type(n) is not int
+            or not 0 <= n <= BATCH
+            or (n == 0) != (method in controls)
+        ):
+            raise ValueError(f"Unexpected response to reversed feedback for {method}")

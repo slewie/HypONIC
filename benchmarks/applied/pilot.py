@@ -15,7 +15,7 @@ from threadpoolctl import threadpool_info
 from benchmarks.compare import single_worker
 
 from . import objectives
-from .adapters import search
+from .adapters import feedback_probe, search
 from .protocol import PILOT_LIMIT, TASKS, VERSION, schedule
 
 
@@ -76,6 +76,9 @@ def collect(task, emit):
     deadline = start + PILOT_LIMIT
     train, check, full, split = objectives.prepare(task)
     emit("split", split)
+    if perf_counter() >= deadline:
+        raise TimeoutError("Pilot setup deadline")
+    emit("feedback_probe", feedback_probe(task))
     controls = task.controls()
     choices = []
 

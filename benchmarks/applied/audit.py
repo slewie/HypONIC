@@ -10,7 +10,7 @@ import numpy as np
 
 from benchmarks.compare import single_worker
 
-from .adapters import population, search, stream
+from .adapters import check_probe, feedback_probe, population, search, stream
 from .objectives import choice, prepare, receipt_id, transfer
 from .pilot import digest, sources
 from .protocol import ARCHIVE, BATCH, BUDGET, PILOT_LIMIT, TASKS, VERSION, schedule
@@ -124,6 +124,10 @@ def reconstruct(task, events, meta):
         return row
 
     train, check, full, _ = prepare(task, expected=take("split"))
+    probe = None
+    if not historical:
+        probe = take("feedback_probe")
+        check_probe(probe)
     choices = []
     controls, calibration, runs = {}, {}, []
     for name, params in task.controls().items():
@@ -161,7 +165,8 @@ def reconstruct(task, events, meta):
                 and (method != "TPE" or feedback >= BATCH)
             )
             require(
-                row["feedback"] == feedback and row["adaptive"] is expected,
+                row["feedback"] == feedback
+                and row["adaptive" if historical else "feedback_ready"] is expected,
                 "Wrong feedback",
             )
             params = task.decode(point)
@@ -263,6 +268,7 @@ def reconstruct(task, events, meta):
     require(work <= elapsed, "Invalid elapsed time")
     return dict(
         version=meta["protocol"],
+        probe=probe,
         runs=runs,
         checks=checks,
         choices=choices,
@@ -330,6 +336,11 @@ if __name__ == "__main__":
         args = parser.parse_args()
         for task in TASKS:
             panel = read(task, args.root)
+            if panel["probe"] is not None:
+                require(
+                    feedback_probe(task) == panel["probe"],
+                    "Different feedback response",
+                )
             runs = panel["runs"]
             for run in runs:
                 replay(task, run)

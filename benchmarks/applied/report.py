@@ -73,6 +73,16 @@ def describe(task, data, lines, *, historical=False):
         ]
     )
     reasons = []
+    phase = "adaptive" if data["version"] == ARCHIVE else "feedback_ready"
+    if data["probe"] is not None:
+        lines.extend(
+            [
+                "Changed second-batch proposals after reversing synthetic start ranks "
+                + ", ".join(f"{m} {n}/{BATCH}" for m, n in data["probe"].items())
+                + ".",
+                "",
+            ]
+        )
     for panel in ("controls", "calibration"):
         for name, c in data[panel].items():
             if c["score"] is None:
@@ -88,11 +98,11 @@ def describe(task, data, lines, *, historical=False):
     if len({r["score"] for r in rows if r["score"] is not None}) < 2:
         reasons.append("No variation in loss")
     if any(
-        not any(r["adaptive"] for r in run["rows"])
+        not any(r[phase] for r in run["rows"])
         for run in runs
         if run["method"] != "Random"
     ):
-        reasons.append("No adaptive round in at least one search")
+        reasons.append("No feedback-ready round in at least one search")
 
     def metric(x):
         if x is None:
@@ -101,7 +111,9 @@ def describe(task, data, lines, *, historical=False):
 
     lines.extend(
         [
-            "| Method | CV loss | Transfer loss | Improved start | Post-start calls | Adaptive | Repeats | Search s, median [min, max] |",
+            "| Method | CV loss | Transfer loss | Improved start | Post-start calls | Adaptive | Repeats | Search s, median [min, max] |"
+            if historical
+            else "| Method | CV loss | Transfer loss | Improved start | Post-start calls | Feedback ready | Unique / repeats | Search s, median [min, max] |",
             "|---|---:|---:|---:|---:|---:|---:|---:|",
         ]
     )
@@ -126,10 +138,13 @@ def describe(task, data, lines, *, historical=False):
         times = [r["seconds"] for r in subset]
         improved = sum((r["winner"] or 0) > BATCH for r in subset)
         post = sum(len(r["rows"]) - BATCH for r in subset)
-        adaptive = sum(c["adaptive"] for r in subset for c in r["rows"])
+        ready = sum(c[phase] for r in subset for c in r["rows"])
         repeats = sum(
             len(r["rows"]) - len({tuple(c["params"].values()) for c in r["rows"]})
             for r in subset
+        )
+        counts = (
+            repeats if historical else f"{calls * len(subset) - repeats} / {repeats}"
         )
         label = (
             method
@@ -138,7 +153,7 @@ def describe(task, data, lines, *, historical=False):
         )
         lines.append(
             f"| {label} | {metric(median(scores) if scores else None)} | {metric(median(losses) if losses else None)} | {improved}/{len(subset)} | "
-            f"{post} | {adaptive} | {repeats} | {median(times):.3f} [{min(times):.3f}, {max(times):.3f}] |"
+            f"{post} | {ready} | {counts} | {median(times):.3f} [{min(times):.3f}, {max(times):.3f}] |"
         )
     if reasons:
         lines.extend(
@@ -206,6 +221,12 @@ def generate(root, out, *, reassess=False):
         "within each run. Positive paired gain favors the candidate.",
     ]
     samples = []
+    if not historical:
+        lines.append(
+            "Feedback ready counts calls made after the method's startup requirement. "
+            "Only the synthetic rank probe checks dependence on scores. "
+            "Unique and repeated counts include initialization, summed within runs."
+        )
     stops = []
     common = set(SIZES)
     for task in TASKS:
