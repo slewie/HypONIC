@@ -240,8 +240,9 @@ on these observations.
 
 The mean paired savings are 3.60% and 2.76%. Both miss the recorded
 minimum of about 8.10%. The rule also requires positive savings in every
-block and a mean above that minimum after omitting any one block. Pass
-`allow_switch=False` for this decision. The 36.947 s spent searching
+block and a mean above that minimum after omitting any one block.
+Both references must pass all three checks. Use their joint result
+for `allow_switch` in every block. Here it is `False`. The 36.947 s spent searching
 remains in the price of keeping the original.
 
 Setting the search price to zero while keeping every other observation

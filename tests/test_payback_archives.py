@@ -135,6 +135,68 @@ def test_retrieval_mean_totals_and_individual_thresholds():
         ]
 
 
+def restart_decision(primary, control, margin):
+    """Apply the acceptance rule once to both sets of paired savings."""
+
+    def passes(gains):
+        dropped = [mean(gains[:i] + gains[i + 1 :]) for i in range(len(gains))]
+        return min(gains) > 0 and mean(gains) > margin and min(dropped) > margin
+
+    return passes(primary) and passes(control)
+
+
+def test_one_control_cannot_authorize_a_switch():
+    from benchmarks.llama_cpp.payback import pricing
+
+    bill = Bill(unit="ms", search=10, switch=0)
+    margin = Fraction(81, 1000)
+    locked = dict(
+        choices={"local-calls": dict(choice=11, keep=False, cost=10)},
+        margin=float(margin),
+    )
+
+    def windows(rates):
+        return [
+            dict(
+                block=i,
+                result="ok",
+                cold_ms=0,
+                warm_ms=0,
+                stop_ms=0,
+                wave_ms=rate / 100,
+            )
+            for i, rate in enumerate(rates)
+        ]
+
+    def gains(rates):
+        return [Fraction(10 * r - 1010, 10 * r) for r in rates]
+
+    for primary, control, expected in [
+        ([120] * 6, [105] * 6, False),  # Only the primary comparison passes.
+        ([105] * 6, [120] * 6, False),
+        (
+            [120] * 6,
+            [109] * 5 + [140],
+            False,
+        ),  # Mean clears the margin until one block is dropped.
+        ([120] * 6, [125] * 6, True),
+    ]:
+        allowed = restart_decision(gains(primary), gains(control), margin)
+        by = {
+            "primary": windows(primary),
+            "control": windows(control),
+            "id-11": windows([100] * 6),
+            "id-10": windows([130] * 6),
+        }
+        plan = pricing.evaluate(locked, by)["local-calls"]
+        assert allowed == plan["switch"] == expected
+        row = project(
+            bill, Check(primary[0], "ms"), Check(100, "ms"), 10, allow_switch=allowed
+        )
+        assert row.deploy < row.skip
+        assert row.action == ("switch" if expected else "keep")
+
+
 def test_restart_windows_preserve_unprofitable_blocks_and_acceptance_rule():
     root = DATA / "llama_cpp/payback/data"
 
@@ -166,18 +228,26 @@ def test_restart_windows_preserve_unprofitable_blocks_and_acceptance_rule():
     }
     margin = Fraction(str(search["margin"]))
     assert len(windows) == 30
+    pairs = {
+        label: [(windows[b, label], windows[b, "id-11"]) for b in range(6)]
+        for label in ("primary", "control")
+    }
+    savings = {
+        label: [Fraction(10 * (a - b) - paid, 10 * a) for a, b in group]
+        for label, group in pairs.items()
+    }
+    allowed = restart_decision(savings["primary"], savings["control"], margin)
+    assert not allowed
     for label, percent in (("primary", 3.60), ("control", 2.76)):
-        pairs = [(windows[b, label], windows[b, "id-11"]) for b in range(6)]
-        ratios = [Fraction(10 * (a - b) - paid, 10 * a) for a, b in pairs]
+        ratios = savings[label]
         dropped = [mean(ratios[:i] + ratios[i + 1 :]) for i in range(6)]
         assert round(float(mean(ratios) * 100), 2) == percent
         assert 0 < mean(ratios) < margin and min(dropped) < margin
         # A finite threshold can still exceed the ten observed windows.
         assert sum(r <= 0 for r in ratios) == (2 if label == "primary" else 3)
-        allowed = min(ratios) > 0 and mean(ratios) > margin and min(dropped) > margin
         rows = [
             project(bill, Check(a, "ns"), Check(b, "ns"), 10, allow_switch=allowed)
-            for a, b in pairs
+            for a, b in pairs[label]
         ]
         expected = (
             [None, 20, 4, 4, 3, 3] if label == "primary" else [None, 3, 3, 12, 11, 3]
