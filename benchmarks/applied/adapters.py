@@ -9,7 +9,7 @@ from scipy.optimize import differential_evolution
 
 import hyponic as hp
 
-from .protocol import BATCH, BUDGET, METHODS
+from .protocol import ARCHIVE, VERSION, BATCH, BUDGET, METHODS
 
 
 def population(task, seed, shift):
@@ -36,7 +36,7 @@ class NoStart(Exception):
     """The entire initial population failed."""
 
 
-def _local(initial, bounds, budget, call):
+def _local_v1(initial, bounds, budget, call):
     center = initial[0]
     best = inf
     radius = 0.5
@@ -57,6 +57,40 @@ def _local(initial, bounds, budget, call):
             center, best = points[i].copy(), scores[i]
         else:
             radius /= 2
+
+
+def _local(initial, bounds, budget, call, key):
+    """Continue an unfinished coordinate sweep when the center stays put."""
+    seen = {key(x) for x in initial}
+    scores = [call(x) for x in initial]
+    best = min(scores)
+    center = initial[scores.index(best)]
+    dim = len(center)
+    cursor = first_axis = 0
+    for start in range(BATCH, budget, BATCH):
+        points = []
+        while len(points) < min(BATCH, budget - start):
+            sweep, slot = divmod(cursor, 2 * dim)
+            # Refill with intermediate scales before further halvings round
+            # to the center, e.g. on a long plateau at a corner of the box.
+            grid, level = divmod(sweep, 40)
+            if grid > budget:
+                raise ValueError("No unused local coordinates")
+            step = 0.5 ** (level + 1) / (2 * grid + 1)
+            x = center.copy()
+            axis = (first_axis + slot // 2) % dim
+            x[axis] = np.clip(x[axis] + (step if slot % 2 == 0 else -step), *bounds)
+            cursor += 1
+            token = key(x)
+            if token not in seen:
+                seen.add(token)
+                points.append(x)
+        scores = [call(x) for x in points]
+        if min(scores) < best:
+            best = min(scores)
+            center = points[scores.index(best)]
+            first_axis = (first_axis + 1) % dim
+            cursor = 0
 
 
 def _tpe(initial, bounds, budget, call, seed):
@@ -80,10 +114,22 @@ def _tpe(initial, bounds, budget, call, seed):
                 study.tell(trial, state=optuna.trial.TrialState.FAIL)
 
 
-def search(task, method, seed, evaluate, *, budget=BUDGET, shift=0, record=None):
+def search(
+    task,
+    method,
+    seed,
+    evaluate,
+    *,
+    budget=BUDGET,
+    shift=0,
+    record=None,
+    version=VERSION,
+):
     """evaluate(params) returns a score (None on failure) and fold receipts."""
     if type(budget) is not int or budget < BATCH or (method == "DE" and budget % BATCH):
         raise ValueError("Unsupported budget")
+    if version not in (ARCHIVE, VERSION):
+        raise ValueError("Unknown version")
     start = perf_counter()
     tail = stream(seed, method)
     initial = population(task, seed, shift)
@@ -140,8 +186,16 @@ def search(task, method, seed, evaluate, *, budget=BUDGET, shift=0, record=None)
         return inf if score is None else score
 
     try:
-        if method == "Local":
-            _local(initial, bounds, budget, call)
+        if method == "Local" and version == ARCHIVE:
+            _local_v1(initial, bounds, budget, call)
+        elif method == "Local":
+            _local(
+                initial,
+                bounds,
+                budget,
+                call,
+                lambda x: tuple(task.decode(x, shift).values()),
+            )
         elif method == "TPE":
             _tpe(initial, bounds, budget, call, tail)
         elif method == "DE":

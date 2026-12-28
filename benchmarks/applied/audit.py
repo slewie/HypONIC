@@ -310,7 +310,9 @@ def replay(task, run):
         require(params == row["params"], "Different physical proposal")
         return dict(params=params, score=row["score"], folds=row["folds"])
 
-    result = search(task, run["method"], run["seed"], recorded)
+    result = search(
+        task, run["method"], run["seed"], recorded, version=run.get("version", VERSION)
+    )
     require(not pending and result["winner"] == run["winner"], "Different replay")
     for actual, expected in zip(result["rows"], run["rows"]):
         require(actual["point"] == expected["point"], "Different coordinates")

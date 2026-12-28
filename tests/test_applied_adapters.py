@@ -51,7 +51,7 @@ def test_no_start_and_repeats(method):
     else:
         assert len(run["rows"]) == 60
     if method == "Local":
-        assert len({tuple(r["point"]) for r in run["rows"]}) < 60
+        assert len({tuple(r["point"]) for r in run["rows"]}) == 60
 
 
 @pytest.mark.parametrize("cls", [hp.ACO, hp.GWO, hp.Random])
