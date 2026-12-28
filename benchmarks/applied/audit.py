@@ -11,7 +11,7 @@ import numpy as np
 from benchmarks.compare import single_worker
 
 from .adapters import population, search, stream
-from .objectives import prepare
+from .objectives import choice, prepare, receipt_id, transfer
 from .pilot import digest, sources
 from .protocol import ARCHIVE, BATCH, BUDGET, PILOT_LIMIT, TASKS, VERSION, schedule
 
@@ -30,6 +30,7 @@ def duration(x):
 
 
 def check_fit(task, row, train, valid):
+    require(type(row["train"]) is int and type(row["n"]) is int, "Invalid fit counts")
     require(row["train"] == train and row["n"] == valid, "Wrong fit split")
     duration(row["seconds"])
     total = row["total"]
@@ -95,6 +96,8 @@ def reconstruct(task, events, meta):
         return row
 
     require(take("environment") == meta, "Environment mismatch")
+    require(meta["protocol"] in (ARCHIVE, VERSION), "Unknown protocol")
+    historical = meta["protocol"] == ARCHIVE
     train, check, full, _ = prepare(task, expected=take("split"))
     choices = []
     controls, calibration, runs = {}, {}, []
@@ -102,12 +105,16 @@ def reconstruct(task, events, meta):
         row = take("control")
         require(row["name"] == name, "Wrong control")
         check_eval(task, train, row, params)
-        choices.append([name, None, params])
+        choices.append(choice(task, name, None, None, params, train, check))
         controls[name] = row
 
     starts = {}
     for seed, method in schedule(task, version=meta["protocol"]):
-        require(take("start") == dict(method=method, seed=seed), "Unpaired run")
+        start = take("start")
+        require(
+            type(start["seed"]) is int and start == dict(method=method, seed=seed),
+            "Unpaired run",
+        )
         initial = population(task, seed, 0)
         rows = []
         previous = 0
@@ -118,7 +125,9 @@ def reconstruct(task, events, meta):
             row = take("call")
             point = row["point"]
             require(
-                row["id"] == index + 1 and row["batch"] == index // BATCH,
+                all(type(row[k]) is int for k in ("id", "batch", "feedback"))
+                and row["id"] == index + 1
+                and row["batch"] == index // BATCH,
                 "Wrong call order",
             )
             expected = (
@@ -179,7 +188,9 @@ def reconstruct(task, events, meta):
             else ("complete" if len(rows) == BUDGET else "converged")
         )
         require(
-            run["seed"] == seed
+            all(type(run[k]) is int for k in ("seed", "tail", "budget"))
+            and (run["winner"] is None or type(run["winner"]) is int)
+            and run["seed"] == seed
             and run["method"] == method
             and run["tail"] == stream(seed, method)
             and run["shift"] == 0
@@ -190,14 +201,25 @@ def reconstruct(task, events, meta):
         require(run["winner"] == (best["id"] if best else None), "Wrong winner")
         require(duration(run["seconds"]) >= previous, "Incomplete timing")
         if best:
-            choices.append([method, seed, best["params"]])
+            choices.append(
+                choice(task, method, seed, best["id"], best["params"], train, check)
+            )
         runs.append(dict(**run, rows=rows, best=best, version=meta["protocol"]))
 
-    require(take("frozen") == choices, "Different frozen choices")
+    frozen = take("frozen")
+    expected = (
+        [[c["method"], c["seed"], c["params"]] for c in choices]
+        if historical
+        else choices
+    )
+    require(receipt_id(frozen) == receipt_id(expected), "Different frozen choices")
     checks = {}
-    for method, seed, _ in choices:
+    for item in choices:
+        method, seed = item["method"], item["seed"]
         row = take("check")
         require((row["method"], row["seed"]) == (method, seed), "Unexpected transfer")
+        if not historical:
+            verify_receipt(item, row)
         check_fit(task, row, len(train.y), len(check[1]))
         checks[method, seed] = row
     for name, params in task.controls().items():
@@ -218,11 +240,39 @@ def reconstruct(task, events, meta):
         version=meta["protocol"],
         runs=runs,
         checks=checks,
+        choices=choices,
         controls=controls,
         calibration=calibration,
         elapsed=elapsed,
         ratio=len(full.y) / len(train.y),
     )
+
+
+def verify_receipt(item, row):
+    require(
+        item.keys() <= row.keys()
+        and receipt_id({k: row[k] for k in item}) == receipt_id(item),
+        "Refit does not match frozen choice",
+    )
+    require(
+        row.get("receipt")
+        == receipt_id({k: v for k, v in row.items() if k != "receipt"}),
+        "Changed transfer result",
+    )
+
+
+def verify_transfers(task, panel):
+    train, check, _, _ = prepare(task)
+    for item in panel["choices"]:
+        actual = transfer(task, train, check, item)
+        expected = panel["checks"][item["method"], item["seed"]]
+        require(
+            actual["error"] is None
+            and expected["error"] is None
+            and isclose(actual["total"], expected["total"], rel_tol=1e-13),
+            f"Refit mismatch for {item['method']} seed {item['seed']}",
+        )
+    return len(panel["choices"])
 
 
 def replay(task, run):
@@ -244,10 +294,18 @@ def replay(task, run):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
+    parser.add_argument(
+        "--refit",
+        action="store_true",
+        help="Recheck frozen choices on the pilot transfer split",
+    )
     with single_worker():
-        root = parser.parse_args().root
+        args = parser.parse_args()
         for task in TASKS:
-            runs = read(task, root)["runs"]
+            panel = read(task, args.root)
+            runs = panel["runs"]
             for run in runs:
                 replay(task, run)
             print(task.name, len(runs), "trajectories verified")
+            if args.refit:
+                print(task.name, verify_transfers(task, panel), "pilot refits verified")

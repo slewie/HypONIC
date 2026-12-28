@@ -1,5 +1,6 @@
 """Training-only cross-validation and a disjoint pilot transfer check."""
 
+import json
 from dataclasses import dataclass
 from hashlib import sha256
 from time import perf_counter
@@ -142,3 +143,46 @@ def evaluate(task, data, params, deadline=float("inf")):
 
 def refit(task, data, params, check, deadline=float("inf")):
     return fit(task, params, data.x, data.y, *check, deadline)
+
+
+def partition_id(*arrays):
+    digest = sha256()
+    for array in arrays:
+        digest.update(str((array.dtype.str, array.shape)).encode())
+        digest.update(array.tobytes())
+    return digest.hexdigest()
+
+
+def choice(task, method, seed, call_id, params, train, check):
+    return dict(
+        task=task.name,
+        method=method,
+        seed=seed,
+        call_id=call_id,
+        params=dict(params),
+        train_id=partition_id(train.x, train.y),
+        check_id=partition_id(*check),
+    )
+
+
+def receipt_id(row):
+    encoded = json.dumps(row, sort_keys=True, allow_nan=False, separators=(",", ":"))
+    return sha256(encoded.encode()).hexdigest()
+
+
+def transfer(task, train, check, frozen, deadline=float("inf")):
+    """Keep the fitted inputs and the observed outcome together at the producer."""
+    inputs = choice(
+        task,
+        frozen["method"],
+        frozen["seed"],
+        frozen["call_id"],
+        frozen["params"],
+        train,
+        check,
+    )
+    if inputs != frozen:
+        raise ValueError("Mismatched refit inputs")
+    result = refit(task, train, inputs["params"], check, deadline)
+    row = dict(**inputs, **result)
+    return dict(**row, receipt=receipt_id(row))

@@ -83,7 +83,7 @@ def collect(task, emit):
             "control",
             dict(name=name, **objectives.evaluate(task, train, params, deadline)),
         )
-        choices.append((name, None, params))
+        choices.append(objectives.choice(task, name, None, None, params, train, check))
 
     for seed, method in schedule(task):
         if perf_counter() >= deadline:
@@ -99,7 +99,12 @@ def collect(task, emit):
         rows = run.pop("rows")
         emit("end", run)
         if run["winner"] is not None:
-            choices.append((method, seed, rows[run["winner"] - 1]["params"]))
+            chosen = rows[run["winner"] - 1]
+            choices.append(
+                objectives.choice(
+                    task, method, seed, chosen["id"], chosen["params"], train, check
+                )
+            )
         print(
             task.name,
             seed,
@@ -112,9 +117,8 @@ def collect(task, emit):
 
     # No check predictions until every choice for this task has been written.
     emit("frozen", choices)
-    for name, seed, params in choices:
-        result = objectives.refit(task, train, params, check, deadline)
-        emit("check", dict(method=name, seed=seed, **result))
+    for frozen in choices:
+        emit("check", objectives.transfer(task, train, check, frozen, deadline))
     for name, params in controls.items():
         emit(
             "calibration",
