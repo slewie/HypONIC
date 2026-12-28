@@ -4,7 +4,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-VERSION = "applied-v1"
+ARCHIVE = "applied-v1"
+VERSION = "applied-v2"
 BATCH = 10
 BUDGET = 60
 METHODS = ("ACO", "GWO", "Random", "Local", "TPE", "DE")
@@ -49,11 +50,15 @@ TASKS = (
 )
 
 
-def schedule(task, n=6, *, pilot=True):
+def schedule(task, n=6, *, pilot=True, version=VERSION):
     """Latin squares with reproducible row order, reversed in alternate blocks."""
     if n not in ((6,) if pilot else SIZES):
         raise ValueError("Unexpected number of starts")
+    if version not in (ARCHIVE, VERSION):
+        raise ValueError("Unknown protocol")
     base = task.seed * 100 + (0 if pilot else 1000)
+    if version == VERSION:
+        base += 2000
     rng = np.random.default_rng(base + 500)
     for block in range(n // 6):
         order = list(rng.permutation(len(METHODS)))

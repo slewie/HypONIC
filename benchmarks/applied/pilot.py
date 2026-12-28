@@ -25,7 +25,16 @@ def digest(path):
 
 def sources():
     base = Path(__file__).parent
-    names = ("protocol.py", "README.md", "objectives.py", "adapters.py", "pilot.py")
+    names = (
+        "protocol.py",
+        "README.md",
+        "V2.md",
+        "objectives.py",
+        "adapters.py",
+        "pilot.py",
+        "sensitivity.py",
+        "report.py",
+    )
     return {
         name: sha256((base / name).read_text(encoding="utf-8").encode()).hexdigest()
         for name in names
@@ -118,6 +127,8 @@ def collect(task, emit):
 
 
 def main(out):
+    if out.resolve() == Path(__file__).with_name("data").resolve():
+        raise FileExistsError("Reserved v1 pilot directory")
     out.mkdir(parents=True, exist_ok=False)
     with single_worker():
         manifest = environment()

@@ -1,5 +1,9 @@
 # Reproducing the development pilot
 
+This page records **v1**. See [v2 and the revised decision rule](V2.md).
+Check out 86ab6f9 to repeat the original measurement with training. The
+current pilot driver collects v2 only. The archived reports still replay.
+
 [Decision and cost tables](data/results.md) · [Frozen protocol](README.md) ·
 [Environment and checksums](data/environment.json) · [Sensitivity table](data/sensitivity.csv)
 

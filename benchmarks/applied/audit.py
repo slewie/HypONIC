@@ -13,7 +13,10 @@ from benchmarks.compare import single_worker
 from .adapters import population, search, stream
 from .objectives import prepare
 from .pilot import digest, sources
-from .protocol import BATCH, BUDGET, PILOT_LIMIT, TASKS, VERSION, schedule
+from .protocol import ARCHIVE, BATCH, BUDGET, PILOT_LIMIT, TASKS, VERSION, schedule
+
+# The v1 manifest includes the original measurement source and journal hashes.
+V1_MANIFEST = "29f16b62191f36a801f44a5c63b7a225f0c49dc103a7d097969bb01d7d277f4a"
 
 
 def require(condition, why):
@@ -70,10 +73,13 @@ def read(task, root):
     meta = json.loads((root / "environment.json").read_text(encoding="utf-8"))
     path = root / (task.name + ".jsonl")
     hashes = meta.pop("journals")
-    require(
-        meta["protocol"] == VERSION and meta["files"] == sources(),
-        "Different measurement code",
-    )
+    if meta["protocol"] == ARCHIVE:
+        require(digest(root / "environment.json") == V1_MANIFEST, "Unknown v1 archive")
+    else:
+        require(
+            meta["protocol"] == VERSION and meta["files"] == sources(),
+            "Different measurement code",
+        )
     require(hashes[path.name] == digest(path), "Changed journal")
     with path.open(encoding="utf-8") as file:
         events = [json.loads(line) for line in file]
@@ -100,7 +106,7 @@ def reconstruct(task, events, meta):
         controls[name] = row
 
     starts = {}
-    for seed, method in schedule(task):
+    for seed, method in schedule(task, version=meta["protocol"]):
         require(take("start") == dict(method=method, seed=seed), "Unpaired run")
         initial = population(task, seed, 0)
         rows = []
@@ -185,7 +191,7 @@ def reconstruct(task, events, meta):
         require(duration(run["seconds"]) >= previous, "Incomplete timing")
         if best:
             choices.append([method, seed, best["params"]])
-        runs.append(dict(**run, rows=rows, best=best))
+        runs.append(dict(**run, rows=rows, best=best, version=meta["protocol"]))
 
     require(take("frozen") == choices, "Different frozen choices")
     checks = {}
@@ -209,6 +215,7 @@ def reconstruct(task, events, meta):
     )
     require(work <= elapsed, "Invalid elapsed time")
     return dict(
+        version=meta["protocol"],
         runs=runs,
         checks=checks,
         controls=controls,

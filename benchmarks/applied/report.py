@@ -7,6 +7,7 @@ from statistics import mean, median
 
 from .audit import read
 from .protocol import (
+    ARCHIVE,
     BATCH,
     BUDGET,
     CANDIDATES,
@@ -16,7 +17,7 @@ from .protocol import (
     SIZES,
     TASKS,
 )
-from .sensitivity import eligible, scenarios
+from .sensitivity import eligible, scenarios, practical_scenarios, practical_sizes
 
 
 def seconds(controls):
@@ -46,7 +47,7 @@ def estimate(data, n):
     )
 
 
-def describe(task, data, lines):
+def describe(task, data, lines, *, historical=False):
     runs, checks = data["runs"], data["checks"]
     rows = [r for run in runs for r in run["rows"]]
     folds = [f for r in rows for f in r["folds"]]
@@ -124,31 +125,55 @@ def describe(task, data, lines):
     lines.extend(
         [
             "",
-            "| Candidate | Transfer W/T/L vs TPE | Median paired gain | Pilot SD used | Eligible N |",
+            "| Candidate | Transfer W/T/L vs TPE | Median paired gain | Pilot SD used | Eligible N |"
+            if historical
+            else "| Candidate | Transfer W/T/L vs TPE | Median paired gain | Ties | Eligible N |",
             "|---|---:|---:|---:|---|",
         ]
     )
     simulations = []
     for method in CANDIDATES:
-        gains = [
-            checks["TPE", r["seed"]]["loss"] - checks[method, r["seed"]]["loss"]
-            for r in runs
-            if r["method"] == method
-        ]
+        gains = []
+        for r in runs:
+            if r["method"] != method:
+                continue
+            base, candidate = checks["TPE", r["seed"]], checks[method, r["seed"]]
+            if not historical and task.name == "digits":
+                gains.append((base["total"] - candidate["total"]) / base["n"])
+            else:
+                gains.append(base["loss"] - candidate["loss"])
         wins, losses = sum(x > 0 for x in gains), sum(x < 0 for x in gains)
-        samples = list(scenarios(task, method, gains))
+        samples = list(
+            (scenarios if historical else practical_scenarios)(task, method, gains)
+        )
         simulations.extend(samples)
-        sizes = ", ".join(map(str, sorted(eligible(samples)))) or "none"
+        sizes = (
+            ", ".join(
+                map(str, sorted((eligible if historical else practical_sizes)(samples)))
+            )
+            or "none"
+        )
+        diagnostic = (
+            metric(samples[0]["sd"]) if historical else f"{samples[0]['ties']:.1%}"
+        )
         lines.append(
             f"| {method} | {wins}/{gains.count(0)}/{losses} | {metric(median(gains))} | "
-            f"{metric(samples[0]['sd'])} | {sizes} |"
+            f"{diagnostic} | {sizes} |"
         )
     return reasons, simulations
 
 
-def generate(root, out):
+def generate(root, out, *, reassess=False):
+    if out.resolve() == Path(__file__).with_name("data").resolve():
+        raise ValueError("Choose a new output directory outside the v1 archive")
+    panels = {task.name: read(task, root) for task in TASKS}
+    versions = {p["version"] for p in panels.values()}
+    if len(versions) != 1:
+        raise ValueError("Mixed pilot versions")
+    version = versions.pop()
+    historical = version == ARCHIVE and not reassess
     lines = [
-        "# Development pilot · applied-v1",
+        f"# Development pilot · {version}" + ("" if historical else " · v2 analysis"),
         "",
         "Six paired starts per task. The transfer column uses a separate slice of development "
         "data. Final test data remain reserved. Losses are medians across starts, except for "
@@ -157,16 +182,52 @@ def generate(root, out):
         "repeats. Repeats count exact physical configurations "
         "within each run. Positive paired gain favors the candidate.",
     ]
-    panels = {task.name: read(task, root) for task in TASKS}
     samples = []
     stops = []
     common = set(SIZES)
     for task in TASKS:
-        reasons, rows = describe(task, panels[task.name], lines)
+        reasons, rows = describe(task, panels[task.name], lines, historical=historical)
         samples.extend(rows)
         stops.extend(f"{task.name} — {r}" for r in reasons)
         for method in CANDIDATES:
-            common &= eligible([r for r in rows if r["method"] == method])
+            if not rows:
+                common.clear()
+            else:
+                common &= (eligible if historical else practical_sizes)(
+                    [r for r in rows if r["method"] == method]
+                )
+    if historical:
+        historical_table(samples, lines)
+    else:
+        practical_table(samples, lines)
+    return finish(panels, common, stops, samples, lines, out, historical)
+
+
+def practical_table(samples, lines):
+    lines.extend(
+        [
+            "",
+            "## Probability of confirming a practical median gain",
+            "",
+            "Assume 75% wins among non-ties. In the optimistic scenario every win is "
+            "worth twice the threshold. Joint success requires sign rejection and "
+            "a median lower bound strictly above the threshold. The minimum joint "
+            "probability is 80% with pilot ties and with no ties. Both negative "
+            "controls require at least 95% withholding. Other recommendation "
+            "conditions can only reduce the chance of success.",
+            "",
+            "| Task | Candidate | N | Scenario | Ties | Sign rejection | Joint success | Withhold |",
+            "|---|---|---:|---|---:|---:|---:|---:|",
+        ]
+    )
+    for r in samples:
+        lines.append(
+            f"| {r['task']} | {r['method']} | {r['n']} | {r['case']} | "
+            f"{r['ties']:.1%} | {r['sign']:.2%} | {r['useful']:.5g} | {r['withhold']:.5g} |"
+        )
+
+
+def historical_table(samples, lines):
     lines.extend(
         [
             "",
@@ -196,6 +257,9 @@ def generate(root, out):
             f"| {r['task']} | {r['method']} | {r['n']} | {r['exact']:.2%} | "
             f"{r['reject']:.2%} | {r['precise']:.2%} | {null['reject']:.2%} |"
         )
+
+
+def finish(panels, common, stops, samples, lines, out, historical):
     lines.extend(
         [
             "",
@@ -221,6 +285,8 @@ def generate(root, out):
     if not common:
         stops.append(
             "No common sample size met the sensitivity, precision and time limits"
+            if historical
+            else "No common size passed the practical median and time requirements"
         )
     if stops:
         verdict = "**Stop before the main study.** " + ". ".join(stops) + "."
@@ -230,8 +296,12 @@ def generate(root, out):
     lines.extend(
         [
             "",
-            "[Protocol](../README.md) · [Reproduction](../PILOT.md) · [Sensitivity scenarios](sensitivity.csv) · "
-            "[Measurement environment](environment.json)",
+            (
+                "[Protocol](../README.md) · [Reproduction](../PILOT.md) · [Sensitivity scenarios](sensitivity.csv) · "
+                "[Measurement environment](environment.json)"
+            )
+            if historical
+            else "[Joint scenarios](sensitivity.csv)",
             "",
         ]
     )
@@ -249,5 +319,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("out", type=Path)
+    parser.add_argument(
+        "--reassess",
+        action="store_true",
+        help="Apply v2 analysis to archived pilot observations",
+    )
     args = parser.parse_args()
-    print(generate(args.root, args.out))
+    print(generate(args.root, args.out, reassess=args.reassess))
