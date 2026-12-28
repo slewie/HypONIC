@@ -1,5 +1,7 @@
 # M15.5 · Scaling and reuse
 
+[Results and limitations](RESULTS.md) · [All comparisons](data/comparisons.csv)
+
 Frozen exploratory design, separate from [M15](../applied/README.md).
 No model fitting or access to the applied test sets. This measures optimization
 error under an evaluation cap. It cannot establish generalization or speed.
@@ -58,3 +60,29 @@ matching starts and budgets, and projected wall time under 20 minutes on
 eight single-threaded workers (320 blocks at the slower pilot time, divided
 by eight with 2x allowance). Abort on an invalid run. No optional stopping
 on effect size or adding pairs. The applied M15 series stays deferred.
+
+## Reproduction
+
+From the repository root with the test dependencies installed, regenerate
+the CSV from the committed summaries or collect a fresh study in an empty
+directory.
+
+```sh
+python -m benchmarks.scaling.report --out check.csv
+python -m benchmarks.scaling.run pilot --out scratch
+python -m benchmarks.scaling.run study --out scratch
+python -m benchmarks.scaling.report --data scratch --out fresh.csv
+```
+
+The [pilot](data/pilot.json.gz) and [study](data/study.json.gz) store
+gzipped JSON with environment, timings, ordered block IDs and records per
+method and budget. Each record includes the winner, zero-based best index,
+call and distinct-point counts, SHA-256 of the start and SHA-256 of the
+ordered points with scores appended (row-major little-endian float64).
+The ordinary report checks the design, starts and winner scores. Add
+`--replay` to the report command for a serial replay of every trace.
+Bitwise reproduction depends on the platform and library versions.
+The archived run used Windows, Python 3.13.13, NumPy 2.5.5 and Optuna 5.1.0.
+Both pilot blocks and all 11,840 study records matched on a second run
+in that environment, excluding timing. The initial design is at 36e5683
+and the runner at 431ae36.
