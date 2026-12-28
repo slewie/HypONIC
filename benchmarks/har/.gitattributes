@@ -1,0 +1,3 @@
+data/*.json text eol=lf
+data/*.sha256 text eol=lf
+data/*.gz binary

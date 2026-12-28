@@ -5,6 +5,7 @@ from benchmarks.har.model import DEV, GROUPS, TRANSFER, Fold, Sample
 from benchmarks.har.search import METHODS, run, population, schedule
 from benchmarks.compare import single_worker
 from benchmarks.har.pilot import freeze, load, pilot
+from benchmarks.har.report import DATA, audit, decide, read, report
 
 pytestmark = pytest.mark.integration
 
@@ -107,3 +108,44 @@ def test_pilot_rejects_unverified_data_and_preserves_partial_log(tmp_path):
     assert not (path / "transfer.json").exists()
     with pytest.raises(FileExistsError):
         pilot(archive, path)
+
+
+def test_archived_report_and_decision():
+    package, log, result = read(DATA)
+    generated = report(package, log, result)
+    assert generated == (DATA / "measurements.md").read_text(encoding="utf-8")
+    assert generated.count("Joint successes 4/6") == 2
+    assert generated.count("· Stop") == 2
+    center = result["checks"]["Center"]["loss"]
+    assert all(r["loss"] > center for k, r in result["checks"].items() if k != "Center")
+
+
+def test_bad_start_and_bad_transfer_are_rejected():
+    package, log, result = read(DATA)
+    first = package["runs"][4]["first"]
+    log[first]["x"][0] = 0.5
+    with pytest.raises(ValueError, match="initial points"):
+        audit(package, log, result)
+    log[first]["x"][0] = 0.0
+    result["checks"]["Center"]["index"] += 1
+    with pytest.raises(ValueError, match="transfer point"):
+        audit(package, log, result)
+
+
+def test_gate_requires_paired_utility_and_strict_thresholds():
+    unit = np.ones(6)
+
+    def gate(high, tpe, dominated=False, axes=True, gap=-0.5):
+        return decide(unit, high, unit, tpe, 1.0, 1.0, gap, dominated, axes)[-1]
+
+    high = np.array([0.95] * 4 + [1.0] * 2)
+    assert gate(high, unit)
+    assert not gate(high, unit, dominated=True)
+    assert not gate(high, unit, axes=False)
+    assert not gate(high, unit, gap=-0.51)
+    assert not gate(unit, unit * 1.1)
+    assert not gate(unit * 0.96, np.array([1.0] * 3 + [0.95] * 3))
+    # G(50) exactly 1% at center loss 100 is a failure.
+    assert not decide(3 * unit, unit, 3 * unit, 2 * unit, 100.0, 3.0, 0.0, False, True)[
+        -1
+    ]

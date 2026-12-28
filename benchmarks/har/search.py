@@ -1,5 +1,6 @@
 """Matched initial populations, serial batched search and separate controls."""
 
+from math import fsum
 from time import perf_counter
 
 import numpy as np
@@ -106,7 +107,7 @@ def run(method, d, pair, folds, log):
                 grad += delta / len(folds)
             require(np.isfinite(result), "Nonfinite objective")
             row["folds"].append(result)
-        score = sum(row["folds"]) / len(folds)
+        score = fsum(row["folds"]) / len(folds)
         if derivative:
             require(np.isfinite(grad).all(), "Nonfinite gradient")
             row["grad"] = grad.tolist()
@@ -143,7 +144,7 @@ def run(method, d, pair, folds, log):
         require(
             points.tobytes() == population(pair, d).tobytes(), "Initial points differ"
         )
-    losses = [sum(r["folds"]) / len(folds) for r in rows]
+    losses = [fsum(r["folds"]) / len(folds) for r in rows]
     if reported is not None:
         require(reported == min(losses), "Returned score mismatch")
     best = int(np.argmin(losses))

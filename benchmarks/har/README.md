@@ -1,5 +1,7 @@
 # HAR pilot · frozen design
 
+[Pilot decision and reproduction](RESULTS.md) · [Measured values](data/measurements.md)
+
 Test whether the advantage of ACO or GWO over batched multivariate TPE
 increases from 10 to 50 tunable penalties on the same task. This is a
 screen for further work, with six paired starts on one development split.
