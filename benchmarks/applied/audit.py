@@ -1,0 +1,246 @@
+"""Check pilot receipts and reconstruct frozen decisions without model fits."""
+
+import argparse
+import json
+from collections import deque
+from math import isclose, isfinite, sqrt
+from pathlib import Path
+
+import numpy as np
+
+from benchmarks.compare import single_worker
+
+from .adapters import population, search, stream
+from .objectives import prepare
+from .pilot import digest, sources
+from .protocol import BATCH, BUDGET, PILOT_LIMIT, TASKS, VERSION, schedule
+
+
+def require(condition, why):
+    if not condition:
+        raise ValueError(why)
+
+
+def duration(x):
+    require(type(x) in (float, int) and isfinite(x) and x >= 0, "Invalid duration")
+    return x
+
+
+def check_fit(task, row, train, valid):
+    require(row["train"] == train and row["n"] == valid, "Wrong fit split")
+    duration(row["seconds"])
+    total = row["total"]
+    if row["error"] is not None:
+        require(
+            bool(row["error"]) and row["loss"] is None and total is None,
+            "Invalid failure",
+        )
+        return
+    require(
+        type(total) in (int, float) and isfinite(total) and total >= 0, "Invalid total"
+    )
+    if task.name == "digits":
+        require(type(total) is int and total <= valid, "Invalid error count")
+        expected = total / valid
+    else:
+        expected = sqrt(total / valid)
+    require(isclose(expected, row["loss"], rel_tol=1e-14), "Invalid fold loss")
+
+
+def check_eval(task, data, row, params):
+    require(row["params"] == params, "Changed parameters")
+    folds = row["folds"]
+    require(1 <= len(folds) <= len(data.folds), "Unexpected fit count")
+    for i, fold in enumerate(folds):
+        train, valid = data.folds[i]
+        check_fit(task, fold, len(train), len(valid))
+        if fold["error"]:
+            require(
+                i == len(folds) - 1 and row["score"] is None,
+                "Invalid failed evaluation",
+            )
+            return
+    require(len(folds) == 3, "Missing fold")
+    value = sum(f["total"] for f in folds) / len(data.y)
+    expected = value if task.name == "digits" else sqrt(value)
+    require(isclose(expected, row["score"], rel_tol=1e-14), "Wrong pooled loss")
+
+
+def read(task, root):
+    meta = json.loads((root / "environment.json").read_text(encoding="utf-8"))
+    path = root / (task.name + ".jsonl")
+    hashes = meta.pop("journals")
+    require(
+        meta["protocol"] == VERSION and meta["files"] == sources(),
+        "Different measurement code",
+    )
+    require(hashes[path.name] == digest(path), "Changed journal")
+    with path.open(encoding="utf-8") as file:
+        events = [json.loads(line) for line in file]
+    return reconstruct(task, events, meta)
+
+
+def reconstruct(task, events, meta):
+    items = deque(events)
+
+    def take(name):
+        event, row = items.popleft() if items else (None, None)
+        require(event == name, f"Expected {name}, got {event}")
+        return row
+
+    require(take("environment") == meta, "Environment mismatch")
+    train, check, full, _ = prepare(task, expected=take("split"))
+    choices = []
+    controls, calibration, runs = {}, {}, []
+    for name, params in task.controls().items():
+        row = take("control")
+        require(row["name"] == name, "Wrong control")
+        check_eval(task, train, row, params)
+        choices.append([name, None, params])
+        controls[name] = row
+
+    starts = {}
+    for seed, method in schedule(task):
+        require(take("start") == dict(method=method, seed=seed), "Unpaired run")
+        initial = population(task, seed, 0)
+        rows = []
+        previous = 0
+        successful = 0
+        for index in range(BUDGET):
+            if index % BATCH == 0:
+                feedback = successful
+            row = take("call")
+            point = row["point"]
+            require(
+                row["id"] == index + 1 and row["batch"] == index // BATCH,
+                "Wrong call order",
+            )
+            expected = (
+                method != "Random"
+                and index >= BATCH
+                and (method != "TPE" or feedback >= BATCH)
+            )
+            require(
+                row["feedback"] == feedback and row["adaptive"] is expected,
+                "Wrong feedback",
+            )
+            params = task.decode(point)
+            require(
+                params.keys() == row["params"].keys()
+                and all(
+                    isclose(params[k], row["params"][k], rel_tol=1e-14) for k in params
+                ),
+                "Coordinate mismatch",
+            )
+            check_eval(task, train, row, row["params"])
+            if index < BATCH:
+                require(
+                    np.allclose(point, initial[index], rtol=0, atol=1e-14),
+                    "Different start",
+                )
+                key = (seed, index)
+                pair = (row["params"], row["score"])
+                require(
+                    starts.setdefault(key, pair) == pair,
+                    "Different starting observation",
+                )
+            elapsed = duration(row["elapsed"])
+            seconds = duration(row["seconds"])
+            require(
+                elapsed - previous + 1e-8
+                >= seconds
+                >= sum(f["seconds"] for f in row["folds"]),
+                "Impossible timing",
+            )
+            previous = elapsed
+            rows.append(row)
+            successful += row["score"] is not None
+            if index + 1 == BATCH and not successful:
+                break
+            if method == "DE" and (index + 1) % BATCH == 0 and index + 1 < BUDGET:
+                # A deferred generation may legitimately end early.
+                if items and items[0][0] == "end":
+                    break
+        run = take("end")
+        best = min(
+            (r for r in rows if r["score"] is not None),
+            key=lambda r: r["score"],
+            default=None,
+        )
+        status = (
+            "no_start"
+            if best is None
+            else ("complete" if len(rows) == BUDGET else "converged")
+        )
+        require(
+            run["seed"] == seed
+            and run["method"] == method
+            and run["tail"] == stream(seed, method)
+            and run["shift"] == 0
+            and run["budget"] == BUDGET
+            and run["status"] == status,
+            "Invalid run identity",
+        )
+        require(run["winner"] == (best["id"] if best else None), "Wrong winner")
+        require(duration(run["seconds"]) >= previous, "Incomplete timing")
+        if best:
+            choices.append([method, seed, best["params"]])
+        runs.append(dict(**run, rows=rows, best=best))
+
+    require(take("frozen") == choices, "Different frozen choices")
+    checks = {}
+    for method, seed, _ in choices:
+        row = take("check")
+        require((row["method"], row["seed"]) == (method, seed), "Unexpected transfer")
+        check_fit(task, row, len(train.y), len(check[1]))
+        checks[method, seed] = row
+    for name, params in task.controls().items():
+        row = take("calibration")
+        require(row["name"] == name, "Wrong calibration")
+        check_eval(task, full, row, params)
+        calibration[name] = row
+    elapsed = duration(take("finish")["seconds"])
+    require(not items and elapsed <= PILOT_LIMIT, "Incomplete pilot")
+    work = sum(r["seconds"] for r in runs) + sum(c["seconds"] for c in checks.values())
+    work += sum(
+        f["seconds"]
+        for c in [*controls.values(), *calibration.values()]
+        for f in c["folds"]
+    )
+    require(work <= elapsed, "Invalid elapsed time")
+    return dict(
+        runs=runs,
+        checks=checks,
+        controls=controls,
+        calibration=calibration,
+        elapsed=elapsed,
+        ratio=len(full.y) / len(train.y),
+    )
+
+
+def replay(task, run):
+    """Recreate even losing proposals from recorded feedback in the pinned environment."""
+    pending = deque(run["rows"])
+
+    def recorded(params):
+        require(bool(pending), "Unexpected extra proposal")
+        row = pending.popleft()
+        require(params == row["params"], "Different physical proposal")
+        return dict(params=params, score=row["score"], folds=row["folds"])
+
+    result = search(task, run["method"], run["seed"], recorded)
+    require(not pending and result["winner"] == run["winner"], "Different replay")
+    for actual, expected in zip(result["rows"], run["rows"]):
+        require(actual["point"] == expected["point"], "Different coordinates")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    with single_worker():
+        root = parser.parse_args().root
+        for task in TASKS:
+            runs = read(task, root)["runs"]
+            for run in runs:
+                replay(task, run)
+            print(task.name, len(runs), "trajectories verified")

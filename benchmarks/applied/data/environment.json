@@ -1,0 +1,44 @@
+{
+  "protocol": "applied-v1",
+  "base": "2d5132a0ac36bacdf103060ffab4037da66de0bf",
+  "files": {
+    "protocol.py": "bf3852f4b3d8e3725ba5ec016ea485e96fab31464699c2e593f23c4bb5669fb7",
+    "README.md": "a5328e261bda123131de1d740405e383606b941863868970c0f9da338b2a07d9",
+    "objectives.py": "12415ce51503dc19ae0ec7f8811b11ae0b9ab01515bff1d1559542f207e8c614",
+    "adapters.py": "6f895c6b0d6062ccd3813ff88855ef28bdcfd30f88cbb82a354d4ac3d822fee6",
+    "pilot.py": "03a48b0dbc6d2e1e3fed087ce2b5aec3b9882be936ae58cb78ba847ecd4e9a95"
+  },
+  "start": "2026-12-28T10:45:18.493194+00:00",
+  "python": "3.13.13",
+  "system": "Windows-11-10.0.26300-SP0",
+  "cpu": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+  "packages": {
+    "numpy": "2.5.5",
+    "numexpr": "2.14.2",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.10.0",
+    "optuna": "5.1.0",
+    "threadpoolctl": "3.8.0"
+  },
+  "pools": [
+    {
+      "internal_api": "openblas",
+      "version": "0.3.34.237.2",
+      "num_threads": 1
+    },
+    {
+      "internal_api": "openmp",
+      "version": null,
+      "num_threads": 1
+    },
+    {
+      "internal_api": "openblas",
+      "version": "0.3.31.dev",
+      "num_threads": 1
+    }
+  ],
+  "journals": {
+    "diabetes.jsonl": "86ca5bc4636fbf4daff6d2bdaff7f3a58e4590a03cec1fd4358d4cc3f0ba8807",
+    "digits.jsonl": "2ebb27fcb400825dcd331d5fb09b3c724e7defcd568d61dc013a0c176b1af93b"
+  }
+}
