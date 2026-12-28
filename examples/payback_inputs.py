@@ -8,12 +8,31 @@ from pathlib import Path
 from .payback import Check, Receipt, account, integer, project
 
 
-def _search_rows(records, unit, zero_ids, unsent_ids):
+def _complete(rows, expected_trials):
+    """Check numbered trials after redelivery, without allocating up to max(ID)."""
+    if not rows:
+        raise ValueError("No recorded trials for this run")
+    for number in range(len(rows)):
+        if number not in rows:
+            raise ValueError(f"Missing trial-{number} in the recorded run")
+    if expected_trials is not None:
+        expected = integer(expected_trials, "expected_trials")
+        if expected != len(rows):
+            raise ValueError(
+                f"Expected {expected} trials, found {len(rows)} distinct IDs"
+            )
+    return [rows[i] for i in range(len(rows))]
+
+
+def _search_rows(records, unit, zero_ids, unsent_ids, expected_trials):
     unsent_ids = {integer(i, "confirmed unsent ID") for i in unsent_ids}
     zero_ids = {integer(i, "confirmed zero ID") for i in zero_ids}
-    rows = []
+    rows = {}
     for i, status, evaluated, cost, reserved in records:
-        key = f"trial-{integer(i, 'trial ID')}"
+        i = integer(i, "trial ID")
+        key = f"trial-{i}"
+        if i in rows:
+            raise ValueError(f"{key}: duplicate stored trial")
         if status in ("pending", "unknown") or reserved:
             raise ValueError(f"{key}: reconcile the outstanding reservation")
         if status not in ("completed", "failed", "cancelled", "timeout", "cached"):
@@ -42,27 +61,28 @@ def _search_rows(records, unit, zero_ids, unsent_ids):
                     f"{key}: confirm a free evaluation in zero_ids or supply manual receipts"
                 )
             zero_ids.remove(i)
-        rows.append(Receipt(key, "search", status, cost, unit))
+        rows[i] = Receipt(key, "search", status, cost, unit)
     if unsent_ids:
         raise ValueError(f"Unmatched unsent_ids: {sorted(unsent_ids)}")
     if zero_ids:
         raise ValueError(f"Unmatched zero_ids: {sorted(zero_ids)}")
-    if not rows:
-        raise ValueError("No recorded trials for this run")
-    return rows
+    return _complete(rows, expected_trials)
 
 
-def study_receipts(study, *, unit, zero_ids=(), unsent_ids=()):
+def study_receipts(study, *, unit, zero_ids=(), unsent_ids=(), expected_trials=None):
     """Read the public trial snapshot. The caller supplies the recorded cost unit."""
     return _search_rows(
         ((t.id, t.status, t.evaluated, t.cost, t.reserved) for t in study.trials),
         unit,
         zero_ids,
         unsent_ids,
+        expected_trials,
     )
 
 
-def journal_receipts(path, run_id, *, unit, zero_ids=(), unsent_ids=()):
+def journal_receipts(
+    path, run_id, *, unit, zero_ids=(), unsent_ids=(), expected_trials=None
+):
     """Read the existing SQLite trial format from a closed journal, without binding a Study."""
 
     def records(db):
@@ -82,36 +102,42 @@ def journal_receipts(path, run_id, *, unit, zero_ids=(), unsent_ids=()):
 
     uri = Path(path).resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as db:
-        return _search_rows(records(db), unit, zero_ids, unsent_ids)
+        return _search_rows(records(db), unit, zero_ids, unsent_ids, expected_trials)
 
 
-def optuna_receipts(rows):
+def optuna_receipts(rows, *, expected_trials=None):
     """Read JSON records with number, state and executor-supplied user_attrs."""
     states = {"COMPLETE": "completed", "FAIL": "failed", "PRUNED": "pruned"}
-    result = []
+    confirmations = {}
     for row in rows:
         if not isinstance(row, dict):
             raise ValueError(
                 "Supply exported records with number, state and user_attrs"
             )
-        key = f"trial-{integer(row.get('number'), 'trial number')}"
+        number = integer(row.get("number"), "trial number")
+        key = f"trial-{number}"
         state = row.get("state")
         if not isinstance(state, str) or state not in states:
             raise ValueError(f"{key}: expected a finished trial")
         attrs = row.get("user_attrs")
         if not isinstance(attrs, dict) or type(attrs.get("dispatched")) is not bool:
             raise ValueError(f"{key}: supply dispatched as a boolean")
-        if attrs.get("cost") is None or not attrs.get("unit"):
+        unit = attrs.get("unit")
+        if attrs.get("cost") is None or not isinstance(unit, str) or not unit.strip():
             raise ValueError(f"{key}: supply the confirmed cost and unit")
-        status = states[state]
-        if not attrs["dispatched"]:
-            if state != "FAIL":
-                raise ValueError(f"{key}: only FAIL can mark an unsent proposal")
-            status = "unsent"
-        result.append(Receipt(key, "search", status, attrs["cost"], attrs["unit"]))
-    if not result:
-        raise ValueError("Supply the exported trials for one study")
-    return result
+        cost = integer(attrs["cost"], f"{key} cost")
+        if not attrs["dispatched"] and (state != "FAIL" or cost):
+            raise ValueError(f"{key}: only a free FAIL can mark an unsent proposal")
+        confirmation = state, attrs["dispatched"], cost, unit
+        if number in confirmations and confirmations[number] != confirmation:
+            raise ValueError(f"{key}: conflicting confirmation")
+        confirmations[number] = confirmation
+
+    records = _complete(confirmations, expected_trials)
+    return [
+        Receipt(f"trial-{i}", "search", states[state] if sent else "unsent", cost, unit)
+        for i, (state, sent, cost, unit) in enumerate(records)
+    ]
 
 
 def main():

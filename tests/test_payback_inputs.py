@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+import sqlite3
+from contextlib import closing
 from copy import deepcopy
 
 import numpy as np
@@ -133,6 +135,16 @@ def test_read_only_snapshot_of_existing_journal_selects_one_run(tmp_path):
     with pytest.raises(ValueError, match="No recorded"):
         journal_receipts(path, "other", unit="ms")
     assert path.read_bytes() == before
+    for convert, args in [
+        (study_receipts, (study,)),
+        (journal_receipts, (path, "first")),
+    ]:
+        with pytest.raises(ValueError, match="Expected 5 trials, found 4"):
+            convert(*args, unit="ms", unsent_ids=[1], expected_trials=5)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("DELETE FROM trials WHERE run_id='first' AND id=2")
+    with pytest.raises(ValueError, match="Missing trial-2"):
+        journal_receipts(path, "first", unit="ms", unsent_ids=[1])
 
 
 def test_export_requires_billing_facts_and_completed_states():
@@ -197,3 +209,21 @@ def test_non_dispatch_and_zero_price_require_distinct_confirmations():
         ("cancelled", 3),
         ("cancelled", 0),
     ]
+
+
+def test_export_completeness_uses_distinct_numbers_and_an_external_count():
+    rows = optuna_export()
+    assert optuna_receipts(reversed(rows * 2), expected_trials=4) == manual()
+    with pytest.raises(ValueError, match="Missing trial-0"):
+        optuna_receipts(rows[1:])
+    for missing in (rows[:2] + rows[3:], [rows[0], rows[1], rows[0], rows[3]]):
+        with pytest.raises(ValueError, match="Missing trial-2"):
+            optuna_receipts(missing)
+    with pytest.raises(ValueError, match="Expected 4 trials, found 3"):
+        optuna_receipts(rows[:3] + [rows[0]], expected_trials=4)
+    for conflict in (
+        {"state": "PRUNED"},
+        {"user_attrs": dict(dispatched=True, cost=7, unit="ms")},
+    ):
+        with pytest.raises(ValueError, match="trial-2.*conflicting"):
+            optuna_receipts(rows + [{**rows[2], **conflict}])

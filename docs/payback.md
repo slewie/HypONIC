@@ -193,11 +193,17 @@ from examples.payback_inputs import optuna_receipts
 search = optuna_receipts(json.loads(Path("trials.json").read_text(encoding="utf-8")))
 ```
 
-Check the number of receipts against the executor's ledger. An omitted
-row or a second payment with a fresh ID cannot be detected from the
-remaining records alone. The converters preserve executor charges. Include any separately measured
-coordination cost once under a fresh search ID for serial billing. If
-pricing a parallel interval, use the measured elapsed time instead.
+The three converters expect trial numbers starting at zero with no gaps.
+Identical Optuna confirmations count once, even if the rows arrive out
+of order. A conflicting confirmation stops the calculation. Pass
+`expected_trials=4` for the four-slot example when the executor confirms
+that count. Include cached and unsent slots. Use the actual number issued,
+which can be smaller than the budget. A missing tail cannot be detected
+without this independent count. Manual receipt IDs can be arbitrary strings.
+
+Include separately measured coordination cost once under a fresh search
+ID for serial billing. If pricing a parallel interval, use the measured
+elapsed time instead.
 
 ## Checks against recorded workloads
 
