@@ -227,3 +227,43 @@ def test_export_completeness_uses_distinct_numbers_and_an_external_count():
     ):
         with pytest.raises(ValueError, match="trial-2.*conflicting"):
             optuna_receipts(rows + [{**rows[2], **conflict}])
+
+
+def test_journal_requires_exact_run_and_intact_accounting_fields(tmp_path):
+    path = tmp_path / "runs.sqlite"
+    for name, cost in [("1", 6), ("01", 2)]:
+        with hp.Journal(
+            path, run_id=name, versions=dict(data="d", model="m", evaluator="e")
+        ) as log:
+            study = hp.Study({"x": [1]}, method="random", max_evals=1, journal=log)
+            (t,) = study.ask()
+            study.tell(t.id, 1, cost=cost)
+    before = path.read_bytes()
+    for name in (True, 1, 1.0, None, " "):
+        with pytest.raises(ValueError, match="run_id"):
+            journal_receipts(path, name, unit="ms")
+    assert [journal_receipts(path, k, unit="ms")[0].cost for k in ("1", "01")] == [6, 2]
+    assert path.read_bytes() == before
+
+    with closing(sqlite3.connect(path)) as db:
+        fields = json.loads(
+            db.execute("SELECT reply FROM trials WHERE run_id='1'").fetchone()[0]
+        )
+        for bad, reason in [
+            ("invalid", "invalid"),
+            ("[]", "object"),
+            (json.dumps({**fields, "status": "failed"}), "conflicting"),
+            (json.dumps({**fields, "reserved": False}), "reserved"),
+            (json.dumps({**fields, "evaluated": None}), "evaluated"),
+        ] + [
+            (json.dumps({k: v for k, v in fields.items() if k != field}), field)
+            for field in ("status", "reserved", "evaluated", "cost")
+        ]:
+            with db:
+                db.execute("UPDATE trials SET reply=? WHERE run_id='1'", (bad,))
+            with pytest.raises(ValueError, match="trial-0.*" + reason):
+                journal_receipts(path, "1", unit="ms")
+        with db:
+            db.execute("DELETE FROM runs WHERE run_id='01'")
+        with pytest.raises(ValueError, match="No recorded"):
+            journal_receipts(path, "01", unit="ms")

@@ -33,10 +33,13 @@ def _search_rows(records, unit, zero_ids, unsent_ids, expected_trials):
         key = f"trial-{i}"
         if i in rows:
             raise ValueError(f"{key}: duplicate stored trial")
+        reserved = integer(reserved, f"{key} reserved")
         if status in ("pending", "unknown") or reserved:
             raise ValueError(f"{key}: reconcile the outstanding reservation")
         if status not in ("completed", "failed", "cancelled", "timeout", "cached"):
             raise ValueError(f"{key}: invalid trial state")
+        if type(evaluated) is not bool:
+            raise ValueError(f"{key}: expected a boolean evaluated flag")
         if cost is None:
             raise ValueError(f"{key}: missing cost")
         cost = integer(cost, f"{key} cost")
@@ -85,20 +88,29 @@ def journal_receipts(
 ):
     """Read the existing SQLite trial format from a closed journal, without binding a Study."""
 
+    if not isinstance(run_id, str) or not run_id.strip():
+        raise ValueError("run_id must be a nonempty string")
+
     def records(db):
-        for i, status, reply in db.execute(
-            "SELECT id, status, reply FROM trials WHERE run_id=? ORDER BY id", (run_id,)
-        ):
-            fields = json.loads(reply)
-            if status != fields.get("status"):
+        # Read the run and its trials in a single snapshot. Orphaned rows
+        # cannot establish that the requested search exists.
+        query = """
+            SELECT id, status, reply FROM trials JOIN runs USING (run_id)
+            WHERE run_id = ? ORDER BY id
+        """
+        for i, status, reply in db.execute(query, (run_id,)):
+            try:
+                fields = json.loads(reply)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"trial-{i}: invalid journal reply") from exc
+            if not isinstance(fields, dict):
+                raise ValueError(f"trial-{i}: expected a journal object")
+            for name in ("status", "evaluated", "cost", "reserved"):
+                if name not in fields:
+                    raise ValueError(f"trial-{i}: missing {name} in journal reply")
+            if status != fields["status"]:
                 raise ValueError(f"trial-{i}: conflicting journal state")
-            yield (
-                i,
-                status,
-                fields.get("evaluated"),
-                fields.get("cost"),
-                fields.get("reserved"),
-            )
+            yield i, status, fields["evaluated"], fields["cost"], fields["reserved"]
 
     uri = Path(path).resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as db:

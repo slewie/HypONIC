@@ -158,9 +158,12 @@ Replace only `search` when the same trials are stored elsewhere.
   supply corrected manual receipts. Cache hits need no confirmation.
 - For a closed HypONIC journal in the existing SQLite format, use
   `journal_receipts(path, "default", unit="ms")` from the same module.
-  The same confirmation arguments apply. This reads one run in
-  read-only mode. Neither path finishes a partial
-  run. Verify the slot count and resolve outstanding reservations first.
+  Supply the exact string run ID. For example, `"01"` and `"1"` identify
+  different runs. The same confirmation arguments apply. The reader
+  requires a matching run and a status, evaluation flag, cost and
+  reservation for every trial. It opens the file in read-only mode.
+  Neither path finishes a partial run. Verify the slot count and
+  resolve outstanding reservations first.
 - For Optuna, export recorded metadata in the environment where the study
   lives. The executor must have recorded integer `cost`, string `unit`
   and boolean `dispatched` in each trial's user attributes. A failed
