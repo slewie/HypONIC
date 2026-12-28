@@ -8,7 +8,8 @@ from pathlib import Path
 from .payback import Check, Receipt, account, integer, project
 
 
-def _search_rows(records, unit, zero_ids):
+def _search_rows(records, unit, zero_ids, unsent_ids):
+    unsent_ids = {integer(i, "confirmed unsent ID") for i in unsent_ids}
     zero_ids = {integer(i, "confirmed zero ID") for i in zero_ids}
     rows = []
     for i, status, evaluated, cost, reserved in records:
@@ -17,14 +18,24 @@ def _search_rows(records, unit, zero_ids):
             raise ValueError(f"{key}: reconcile the outstanding reservation")
         if status not in ("completed", "failed", "cancelled", "timeout", "cached"):
             raise ValueError(f"{key}: invalid trial state")
-        if evaluated is False and status != "cached":
-            if status == "completed":
-                raise ValueError(f"{key}: completed without evaluation")
-            status = "unsent"
         if cost is None:
             raise ValueError(f"{key}: missing cost")
         cost = integer(cost, f"{key} cost")
-        if not cost and status not in ("cached", "unsent"):
+        if status == "cached":
+            if cost or evaluated is not False:
+                raise ValueError(f"{key}: inconsistent cache hit")
+        elif evaluated is False:
+            if cost or status == "completed":
+                raise ValueError(f"{key}: inconsistent evaluation record")
+            # After an invalid reply an unjournaled Study may mark dispatched
+            # work as cancelled. Only the executor can confirm non-dispatch.
+            if i not in unsent_ids:
+                raise ValueError(
+                    f"{key}: confirm non-dispatch in unsent_ids or supply manual receipts"
+                )
+            unsent_ids.remove(i)
+            status = "unsent"
+        elif not cost:
             # An unpriced Study also stores 0 when a cost was omitted.
             if i not in zero_ids:
                 raise ValueError(
@@ -32,6 +43,8 @@ def _search_rows(records, unit, zero_ids):
                 )
             zero_ids.remove(i)
         rows.append(Receipt(key, "search", status, cost, unit))
+    if unsent_ids:
+        raise ValueError(f"Unmatched unsent_ids: {sorted(unsent_ids)}")
     if zero_ids:
         raise ValueError(f"Unmatched zero_ids: {sorted(zero_ids)}")
     if not rows:
@@ -39,16 +52,17 @@ def _search_rows(records, unit, zero_ids):
     return rows
 
 
-def study_receipts(study, *, unit, zero_ids=()):
+def study_receipts(study, *, unit, zero_ids=(), unsent_ids=()):
     """Read the public trial snapshot. The caller supplies the recorded cost unit."""
     return _search_rows(
         ((t.id, t.status, t.evaluated, t.cost, t.reserved) for t in study.trials),
         unit,
         zero_ids,
+        unsent_ids,
     )
 
 
-def journal_receipts(path, run_id, *, unit, zero_ids=()):
+def journal_receipts(path, run_id, *, unit, zero_ids=(), unsent_ids=()):
     """Read the existing SQLite trial format from a closed journal, without binding a Study."""
 
     def records(db):
@@ -68,7 +82,7 @@ def journal_receipts(path, run_id, *, unit, zero_ids=()):
 
     uri = Path(path).resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as db:
-        return _search_rows(records(db), unit, zero_ids)
+        return _search_rows(records(db), unit, zero_ids, unsent_ids)
 
 
 def optuna_receipts(rows):

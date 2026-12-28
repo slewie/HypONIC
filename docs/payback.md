@@ -150,11 +150,15 @@ Replace only `search` when the same trials are stored elsewhere.
   `from examples.payback_inputs import study_receipts` and
   `search = study_receipts(study, unit="ms")`. Check the recorded unit
   against the executor. A trial with an omitted charge can have cost zero.
-  Confirm genuinely free evaluated IDs with e.g. `zero_ids=[2]` only after
-  checking the invoice. Otherwise supply corrected manual receipts.
+  Use `zero_ids=[2]` only when the executor confirms that evaluation 2
+  was free. Use `unsent_ids=[1]` only when the executor confirms that
+  trial 1 never left the queue. A rejected reply can leave a dispatched
+  trial marked cancelled with `evaluated=False`. If work was billed,
+  supply corrected manual receipts. Cache hits need no confirmation.
 - For a closed HypONIC journal in the existing SQLite format, use
   `journal_receipts(path, "default", unit="ms")` from the same module.
-  This reads one run in read-only mode. Neither path finishes a partial
+  The same confirmation arguments apply. This reads one run in
+  read-only mode. Neither path finishes a partial
   run. Verify the slot count and resolve outstanding reservations first.
 - For Optuna, export recorded metadata in the environment where the study
   lives. The executor must have recorded integer `cost`, string `unit`

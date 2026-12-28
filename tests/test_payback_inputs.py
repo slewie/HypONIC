@@ -1,5 +1,6 @@
 """The same paid work from manual, HypONIC and exported Optuna records."""
 
+import asyncio
 import json
 from copy import deepcopy
 
@@ -81,7 +82,7 @@ def test_identical_bills_and_decisions_without_objective_or_mutation():
         49,
     )
     for converted in (
-        study_receipts(study, unit="ms"),
+        study_receipts(study, unit="ms", unsent_ids=[1]),
         optuna_receipts(reversed(rows)),
     ):
         assert decide(converted) == ref
@@ -120,10 +121,12 @@ def test_read_only_snapshot_of_existing_journal_selects_one_run(tmp_path):
     with start("second") as log:
         hp.Study({"x": [1]}, method="random", max_evals=1, journal=log).ask()
     before = path.read_bytes()
-    assert (
+    with pytest.raises(ValueError, match="trial-1.*unsent_ids"):
         journal_receipts(path, "first", unit="ms")
+    assert (
+        journal_receipts(path, "first", unit="ms", unsent_ids=[1])
         == manual()
-        == study_receipts(study, unit="ms")
+        == study_receipts(study, unit="ms", unsent_ids=[1])
     )
     with pytest.raises(ValueError, match="reservation"):
         journal_receipts(path, "second", unit="ms")
@@ -157,3 +160,38 @@ def test_wrong_input_shape_identifies_the_required_conversion():
         project(manual(), Check(3, "ms"), Check(1, "ms"), 5)
     with pytest.raises(ValueError, match="user_attrs"):
         optuna_receipts({"number": 0, "state": "COMPLETE"})
+
+
+def test_dispatched_work_can_look_unsent_after_a_rejected_reply():
+    study = hp.Study({"x": [1]}, method="random", max_evals=1)
+    receipts = []
+
+    async def evaluate(trial):
+        receipts.append(Receipt(f"trial-{trial.id}", "search", "failed", 16, "ms"))
+        return hp.Measurement(8, 16, constraints=(1,))
+
+    with pytest.raises(ValueError, match="Declare limits"):
+        asyncio.run(study.run_async(evaluate, pass_trial=True, n_workers=1))
+    with pytest.raises(ValueError, match="trial-0.*unsent_ids"):
+        study_receipts(study, unit="ms")
+    bill = account(receipts, unit="ms", switch=0)
+    assert project(bill, Check(3, "ms"), Check(1, "ms"), 5).whole_from == 9
+
+
+def test_non_dispatch_and_zero_price_require_distinct_confirmations():
+    study = hp.Study({"x": range(3)}, method="random", max_evals=3)
+    for kwargs in (dict(duration=0.4), dict(cost=3), dict(cost=0, evaluated=True)):
+        (t,) = study.ask()
+        study.tell(t.id, status="cancelled", **kwargs)
+    with pytest.raises(ValueError, match="trial-0.*unsent_ids"):
+        study_receipts(study, unit="ms", zero_ids=[0, 2])
+    with pytest.raises(ValueError, match="trial-2.*zero_ids"):
+        study_receipts(study, unit="ms", unsent_ids=[0])
+    with pytest.raises(ValueError, match="Unmatched unsent_ids"):
+        study_receipts(study, unit="ms", unsent_ids=[0, 1], zero_ids=[2])
+    rows = study_receipts(study, unit="ms", unsent_ids=[0], zero_ids=[2])
+    assert [(r.status, r.cost) for r in rows] == [
+        ("unsent", 0),
+        ("cancelled", 3),
+        ("cancelled", 0),
+    ]
