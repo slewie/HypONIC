@@ -297,3 +297,26 @@ def test_optuna_pruning_before_and_after_dispatch():
     exported[0]["user_attrs"]["cost"] = 1
     with pytest.raises(ValueError, match="trial-0.*unsent"):
         optuna_receipts(exported)
+
+
+@pytest.mark.parametrize("bound", [None, 1])
+def test_overrun_uses_the_confirmed_charge_even_with_no_reservation(tmp_path, bound):
+    path = tmp_path / "overrun.sqlite"
+    with hp.Journal(
+        path,
+        versions=dict(data="d", model="m", evaluator="e"),
+        max_cost=4,
+        cost_bound=bound,
+    ) as log:
+        study = hp.Study({"x": [1, 2]}, method="random", max_evals=2, journal=log)
+        (trial,) = study.ask()
+        study.tell(trial.id, status="unknown")
+        assert log.budget.reserved == (bound or 0)
+        with pytest.raises(ValueError, match="reservation"):
+            study_receipts(study, unit="ms")
+        study.tell(trial.id, 100, cost=5)
+        assert log.budget.overrun and log.budget.reserved == 0
+        assert log.budget.confirmed == 5
+        records = study_receipts(study, unit="ms")
+    assert journal_receipts(path, "default", unit="ms") == records
+    assert account(records, unit="ms", switch=0).paid == 5

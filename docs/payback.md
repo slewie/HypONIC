@@ -68,7 +68,14 @@ Use one ledger per decision and globally unique string IDs within it.
 A new attempt has a new ID, even for the same setting. An identical
 confirmation counts once. A changed stage, cost or status under the
 same ID is a conflict. Reconcile pending work and missing prices with
-the executor before calling `account`. A reservation is an upper bound.
+the executor before calling `account`.
+
+A reservation tracks budget held for outstanding work. With a soft limit
+and no `cost_bound`, a trial can reserve zero and still incur a charge.
+With a declared bound, the journal reserves that amount but records the
+full confirmed charge even if it exceeds the bound. For example, a trial
+that costs 5 units counts as 5 whether it reserved 0 or 1. Never add
+the reservation to the final bill or use it to price an unknown result.
 
 - Record actual costs for completed, failed, timed-out, pruned and
   cancelled work. Use `unsent` for cancellation before dispatch and
