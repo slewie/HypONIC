@@ -82,3 +82,27 @@ Only recommend fresh A testing if Local A/V averages ≥5%, A beats strong,
 every leave-one-out mean is positive, confirmation failures do not increase
 and both eligible branches occur. V/F is secondary. Assess V separately
 against keep and strong. No transfer or API decision follows automatically.
+
+## Reproduce
+
+From the repository root with the project's test dependencies installed,
+run the following offline commands. On Windows substitute
+`.venv\Scripts\python.exe` for `python`. The pilot regenerates the lock in
+a temporary directory and compares it with the committed files before
+writing summaries. The policy module alone rebuilds the committed lock,
+so omit it for verification.
+
+```sh
+python -m benchmarks.budget.archive
+python -m benchmarks.budget.pilot
+python -m benchmarks.budget.verify
+python -m pytest -q tests/test_search_budget.py
+```
+
+[Results and recommendations](RESULTS.md) · [All winners](winners.csv) ·
+[SHA-256 lock](lock.json). Empty winner means no selection. In choices.csv,
+N=0 marks the single volume-independent grid choice per block. In costs.csv,
+time means the 55 ms cut, factor scales actual requests, checks prices
+confirmation calls, and losses count totals above keep. In contrasts.csv,
+X/Y reports the gain of X relative to Y, worst is the smallest gain and
+margin_ns is signed break-even overhead. Counts across volumes reuse paths.

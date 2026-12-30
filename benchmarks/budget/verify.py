@@ -1,0 +1,289 @@
+"""Second implementation from raw M9 JSONL. No project imports."""
+
+import csv
+import json
+import math
+from collections import defaultdict
+from pathlib import Path
+from statistics import median, fmean
+
+import numpy as np
+
+HERE = Path(__file__).parent
+METHODS = ("random", "local", "tpe")
+NS = (10, 100, 1000, 10000)
+KS = range(0, 21, 2)
+
+
+def check(ok, detail):
+    if not ok:
+        raise ValueError(f"Independent replay mismatch: {detail}")
+
+
+def read(name):
+    with (HERE / name).open() as stream:
+        return list(csv.DictReader(stream))
+
+
+def raw(series):
+    root = HERE.parent / "noisy" / series
+    search, valid = [
+        list(map(json.loads, (root / (name + ".jsonl")).read_text().splitlines()))
+        for name in ("search", "validation")
+    ]
+
+    def good(r):
+        return r["status"] == "ok" and r["peak"] <= 524288
+
+    data = {}
+    for b, (source, held) in enumerate(zip(search, valid, strict=True)):
+        control = defaultdict(list)
+        for r in held["ledger"]["rows"]:
+            if r["role"] == "check":
+                control[r["config"]].append(r)
+        delays = {
+            i: sorted(r["latency"] for r in group)[2]
+            for i, group in control.items()
+            if len(group) == 5 and all(map(good, group))
+        }
+        attempts = source["ledger"]["rows"]
+        runs = source["runs"]
+        for path in [*runs["paths"], None]:
+            if path:
+                key = b, path["method"], path["seed"]
+                batches = path["prefix"] + [path["tails"]["new"]]
+            else:
+                key = b, "grid", 0
+                batches = runs["grid"]
+            cells = data[key] = {}
+            work = coord = 0
+            paid = []
+            for j in range(len(batches) + 1):
+                if j:
+                    batch = batches[j - 1]
+                    coord += batch["coordinator"]
+                    if path and j == 10:
+                        coord += path["decisions"]["ordinary"]["coordinator"]
+                    for ref in batch["attempts"]:
+                        r = attempts[ref]
+                        paid.append(r)
+                        work += r["work"]
+                times = {r["config"]: r["latency"] for r in paid if good(r)}
+                winner = min(times, key=lambda i: (times[i], i), default=None)
+                entry = dict(
+                    trials=len(paid),
+                    winner=winner,
+                    work=work,
+                    coord=coord,
+                    errors=sum(r["status"] != "ok" for r in paid),
+                    over=sum(r["status"] == "ok" and r["peak"] > 524288 for r in paid),
+                    failed=winner is not None and winner not in delays,
+                    base=delays[14],
+                    delay=delays.get(winner, delays[14]),
+                    ratio=times[winner] / times[14] if 14 in times else None,
+                    fees=[r["work"] for r in control[winner]]
+                    if winner not in (14, None)
+                    else [],
+                )
+                cells[j * 2] = entry
+                if work + coord <= 55000000:
+                    cells["time"] = entry
+    return data
+
+
+def cost(r, n, c=0):
+    return r["work"] + r["coord"] + sum(r["fees"][:c]) + n * r["delay"]
+
+
+def calibrate(data):
+    def risk(m, k, volumes):
+        return fmean(
+            cost(path[k], n) / (n * path[k]["base"])
+            for (_, method, _), path in data.items()
+            if m == method
+            for n in volumes
+        )
+
+    settings = {}
+    for m in METHODS:
+        settings[m] = {"F": min(KS, key=lambda k: risk(m, k, NS))}
+        for n in NS:
+            v = min(KS, key=lambda k: risk(m, k, [n]))
+            ratios = [
+                p[v]["ratio"]
+                for (_, method, _), p in data.items()
+                if method == m and v > 4 and p[v]["ratio"] is not None
+            ]
+            settings[m][str(n)] = dict(
+                V=v,
+                threshold=median(ratios) if ratios else None,
+                calibration=len(ratios),
+            )
+    settings["strong"] = {}
+    for n in NS:
+        options = [(1, 0, 0, "keep"), (risk("grid", 36, [n]), 36, 4, "grid")]
+        for i, m in enumerate(METHODS, 1):
+            v = settings[m][str(n)]["V"]
+            options.append((risk(m, v, [n]), v, i, m))
+        settings["strong"][str(n)] = min(options)[-1]
+    return settings
+
+
+def select(data, settings):
+    panel = {}
+    decisions = []
+    for (b, m, s), path in sorted(data.items()):
+        if m == "grid":
+            decisions.append((b, m, s, 0, 36, "grid", path[36]["winner"]))
+            for n in NS:
+                panel[b, m, s, n] = {"36": path[36], "time": path["time"]}
+            continue
+        for n in NS:
+            entry = settings[m][str(n)]
+            v, t = entry["V"], entry["threshold"]
+            a, reason = v, "pass"
+            if v > 4:
+                ratio = path[4]["ratio"]
+                if ratio is None or t is None:
+                    reason = "missing"
+                elif ratio <= t:
+                    a, reason = 4, "stop"
+                else:
+                    reason = "continue"
+            decisions.append((b, m, s, n, a, reason, path[a]["winner"]))
+            row = panel[b, m, s, n] = {str(k): p for k, p in path.items()}
+            row.update(
+                A=path[a],
+                V=path[v],
+                F=path[settings[m]["F"]],
+                grid=data[b, "grid", 0][36],
+                oracle=min((path[k] for k in KS), key=lambda p: cost(p, n)),
+                restricted=min(
+                    (path[k] for k in ([4, v] if v > 4 else [v])),
+                    key=lambda p: cost(p, n),
+                ),
+            )
+            strong = settings["strong"][str(n)]
+            row["strong"] = (
+                row["0"]
+                if strong == "keep"
+                else row["grid"]
+                if strong == "grid"
+                else data[b, strong, s][settings[strong][str(n)]["V"]]
+            )
+    check(
+        [[str(x) if x is not None else "" for x in d] for d in decisions]
+        == [list(r.values()) for r in read("choices.csv")],
+        "choices",
+    )
+    return panel
+
+
+def verify(output=HERE):
+    settings = calibrate(raw("development"))
+    check(settings == json.loads((HERE / "settings.json").read_text()), "settings")
+    data = raw("evaluation")
+    winners = read("winners.csv")
+    keys = {(int(r["block"]), r["method"], int(r["seed"])) for r in winners}
+    check(len(winners) == len(keys) == 252, "paths")
+    for r in winners:
+        path = data[int(r["block"]), r["method"], int(r["seed"])]
+        for k in path:
+            check(
+                r[str(k)]
+                == str(path[k]["winner"] if path[k]["winner"] is not None else ""),
+                r,
+            )
+    panel = select(data, settings)
+    for name, count in (("costs.csv", 528), ("contrasts.csv", 570)):
+        with (output / name).open() as stream:
+            table = list(csv.DictReader(stream))
+        keys = {
+            tuple(
+                r[k]
+                for k in (
+                    "method",
+                    "N",
+                    "factor",
+                    "checks",
+                    "policy" if name == "costs.csv" else "pair",
+                )
+            )
+            for r in table
+        }
+        check(len(keys) == len(table) == count, name)
+        for r in table:
+            c = int(r["checks"])
+            group = [
+                (b, int(n * float(r["factor"])), p)
+                for (b, m, s, n), p in panel.items()
+                if m == r["method"] and r["N"] in ("all", str(n))
+            ]
+            if "policy" in r:
+                rows = [(n, p[r["policy"]]) for _, n, p in group]
+                totals = [cost(x, n, c) for n, x in rows]
+                expected = dict(
+                    paths=len(rows),
+                    total=fmean(totals),
+                    confirmation=fmean(sum(x["fees"][:c]) for n, x in rows),
+                    gain=fmean(1 - cost(x, n, c) / (x["base"] * n) for n, x in rows),
+                    losses=sum(cost(x, n, c) > x["base"] * n for n, x in rows),
+                )
+                for k in ("work", "coord", "trials", "errors", "over", "failed"):
+                    expected[k] = (fmean if k in ("work", "coord", "trials") else sum)(
+                        x[k] for n, x in rows
+                    )
+            else:
+                a, z = r["pair"].split("/")
+                paired = [(p[a], p[z]) for _, _, p in group]
+                ref = [cost(p[z], n, c) for _, n, p in group]
+                gains = [1 - cost(p[a], n, c) / y for (_, n, p), y in zip(group, ref)]
+                effects = [
+                    fmean(g for (j, _, _), g in zip(group, gains) if j == b)
+                    for b in range(28)
+                ]
+                loo = [fmean(effects[:i] + effects[i + 1 :]) for i in range(28)]
+                expected = dict(
+                    gain=fmean(gains),
+                    median=median(effects),
+                    loo_min=min(loo),
+                    loo_max=max(loo),
+                    worst=min(gains),
+                    losses=sum(g < 0 for g in gains),
+                    margin_ns=fmean(gains) / fmean(1 / y for y in ref),
+                    changed_calls=sum(x["trials"] != y["trials"] for x, y in paired),
+                    changed_id=sum(x["winner"] != y["winner"] for x, y in paired),
+                    failed=sum(x["failed"] for x, y in paired),
+                    ref_failed=sum(y["failed"] for x, y in paired),
+                )
+                if (r["method"], r["pair"], r["N"], c, r["factor"]) == (
+                    "local",
+                    "A/V",
+                    "all",
+                    0,
+                    "1",
+                ):
+                    primary = json.loads((output / "primary.json").read_text())
+                    check(primary["pair"] == "A/V", "primary contrast")
+                    for k, value in expected.items():
+                        check(math.isclose(primary[k], value, abs_tol=1e-12), k)
+                    indices = np.random.default_rng(17001).integers(
+                        28, size=(10000, 28)
+                    )
+                    draws = np.array(effects)[indices].mean(axis=1)
+                    np.testing.assert_allclose(
+                        primary["interval"],
+                        np.quantile(draws, [0.025, 0.975]),
+                        atol=1e-14,
+                    )
+                    np.testing.assert_allclose(primary["blocks"], effects, atol=1e-14)
+            for k, value in expected.items():
+                check(
+                    math.isclose(float(r[k]), value, abs_tol=1e-12, rel_tol=1e-10),
+                    (r, k, value),
+                )
+        print(name, len(table), "verified")
+
+
+if __name__ == "__main__":
+    verify()

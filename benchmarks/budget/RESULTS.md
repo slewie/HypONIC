@@ -1,0 +1,162 @@
+# M17 · Buy a budget for the workload, skip the four-call stop experiment
+
+**Retain the volume table as a benchmark candidate.** On this CPU retrieval
+archive, choosing Local's budget by planned request count saved **9.527%**
+against always buying four trials. The four-call stop rule added **0.211%**
+against that table. Even perfect foresight at the same decision point could
+save only **0.608%**. The predeclared 5% hurdle is out of reach here.
+
+[Protocol](README.md) · [Frozen choices](choices.csv) · [Costs](costs.csv) ·
+[Paired comparisons](contrasts.csv) · [Block effects](primary.json)
+
+## What the choices cost
+
+Mean total milliseconds including serial tuning and serving. The primary
+scenario assumes history on hand and no extra fee. Keep uses ID 14.
+F uses one development-selected budget, V looks up planned N, A can
+shorten V after four trials. Strong uses the best simple development choice
+at that N. Grid pays for all 36 IDs, once per block.
+
+| Requests | Keep | Local F | Local V | Local A | Local 20 | Grid | Strong |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 10 | 18.58 | 23.21 | 18.58 | 18.58 | 55.41 | 83.54 | 18.58 |
+| 100 | 185.81 | 155.16 | 149.01 | 148.21 | 175.75 | 197.89 | 149.01 |
+| 1,000 | 1,858.09 | 1,474.66 | 1,360.92 | 1,358.05 | 1,379.15 | 1,341.44 | 1,332.41 |
+| 10,000 | 18,580.93 | 14,669.71 | 13,428.95 | 13,422.91 | 13,413.17 | 12,776.87 | 12,761.09 |
+
+The [development table](settings.json) was frozen at 362c255 before M17
+evaluation scoring. The columns below are trial counts. Strong chooses
+keep, Local V, TPE V and TPE V in order. A threshold uses six ratios each
+time it is defined. Local's threshold is 0.68851 for all eligible volumes.
+
+| Method | F | V at 10 | 100 | 1,000 | 10,000 | A stops / eligible | V vs F | A vs V | V vs keep |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Random | 0 | 0 | 10 | 18 | 18 | 7/252 | +15.394% | −0.114% | +15.394% |
+| Local | 4 | 0 | 6 | 10 | 10 | 60/252 | +9.527% | +0.211% | +18.569% |
+| TPE | 0 | 0 | 6 | 16 | 16 | 2/252 | +17.296% | −0.013% | +17.296% |
+
+Each percentage averages paired ratios with the second policy as denominator.
+Equal weight on small N strongly penalizes fixed search. For Random and TPE
+F happens to be keep. These gains depend on this distribution of demand.
+One cannot subtract savings percentages to obtain a paired contrast.
+
+## Where the benefit comes from
+
+Local mean paired gain in percentage points of each reference bill.
+Each full bar character represents about one percentage point.
+
+```text
+Requests     V over F                    A over V
+      10     ███████████████████▋ 19.64              0.00
+     100     ███▌                  3.53   ▌          0.57
+   1,000     ███████▏              7.10   ▎          0.22
+  10,000     ███████▉              7.84   ▏          0.05
+```
+
+* At ten requests skipping search avoids a mean 4.63 ms net loss on F.
+  This single scenario contributes 4.91 percentage points of V's 9.53.
+  At 100, buying six instead of four wins on average but costs more in
+  55/84 pairs. At each larger volume it loses in 28/84. Across volumes
+  V loses to F in 111/336 cases, by up to 3.525% relatively and up to
+  345.15 ms in absolute terms. V never loses to keep at planned volume.
+* V/F has a block median of 9.245% and leave-one-block-out means of
+  9.240–9.566%. By seed 17, 43 and 89 the means are 7.80%, 2.17% and
+  18.62%. V beats Local 20 by 20.779% and grid by 23.972% overall,
+  yet at 10,000 requests even Local 20 has a slightly lower mean bill.
+* A/V has a block median of 0.271%, descriptive 95% block bootstrap
+  interval **0.157–0.268%**, and leave-one-out means 0.195–0.219%.
+  No observed pair lost. All stops came from seed 43 in the same 20
+  blocks repeated at three volumes. Only two of 60 changed the winner.
+  At 100 all 20 saved a pair without changing the ID. At 1,000 and
+  10,000 one ID changed at each volume. The 192 eligible continuations
+  and 84 pass-through decisions cost the same as V before extra logic.
+* A trails strong by 1.632%, V by 1.842%. At 1,000 and 10,000 Local V
+  trails TPE V by 2.131% and 5.235% respectively. The worst individual
+  deficit against strong is 20.727% for either Local policy. Strong saves
+  19.851% against keep. Its change of optimizer is a separate advantage.
+* Even choosing freely after seeing validation over 0, 2, …, 20 yields
+  only 0.836% above Local V. Restricting foresight to A's options gives
+  0.608% (0, 1.818, 0.430 and 0.185% by volume). Those are upper bounds
+  on this archive for these choices. Random and TPE stopped rarely and
+  lost up to 8.465% and 8.288% against their V. Their restricted ceilings
+  are 0.368% and 0.343%. The few stops alone cannot establish general harm.
+
+## Price of error and additional work
+
+No policy was refitted. Each sensitivity changes one assumption at a time.
+
+| Local scenario | A vs V | V vs F | A vs strong | V vs keep | V losses vs keep |
+|---|---:|---:|---:|---:|---:|
+| Planned N | +0.211% | +9.527% | −1.632% | +18.569% | 0 |
+| Actual N/2 | +0.384% | +14.030% | −0.586% | +16.535% | 6 |
+| Actual 2N | +0.116% | +5.436% | −2.194% | +19.585% | 0 |
+| One check charged | +0.210% | +10.729% | −1.634% | +18.362% | 0 |
+| Five checks charged | +0.204% | +14.337% | −1.643% | +17.545% | 0 |
+
+All six losses at half volume occur when planning for 100 and serving 50,
+up to 1.086% above keeping the baseline. At double volume the worst V/F
+loss reaches 13.082%. Five checks add 6.87 ms to Local V at 100 and
+6.77 ms at either larger N. F also pays at ten while V skips, explaining
+why the relative V/F advantage grows. At 100 five checks turn 7/84
+previously profitable decisions into losses against keep for each of
+Random V and TPE V. Local V still saves 16.105% there. These charge
+scenarios leave the same five-check quality evidence in place.
+
+A uniform incremental fee on A above **0.137 ms per decision** erases
+its mean edge over V (0.134 ms with five checks). If the fee applies
+only when V exceeds four, the primary break-even is 1.112 ms per eligible
+decision. A 0.2 ms unconditional fee would make A lose. Local V has
+7.545 ms per decision against F and 12.421 ms against keep. The latter
+falls to 5.530 ms when demand halves. These are limits on additional
+time under equal scenario weights, not measurements of deployed overhead.
+
+The [development manifest](../noisy/development/manifest.json) records
+5.963 s through validation, including workers, research sweeps and setup.
+If only V had to pay that whole historical run, spreading the same charge
+over at least 481 comparable decisions beats keep on this criterion,
+or 791 against an already available F. One use would wipe out the gain.
+If F and V share history, their incremental acquisition cost difference
+is zero. Minimal collection, fitting, dispatch of the new rule, deployment,
+failure recovery and monetary prices were not measured.
+
+## Accounting and scope of inference
+
+At 1,000 requests the M9 ordinary 20-call work + coordinator means were
+37.22 + 4.16 ms (Random), 37.50 + 4.53 (Local), 36.95 + 42.83 (TPE).
+Grid cost 68.02 + 2.81 ms. At 55 ms the affordable calls and resulting
+totals were 20 / 1,406.08 ms, 20 / 1,379.15 ms, 13.21 / 1,352.54 ms
+and 25 / 1,534.54 ms respectively. The deadline slice knows completed
+costs retrospectively. It cannot guarantee a live deadline.
+
+At planned N in ascending order, Local V paid for 0, 84, 166 and 166
+over-cap trials across the 84 paths, A for 0, 44, 126 and 126. F paid
+for 28 at each N. Local 20 paid for 252, grid for 140 across 28 blocks.
+There were zero execution errors and zero failed winner validations.
+This gives no estimate of resilience to failures or hard memory limits.
+
+The [independent calculation](verify.py) reconstructs first occurrences
+and the ordinary tail from physical attempt indices, sums work and batch
+clocks, adds the 18-call decision only at 20, ranks IDs and takes the
+third of five validation latencies. It independently fits budgets and
+thresholds and checks winners, choices, 528 cost rows, 570 contrasts
+and the bootstrap. M9 reconciliation matched 40 development and 560
+evaluation control rows. See [reproduction](README.md#reproduce).
+
+## Decision on further work
+
+**A fails two gates** (size and strong comparison). It passes branch
+coverage, positive leave-one-out means and no additional confirmation
+failures. Do not spend a fresh series tuning this threshold on M9.
+A different workload would first need substantial headroom after pricing
+the available simple choices and evidence of informative stops across starts.
+
+**V merits a limited transfer check if reusable history and varying demand
+are real.** Keep the four-volume table as a candidate. First obtain a
+representative volume distribution and a price for history and deployment.
+Freeze the table and simple competitors before new independent inputs,
+vary starting pairs and time windows, measure actual decision and confirmation
+overhead, and compare within method against F and keep as well as against
+the strong cross-method choice. Include failed transfers and underused
+capacity. Reassess sample size using independent workloads. Two training
+blocks and 28 consecutive blocks on one host with three reused seeds cannot
+establish portability. No fresh collection or API change is part of this pilot.
