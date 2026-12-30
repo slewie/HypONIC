@@ -13,6 +13,7 @@ from benchmarks.load.forecast import (
     stats,
 )
 from benchmarks.load.replay import POLICIES, choose, validation
+from benchmarks.load.report import DATA, RULE, evaluate, metrics, read_data
 
 pytestmark = pytest.mark.integration
 
@@ -81,3 +82,42 @@ def test_rule_uses_own_previous_setting():
     assert choose(oof, 0, 2, choices)["Conservative"] == 3
     with pytest.raises(ValueError):
         choose(oof[:, :14], 0, 0, choices)
+
+
+def test_costs_apply_to_all_searches_and_actual_switches_only():
+    keep = np.array([[100, 300], [100, 100]])
+    v = np.array([[99, 297], [101, 101]])
+    changes = np.array([[1, 0], [0, 0]], dtype=bool)
+    m = metrics(v, keep, changes, 5)
+    assert m["harm"] == m["useful"] == 0
+    assert m["gross"] == pytest.approx(0)
+    assert m["net"] == pytest.approx(-0.25 - 0.1 / 8)
+    assert m["low"] == pytest.approx(-1.25)
+    assert m["high"] == pytest.approx(1 - 0.25 - 0.025)
+    assert m["scores"] == 4 * 285
+
+
+def test_archived_deployment_and_rejection_cost():
+    results = evaluate(DATA)
+    v, changes, plan = read_data(DATA)
+    assert len(plan) == 85
+    assert not changes["Keep"].any()
+    assert changes[RULE].sum() == 31
+    assert (results["rejected"], results["prevented"], results["missed"]) == (25, 5, 2)
+    assert not any(results["checks"].values())
+    miss = results["largest_miss"]
+    assert (miss["panel"], miss["block"], miss["clients"], miss["repeats"]) == (
+        5,
+        1,
+        7,
+        4,
+    )
+    assert miss["gross_without"][RULE] == pytest.approx(-1.44074395)
+    assert results["avoided_kwh"] == pytest.approx((v["Repeated"] - v[RULE]).sum())
+    c = results["policies"][RULE]
+    assert c["harm"] == 16 and c["useful"] == 13
+    assert c["net"] == pytest.approx(-1.760048671)
+    for s in POLICIES:
+        expected = 100 * (1 - v[s].sum(1) / v["Keep"].sum(1))
+        assert results["policies"][s]["gross"] == pytest.approx(expected.mean())
+    assert (v[RULE][5, 1] - v["Repeated"][5, 1]) == pytest.approx(2935024.2)
