@@ -1,0 +1,77 @@
+{
+  "random": {
+    "F": 0,
+    "10": {
+      "V": 0,
+      "threshold": null,
+      "calibration": 0
+    },
+    "100": {
+      "V": 10,
+      "threshold": 0.7973185004004534,
+      "calibration": 6
+    },
+    "1000": {
+      "V": 18,
+      "threshold": 0.6943498242768316,
+      "calibration": 6
+    },
+    "10000": {
+      "V": 18,
+      "threshold": 0.6943498242768316,
+      "calibration": 6
+    }
+  },
+  "local": {
+    "F": 4,
+    "10": {
+      "V": 0,
+      "threshold": null,
+      "calibration": 0
+    },
+    "100": {
+      "V": 6,
+      "threshold": 0.6885104082184375,
+      "calibration": 6
+    },
+    "1000": {
+      "V": 10,
+      "threshold": 0.6885104082184375,
+      "calibration": 6
+    },
+    "10000": {
+      "V": 10,
+      "threshold": 0.6885104082184375,
+      "calibration": 6
+    }
+  },
+  "tpe": {
+    "F": 0,
+    "10": {
+      "V": 0,
+      "threshold": null,
+      "calibration": 0
+    },
+    "100": {
+      "V": 6,
+      "threshold": 0.7904879768597526,
+      "calibration": 6
+    },
+    "1000": {
+      "V": 16,
+      "threshold": 0.6849497152309982,
+      "calibration": 6
+    },
+    "10000": {
+      "V": 16,
+      "threshold": 0.6849497152309982,
+      "calibration": 6
+    }
+  },
+  "strong": {
+    "10": "keep",
+    "100": "local",
+    "1000": "tpe",
+    "10000": "tpe"
+  }
+}
