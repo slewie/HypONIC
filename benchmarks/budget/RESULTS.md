@@ -73,13 +73,31 @@ Requests     V over F                    A over V
 * A trails strong by 1.632%, V by 1.842%. At 1,000 and 10,000 Local V
   trails TPE V by 2.131% and 5.235% respectively. The worst individual
   deficit against strong is 20.727% for either Local policy. Strong saves
-  19.851% against keep. Its change of optimizer is a separate advantage.
+  19.851% against keep. Strong changes both method and budget.
 * Even choosing freely after seeing validation over 0, 2, …, 20 yields
   only 0.836% above Local V. Restricting foresight to A's options gives
   0.608% (0, 1.818, 0.430 and 0.185% by volume). Those are upper bounds
   on this archive for these choices. Random and TPE stopped rarely and
   lost up to 8.465% and 8.288% against their V. Their restricted ceilings
   are 0.368% and 0.343%. The few stops alone cannot establish general harm.
+
+## Holding the number of trials fixed
+
+Strong uses TPE 16 where Local V uses 10 at the two largest volumes.
+The [post-review comparison](equal_calls.csv) holds the number of calls
+fixed and matches 84 paths by block and start at each volume. Positive
+values favor TPE, using the Local total as denominator throughout.
+
+| Requests | TPE vs Local, both 10 | TPE vs Local, both 16 |
+|---:|---:|---:|
+| 1,000 | -4.590% | +2.434% |
+| 10,000 | -3.429% | +4.469% |
+
+At 1,000 requests TPE and Local cost 1,414.35 and 1,360.92 ms with
+ten calls, then 1,332.41 and 1,372.52 ms with sixteen. The ranking
+reverses. Equal calls still allow different worker and coordinator time.
+The CSV also covers Random and every positive fixed budget. These
+diagnostics leave Strong and the registered contrasts unchanged.
 
 ## Price of error and additional work
 

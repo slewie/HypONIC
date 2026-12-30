@@ -6,6 +6,8 @@ from statistics import mean
 
 from benchmarks.noisy.run import ROOT
 
+from .archive import BUDGETS, PLAN
+
 
 def first_positive(history, saving, step=1):
     """Smallest multiple of step with strictly positive net savings."""
@@ -44,3 +46,28 @@ def history_summary(data):
         block11_seed89_net_ns=high[11, 89] - history,
     )
     return summary
+
+
+def equal_calls(data):
+    """Match both methods on block, seed, planned volume and call count."""
+    paths = dict(data)
+    for n in PLAN["requests"]:
+        starts = [(b, s) for b, m, s, v in paths if m == "local" and v == n]
+        for k in BUDGETS[1:]:
+            for method in ("random", "tpe"):
+
+                def totals(m):
+                    return [paths[b, m, s, n][str(k)]["total"] for b, s in starts]
+
+                ref, alt = totals("local"), totals(method)
+                yield dict(
+                    N=n,
+                    calls=k,
+                    method=method,
+                    pairs=len(ref),
+                    local_ns=mean(ref),
+                    method_ns=mean(alt),
+                    gain_vs_local=mean(
+                        (r - t) / r for r, t in zip(ref, alt, strict=True)
+                    ),
+                )

@@ -292,6 +292,31 @@ def verify_history(output, panel):
     )
 
 
+def verify_equal_calls(output, data):
+    with (output / "equal_calls.csv").open() as stream:
+        rows = list(csv.DictReader(stream))
+    actual = {(int(r["N"]), int(r["calls"]), r["method"]): r for r in rows}
+    keys = {(n, k, m) for n in NS for k in range(2, 21, 2) for m in ("random", "tpe")}
+    check(len(actual) == len(rows) and set(actual) == keys, "equal calls design")
+    for (n, k, m), r in actual.items():
+        pairs = [
+            (cost(p[k], n), cost(data[b, m, s][k], n))
+            for (b, method, s), p in data.items()
+            if method == "local"
+        ]
+        check(int(r["pairs"]) == len(pairs) == 84, "equal calls pairs")
+        expected = dict(
+            local_ns=fmean(x for x, y in pairs),
+            method_ns=fmean(y for x, y in pairs),
+            gain_vs_local=fmean(1 - y / x for x, y in pairs),
+        )
+        for key, value in expected.items():
+            check(
+                math.isclose(float(r[key]), value, abs_tol=1e-14, rel_tol=1e-12),
+                (r, key),
+            )
+
+
 def verify(output=HERE):
     settings = calibrate(raw("development"))
     check(settings == json.loads((HERE / "settings.json").read_text()), "settings")
@@ -310,6 +335,7 @@ def verify(output=HERE):
     panel = select(data, settings)
     primary = verify_primary(output, panel)
     verify_history(output, panel)
+    verify_equal_calls(output, data)
     for name in ("costs.csv", "contrasts.csv"):
         table = checked_table(output, name)
         for r in table:
