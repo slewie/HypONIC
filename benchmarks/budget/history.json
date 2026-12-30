@@ -1,0 +1,25 @@
+{
+  "history_ns": 5962639200,
+  "0": {
+    "decisions": 336,
+    "saved_ns": 477619992900,
+    "relative_margin_ns": 12421013.663825672,
+    "time_margin_ns": 1421488074.107143,
+    "relative_uses": 481,
+    "expected_time_uses": 5,
+    "balanced_time_uses": 8
+  },
+  "F": {
+    "decisions": 336,
+    "saved_ns": 114684198500,
+    "relative_margin_ns": 7544921.14005206,
+    "time_margin_ns": 341322019.3452381,
+    "relative_uses": 791,
+    "expected_time_uses": 18,
+    "balanced_time_uses": 20
+  },
+  "at_10000": {
+    "covers_history": 12,
+    "block11_seed89_net_ns": 498401300
+  }
+}

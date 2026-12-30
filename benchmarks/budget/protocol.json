@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "source": "bf51c68",
+  "methods": [
+    "random",
+    "local",
+    "tpe"
+  ],
+  "seeds": [
+    17,
+    43,
+    89
+  ],
+  "blocks": {
+    "development": 2,
+    "evaluation": 28
+  },
+  "rule": "ordinary",
+  "base": 14,
+  "cap_bytes": 524288,
+  "budgets": [
+    0,
+    2,
+    4,
+    6,
+    8,
+    10,
+    12,
+    14,
+    16,
+    18,
+    20
+  ],
+  "grid": 36,
+  "deadline_ns": 55000000,
+  "requests": [
+    10,
+    100,
+    1000,
+    10000
+  ],
+  "actual_factors": [
+    1,
+    0.5,
+    2
+  ],
+  "confirmation_calls": [
+    0,
+    1,
+    5
+  ],
+  "extra_ns": {
+    "decision": 0,
+    "switch": 0,
+    "history": 0
+  },
+  "training": "min mean total/keep, tie by calls then keep/random/local/tpe/grid",
+  "F": "shared across N",
+  "V": "by N",
+  "strong": [
+    "keep",
+    "random",
+    "local",
+    "tpe",
+    "grid"
+  ],
+  "checkpoint": 4,
+  "A": "if V>4 and paid best/base <= development median best/base at V stop at 4, else V",
+  "missing": "continue, failed transfer retains base with sunk cost, invalid validated base aborts",
+  "total": "work+coordinator+decision+confirmation+switch+actual*service",
+  "paired": "1-total/reference",
+  "weights": [
+    "seed within block and N",
+    "N",
+    "block"
+  ],
+  "primary": "local A/V",
+  "secondary": "local V/F",
+  "diagnostics": [
+    "A/strong",
+    "V/strong",
+    "keep",
+    "20",
+    "grid",
+    "55ms",
+    "oracle all",
+    "oracle {4,V} if eligible else V"
+  ],
+  "bootstrap": {
+    "seed": 17001,
+    "draws": 10000,
+    "percentiles": [
+      2.5,
+      97.5
+    ]
+  },
+  "gate": {
+    "scenario": "actual=N, no extras",
+    "mean_min": 0.05,
+    "strong_positive": true,
+    "loo_positive": true,
+    "no_more_failures": true,
+    "both_eligible_branches": true
+  }
+}
