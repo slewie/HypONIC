@@ -158,7 +158,7 @@ def panel_results(data, panel, picks):
                 "Different refits on the same people",
             )
             rows[name] = dict(**own, alternate=other["cv"], x=r["x"])
-        result.append(dict(**pick, rows=rows))
+        result.append({**pick, "rows": rows})
     return result
 
 

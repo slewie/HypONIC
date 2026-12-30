@@ -5,9 +5,16 @@ import pytest
 
 from benchmarks.har.model import GROUPS, TRANSFER, Sample, Fold
 from benchmarks.har.report import DATA
-from benchmarks.har.stability.diagnose import selections, predictions, Ridge
+from benchmarks.har.stability.diagnose import (
+    selections,
+    predictions,
+    panel_results,
+    Ridge,
+)
 from benchmarks.compare import single_worker
 from benchmarks.har.stability.design import ORIGINAL, PANELS, PEOPLE, layout, subjects
+from benchmarks.har.stability.summarize import ARCHIVE, read, tables
+from benchmarks.har.stability.shrinkage import components
 
 pytestmark = pytest.mark.integration
 
@@ -74,8 +81,28 @@ def test_diagnostics_keep_transfer_out_of_cv():
     outer = sample.subset(test)
     with single_worker():
         fold = Fold.fit(sample.subset(subjects(groups)), outer)
+        size, alignment, _ = components(fold)
+        assert np.mean(size - alignment) == pytest.approx(
+            fold.evaluate(np.zeros(1)) - fold.evaluate(np.array([0.5]))
+        )
         points = {"a": np.zeros(1), "b": np.ones(10) * 0.2}
         before = predictions(sample, groups, test, points)
+        picks = []
+        for v in (0, 1):
+            cv = predictions(sample, *layout(0, v), points)
+            picks.append(
+                dict(
+                    pin=str(v),
+                    rows={
+                        k: dict(folds=cv[k]["cv"], x=x.tolist())
+                        for k, x in points.items()
+                    },
+                )
+            )
+        paired = panel_results(sample, 0, picks)
+        assert paired[0]["pin"] == "0"
+        assert paired[0]["rows"]["a"]["alternate"] == paired[1]["rows"]["a"]["cv"]
+        assert "full" not in picks[0]["rows"]["a"]
         sample.x[np.isin(people, test)] *= 10
         after = predictions(sample, groups, test, points)
     for name, x in points.items():
@@ -85,3 +112,26 @@ def test_diagnostics_keep_transfer_out_of_cv():
         assert np.mean(before[name]["cv"]) == pytest.approx(
             np.mean(before[name]["people"])
         )
+
+
+def test_stored_tables(tmp_path):
+    data = read()
+    tables(data, tmp_path)
+    for name in ("methods.csv", "splits.csv", "participants.csv"):
+        assert (tmp_path / name).read_bytes() == (ARCHIVE.parent / name).read_bytes()
+
+
+def test_pilot_reversal_is_not_universal():
+    from benchmarks.har.stability.summarize import summary
+
+    data = read()
+    results = [
+        summary(i, v, q)
+        for i, pair in enumerate(data["panels"])
+        for v, q in enumerate(pair)
+    ]
+    assert results[-2]["wins_cv"] == 75 and results[-2]["wins_full"] == 0
+    assert results[-1]["wins_full"] == 2
+    assert sum(r["wins_full"] == 0 for r in results[:-2]) == 2
+    assert sum(r["wins_full"] for r in results[:-2]) == 711
+    assert not any(r[m + "_quality_only"] for r in results for m in ("ACO", "GWO"))
