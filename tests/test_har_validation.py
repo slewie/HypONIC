@@ -6,7 +6,16 @@ import numpy as np
 from benchmarks.compare import single_worker
 from benchmarks.har.model import Sample, Fold
 from benchmarks.har.validation.select import Validation, SLICES, search
-from benchmarks.har.validation.report import pick, screen
+from benchmarks.har.validation.report import (
+    DATA,
+    influence,
+    pick,
+    read,
+    screen,
+    summary,
+    tables,
+)
+from benchmarks.har.validation.transfer import audit
 
 from benchmarks.har.stability.design import PEOPLE, layout, subjects
 from benchmarks.har.validation.design import PANELS, allow, design
@@ -114,3 +123,30 @@ def test_product_screen_rejects_do_nothing_and_wave_reversal():
         if r["panel"] >= 21:
             r["gain"] = -2.1
     assert not screen(rows, "Conservative")["waves"]
+
+
+def test_archived_scope_weights_and_fallback(tmp_path):
+    data = read()
+    rows, gates = summary(data)
+    assert len(rows) == 336
+    assert [k for k, g in gates.items() if all(g.values())] == ["Conservative"]
+    primary = [r for r in rows if r["panel"] >= 14 and r["study"] == "main"]
+    conservative = [r for r in primary if r["strategy"] == "Conservative"]
+    delta = np.mean(list(influence(data["panels"][14:]).values()))
+    # Identical penalties are refitted once; center can be encoded in 1, 10 or 50D.
+    centers = [
+        c["loss"]
+        for p in data["panels"][14:]
+        for c in p["transfer"]["checks"]
+        if not any(c["x"])
+    ]
+    assert len(centers) == 14
+    base = np.mean(centers)
+    assert delta == pytest.approx(base - np.mean([r["loss"] for r in conservative]))
+    tables(data, tmp_path)
+    for name in ("measurements.md", "panels.csv"):
+        assert (tmp_path / name).read_bytes() == (DATA.parent / name).read_bytes()
+    panel = data["panels"][0]
+    panel["tasks"][0]["accept"] = not panel["tasks"][0]["accept"]
+    with pytest.raises(ValueError, match="Fallback"):
+        audit(panel, 0)

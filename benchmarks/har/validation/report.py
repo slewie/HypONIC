@@ -5,12 +5,11 @@ import csv
 import gzip
 import json
 from pathlib import Path
-from statistics import mean
-
+from statistics import mean, median
 
 from ..model import require, ARCHIVE
 from .design import STRATEGIES, TASKS
-from .select import LIMIT
+from .select import LIMIT, SLICES
 from .transfer import audit, token, points
 
 DATA = Path(__file__).with_name("validation.json.gz")
@@ -148,6 +147,74 @@ def summary(data):
     return rows, {m: screen(rows, m) for m in STRATEGIES[1:]}
 
 
+def influence(panels):
+    """Post hoc influence at fixed choices. Weight the seven tasks equally."""
+    people = {}
+    for panel in panels:
+        by_x = {token(r["x"]): r["subjects"] for r in panel["transfer"]["checks"]}
+        base = by_x[token(panel["center"]["x"])]
+        for person in base:
+            gains = {key: [] for key in TASKS}
+            for task in panel["tasks"]:
+                x = pick(task, "Conservative", "main")
+                chosen = base if x is None else by_x[token(x)]
+                gains[task["method"], task["d"]].append(
+                    base[person][0] - chosen[person][0]
+                )
+            people.setdefault(int(person), []).append(
+                mean(mean(v) for v in gains.values())
+            )
+    require(
+        len(people) == 21 and all(len(v) == 4 for v in people.values()),
+        "Subject exposure",
+    )
+    return {k: mean(v) for k, v in people.items()}
+
+
+def extra(data):
+    panels = data["panels"]
+    lines = [
+        "",
+        "## Component times",
+        "",
+        "Medians in seconds across all panels. Search excludes diagnostics and final refit.",
+        "Conservative reuses Repeated plus the participant check.",
+        "",
+        "| Strategy | Fold preparation | One 120-call search |",
+        "|---|---:|---:|",
+    ]
+    for mode, part in SLICES.items():
+        prep = median(sum(p["setup"][part]) for p in panels)
+        search = median(
+            t[mode]["seconds"]
+            for p in panels
+            for t in p["tasks"]
+            if t["method"] != "Grid"
+        )
+        lines.append(f"| {mode} | {prep:.3f} | {search:.4f} |")
+    lines.extend(
+        [
+            "",
+            "## Post hoc participant influence",
+            "",
+            "Absolute center minus conservative loss per person, averaged across four panels and seven tasks.",
+            "Other participants excludes only the indicated person from the final mean, with no refitting.",
+            "",
+            "| Person | New | Other participants (new) | Previous | Other participants (previous) |",
+            "|---:|---:|---:|---:|---:|",
+        ]
+    )
+    new, old = influence(panels[14:]), influence(panels[:14])
+    for k in sorted(new):
+        values = [
+            v
+            for group in (new, old)
+            for v in (group[k], mean(x for j, x in group.items() if j != k))
+        ]
+        lines.append(f"| {k} | " + " | ".join(f"{x:+.7f}" for x in values) + " |")
+    return lines
+
+
 def tables(data, out):
     out.mkdir(exist_ok=True, parents=True)
     rows, gates = summary(data)
@@ -223,6 +290,7 @@ def tables(data, out):
             f"- {study}: {len(rejected)} rejected, {sum(r['harm'] for r in rejected)} harmful "
             f"and {sum(r['useful'] for r in rejected)} useful."
         )
+    lines.extend(extra(data))
     (out / "measurements.md").write_text(
         "\n".join(lines) + "\n", encoding="utf-8", newline="\n"
     )

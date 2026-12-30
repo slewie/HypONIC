@@ -1,5 +1,7 @@
 # HAR robustness · why the validation gain shrank
 
+Follow-up: [four validation strategies and a fallback decision](../validation/RESULTS.md).
+
 [Protocol](README.md) · [Original pilot](../RESULTS.md) · [Splits](splits.csv) · [Methods](methods.csv) · [Participants](participants.csv) · [Scalar diagnostic](shrinkage.csv)
 
 **Keep the stop decision.** The original sweep by the fixed center was

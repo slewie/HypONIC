@@ -1,5 +1,7 @@
 # HAR validation strategies · prespecified comparison
 
+[Decision and limitations](RESULTS.md) · [Results and diagnostics](measurements.md)
+
 This exploratory study follows [the split diagnostics](../stability/RESULTS.md).
 The [model, loss, archive, attribution and train-only boundary](../README.md)
 are unchanged. We have already seen all 21 development people. No official
@@ -91,3 +93,33 @@ workers. Stop if projected or measured time exceeds 1,800 seconds.
 Allow a separate 10 minutes for refits and verification. Stop on invalid
 inputs, incomplete searches or inconsistent checks. No optional selection
 of splits. Do not use parallel timings as production latency estimates.
+
+## Reproduction
+
+From the project root with the test dependencies installed, regenerate
+the summaries from the [stored evidence](validation.json.gz) offline.
+The last three commands repeat data collection from the unmodified
+[UCI download](../README.md#data-boundary) in a new directory.
+
+```sh
+python -m benchmarks.har.validation.report check
+python -m pytest -q tests/test_har_validation.py
+python -m benchmarks.har.validation.select uci.zip work
+python -m benchmarks.har.validation.transfer uci.zip work fresh.json.gz
+python -m benchmarks.har.validation.report fresh --data fresh.json.gz
+```
+
+Protocol commit ba8d94a, selection code 639e055. Windows, Python 3.13.13,
+NumPy 2.5.5 and SciPy 1.18.1. Seeded proposals may change under different
+numerical libraries. The selection phase writes full compressed traces
+and a manifest to the local work directory. Transfer verifies their
+SHA-256 digests, winners, budgets, assignments and paired proposals
+before opening the outer rows for evaluation. The committed summary
+archive contains the selection records, trace digests and transfer
+metrics. The report checks internal consistency without the raw traces.
+
+In panels.csv, `main` uses the fixed penalty 0.01, `alternate` uses 1
+for the incumbent decision and `matched` uses equal fold counts for
+Random. Change, harm and useful are fractions. Gain and accuracy are
+percentages. Panel numbers 14–27 are primary. The per-person influence
+calculation in measurements.md is a post hoc sensitivity check.

@@ -1,0 +1,3 @@
+*.gz binary
+*.csv text eol=lf
+measurements.md text eol=lf
