@@ -145,3 +145,43 @@ def test_reproduction_and_independent_check(tmp_path, monkeypatch):
             verify.raw("evaluation"),
             json.loads((archive.HERE / "settings.json").read_text()),
         )
+
+
+@pytest.mark.parametrize(
+    "name,change",
+    [
+        ("costs.csv", "drop"),
+        ("contrasts.csv", "drop"),
+        ("contrasts.csv", "replace"),
+        ("contrasts.csv", "alias"),
+        ("costs.csv", "duplicate"),
+    ],
+)
+def test_exact_design(tmp_path, name, change):
+    lines = (archive.HERE / name).read_text().splitlines()
+    if change == "drop":
+        lines.pop()
+    elif change == "duplicate":
+        lines[-1] = lines[1].replace(",1,0,", ",1.0,0,", 1)
+    else:
+        i = next(
+            i for i, line in enumerate(lines) if line.startswith("local,all,1,0,A/V,")
+        )
+        lines[i] = (
+            "local,all,1,0,V/V," + ",".join(["0"] * 11)
+            if change == "replace"
+            else lines[i].replace(",1,0,", ",1.0,0,")
+        )
+    (tmp_path / name).write_text(chr(10).join(lines))
+    with pytest.raises(ValueError, match="design"):
+        verify.checked_table(tmp_path, name)
+
+
+def test_primary_required_even_without_table(tmp_path):
+    with pytest.raises(FileNotFoundError, match="primary.json"):
+        verify.verify(tmp_path)
+    primary = json.loads((archive.HERE / "primary.json").read_text())
+    primary["interval"][0] = 0
+    (tmp_path / "primary.json").write_text(json.dumps(primary))
+    with pytest.raises(AssertionError):
+        verify.verify(tmp_path)

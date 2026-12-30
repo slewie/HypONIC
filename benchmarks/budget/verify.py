@@ -179,6 +179,73 @@ def select(data, settings):
     return panel
 
 
+def expected_keys(name):
+    """Enumerate the v1 design independently, using canonical CSV spellings."""
+    costs = name == "costs.csv"
+    for factor, calls in (("1", "0"), ("0.5", "0"), ("2", "0"), ("1", "1"), ("1", "5")):
+        main = (factor, calls) == ("1", "0")
+        for m in METHODS:
+            if costs:
+                labels = {"0", "20", "F", "V", "A", "strong"}
+                if main:
+                    labels.update(map(str, KS))
+                    labels.update(("time", "restricted", "oracle"))
+            else:
+                labels = {"A/V", "V/F", "A/strong", "V/strong", "A/0", "V/0"}
+                if main:
+                    labels.update(
+                        (
+                            "F/0",
+                            "A/20",
+                            "V/20",
+                            "A/grid",
+                            "V/grid",
+                            "restricted/V",
+                            "oracle/V",
+                            "strong/0",
+                        )
+                    )
+            for n in NS if costs else (*NS, "all"):
+                for label in labels:
+                    yield m, str(n), factor, calls, label
+        if costs:
+            for n in NS:
+                yield "grid", str(n), factor, calls, "36"
+                if main:
+                    yield "grid", str(n), factor, calls, "time"
+
+
+def checked_table(output, name):
+    with (output / name).open() as stream:
+        table = list(csv.DictReader(stream))
+    label = "policy" if name == "costs.csv" else "pair"
+    keys = [
+        tuple(r[k] for k in ("method", "N", "factor", "checks", label)) for r in table
+    ]
+    required = set(expected_keys(name))
+    check(len(keys) == len(required) and set(keys) == required, name + " design")
+    return table
+
+
+def verify_primary(output, panel):
+    primary = json.loads((output / "primary.json").read_text())
+    check(primary["pair"] == "A/V", "primary contrast")
+    groups = defaultdict(list)
+    for (b, m, _, n), row in panel.items():
+        if m == "local":
+            groups[b].append(1 - cost(row["A"], n) / cost(row["V"], n))
+    effects = [fmean(groups[b]) for b in range(28)]
+    indices = np.random.default_rng(17001).integers(28, size=(10000, 28))
+    draws = np.array(effects)[indices].mean(axis=1)
+    for key, values in (
+        ("interval", np.quantile(draws, [0.025, 0.975])),
+        ("blocks", effects),
+    ):
+        check(np.shape(primary[key]) == np.shape(values), key)
+        np.testing.assert_allclose(primary[key], values, rtol=1e-10, atol=1e-14)
+    return primary
+
+
 def verify(output=HERE):
     settings = calibrate(raw("development"))
     check(settings == json.loads((HERE / "settings.json").read_text()), "settings")
@@ -195,23 +262,9 @@ def verify(output=HERE):
                 r,
             )
     panel = select(data, settings)
-    for name, count in (("costs.csv", 528), ("contrasts.csv", 570)):
-        with (output / name).open() as stream:
-            table = list(csv.DictReader(stream))
-        keys = {
-            tuple(
-                r[k]
-                for k in (
-                    "method",
-                    "N",
-                    "factor",
-                    "checks",
-                    "policy" if name == "costs.csv" else "pair",
-                )
-            )
-            for r in table
-        }
-        check(len(keys) == len(table) == count, name)
+    primary = verify_primary(output, panel)
+    for name in ("costs.csv", "contrasts.csv"):
+        table = checked_table(output, name)
         for r in table:
             c = int(r["checks"])
             group = [
@@ -219,7 +272,7 @@ def verify(output=HERE):
                 for (b, m, s, n), p in panel.items()
                 if m == r["method"] and r["N"] in ("all", str(n))
             ]
-            if "policy" in r:
+            if name == "costs.csv":
                 rows = [(n, p[r["policy"]]) for _, n, p in group]
                 totals = [cost(x, n, c) for n, x in rows]
                 expected = dict(
@@ -263,20 +316,8 @@ def verify(output=HERE):
                     0,
                     "1",
                 ):
-                    primary = json.loads((output / "primary.json").read_text())
-                    check(primary["pair"] == "A/V", "primary contrast")
                     for k, value in expected.items():
                         check(math.isclose(primary[k], value, abs_tol=1e-12), k)
-                    indices = np.random.default_rng(17001).integers(
-                        28, size=(10000, 28)
-                    )
-                    draws = np.array(effects)[indices].mean(axis=1)
-                    np.testing.assert_allclose(
-                        primary["interval"],
-                        np.quantile(draws, [0.025, 0.975]),
-                        atol=1e-14,
-                    )
-                    np.testing.assert_allclose(primary["blocks"], effects, atol=1e-14)
             for k, value in expected.items():
                 check(
                     math.isclose(float(r[k]), value, abs_tol=1e-12, rel_tol=1e-10),
