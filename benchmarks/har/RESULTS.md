@@ -1,5 +1,7 @@
 # HAR pilot · stop at the first dataset
 
+Follow-up: [Sensitivity to participant splits](stability/RESULTS.md).
+
 [Protocol](README.md) · [All methods, paired gains and per-person losses](data/measurements.md)
 
 Neither solver cleared the predeclared requirement to improve on its

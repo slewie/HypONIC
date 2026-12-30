@@ -1,5 +1,7 @@
 # HAR · participant robustness protocol
 
+[Results and decision](RESULTS.md) · [Per-panel comparisons](splits.csv)
+
 Exploratory extension of the [pilot](../README.md) on the same UCI
 training partition. Never open official test files. The pilot outcome
 was known before this design. No new confirmatory claims or decision to
@@ -63,3 +65,52 @@ more selection improves transfer for the nested first 10/30/60/120
 proposals of Random. These diagnostics do not guide new selections.
 Separate descriptive attribution from causal claims. No raw HAR rows
 will be published.
+
+## Reproduction and file conventions
+
+Use the [original UCI archive and test dependencies](../README.md#data-boundary).
+The first command regenerates the three summary CSVs from the committed
+[frozen diagnostics](panels.json.gz) without fitting or raw data. The
+remaining commands reproduce the selection, diagnostics, fresh tables
+and post hoc scalar check. Use a new work directory for the selections.
+
+```sh
+python -m benchmarks.har.stability.summarize check
+python -m benchmarks.har.stability.select uci.zip work
+python -m benchmarks.har.stability.diagnose uci.zip work fresh.json.gz
+python -m benchmarks.har.stability.summarize fresh --archive fresh.json.gz
+python -m benchmarks.har.stability.shrinkage uci.zip fresh/shrinkage.csv
+```
+
+The scalar check verifies the two preset losses against the committed
+measurements, independently of optimizer proposals. For each person,
+energy is the mean squared projected feature divided by its training
+variance, averaged over 100 PCs. The two score terms are defined in
+[the post hoc analysis](RESULTS.md#participant-influence).
+
+Panels 0–13 are the new panels. Panel 14 uses the original six people.
+Inner assignments A and B have indices 0 and 1. `panels.json.gz` stores
+the selection digest, full call count, sensitivities, chosen coordinates
+and losses at each stage. The complete proposal logs stay in the local
+work directory. The diagnostic archive contains no raw feature rows.
+
+- [splits.csv](splits.csv) reports raw gains and counts over the 75
+  selected configurations, plus normalized paired comparisons for the
+  two candidates. The `quality_only` columns omit the time gate.
+- [methods.csv](methods.csv) averages raw gains over starts for each
+  method and reports balanced accuracy change in percentage points.
+  Prefix columns use the first proposals of Random. The `All` row
+  excludes prefixes, the fixed scalar 1 and the center.
+- [participants.csv](participants.csv) gives per-person center loss
+  and raw gains averaged over the 75 choices and for fixed penalty 1.
+  The stages `people` and `full` refer to inner validation and transfer.
+- [shrinkage.csv](shrinkage.csv) contains the additional scalar comparison.
+  It uses one refit per outer panel since the fixed penalties do not
+  depend on the inner grouping.
+
+The recorded environment was Windows, Python 3.13.13, NumPy 2.5.5,
+SciPy 1.18.1 and Optuna 5.1.0. Selection took 176 s (projection 246 s)
+for 29 designs, 2,088 searches and 261,789 validation evaluations
+including controls. Diagnostics took 100 s in the completed run.
+This excludes a stopped diagnostic attempt during result assembly and
+the later scalar check. The original measurements were left intact.
