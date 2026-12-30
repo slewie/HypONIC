@@ -69,24 +69,74 @@ def test_ratio_boundary_and_missing_data():
     assert policy.decide(100, table, p) == (8, "missing")
 
 
-def test_unpaid_suffix_and_validation_cannot_change_stop():
-    dev = archive.load("development")
-    train, controls = archive.restore(dev), archive.controls(dev)
-    settings = policy.fit(train, controls)
+@pytest.mark.parametrize("reason", ["stop", "continue"])
+def test_unpaid_suffix_and_validation_cannot_change_choice(monkeypatch, reason):
+    settings = json.loads((archive.HERE / "settings.json").read_text())
     pairs = archive.load("evaluation")
     paths = archive.restore(pairs)
-    before = next(r for r in policy.choices(paths, settings) if r["reason"] == "stop")
+    monkeypatch.setattr(policy, "NS", [1000])
+    before = next(
+        r
+        for r in policy.choices(paths, settings)
+        if r["method"] == "local" and r["reason"] == reason
+    )
     key = before["block"], before["method"], before["seed"]
-    for k in list(paths[key]):
-        if k == "time" or k > 4:
-            paths[key][k] = None
     pairs[key[0]][1][0].rows.clear()
-    assert policy.fit(train, controls) == settings
-    assert next(policy.choices({key: paths[key]}, settings))["N"] == 10
-    table = settings[key[1]]
-    assert policy.decide(before["N"], table, paths[key][4]) == (4, "stop")
     with pytest.raises(ValueError, match="baseline"):
         archive.controls(pairs)
+
+    # The only visible observation is the paid checkpoint. Even a continuation
+    # cannot inspect the winner at V until decide has committed to buying it.
+    cells = paths[key]
+    visible = {4: cells[4]}
+    original = policy.decide
+    decisions = []
+
+    def buy(n, table, paid):
+        action = original(n, table, paid)
+        decisions.append(action)
+        budget, _ = action
+        if budget > 4:
+            visible[budget] = cells[budget]
+        return action
+
+    monkeypatch.setattr(policy, "decide", buy)
+    assert list(policy.choices({key: visible}, settings)) == [before]
+    assert decisions == [(before["A"], reason)]
+
+
+@pytest.mark.slow
+def test_freeze_isolates_training_from_evaluation(tmp_path, monkeypatch):
+    dev = archive.load("development")
+    evaluation = archive.load("evaluation")
+
+    def loader(series):
+        return dev if series == "development" else evaluation
+
+    monkeypatch.setattr(policy, "load", loader)
+    first, second = tmp_path / "first", tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    policy.freeze(first)
+    # Perturb valid clocks after journal verification, preserving search ranks,
+    # statuses and proposal order. A fit on this panel would favor skipping.
+    for (_, runs), (log, _) in evaluation:
+        for path in runs["paths"]:
+            path["prefix"][0]["coordinator"] += 10**9
+        for row in log.rows:
+            if row["role"] == "check" and row["config"] == BASE:
+                row["latency"] = 1
+    assert (
+        policy.fit(archive.restore(evaluation), archive.controls(evaluation))["local"][
+            "F"
+        ]
+        == 0
+    )
+    policy.freeze(second)
+    assert (first / "settings.json").read_bytes() == (
+        second / "settings.json"
+    ).read_bytes()
+    assert (first / "choices.csv").read_bytes() == (second / "choices.csv").read_bytes()
 
 
 def test_volume_error_changes_service_bill_only():
