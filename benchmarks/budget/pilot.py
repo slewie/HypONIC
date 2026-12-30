@@ -13,6 +13,7 @@ from benchmarks.noisy.analysis import require, write_csv
 from benchmarks.noisy.run import digest
 
 from .archive import HERE, PLAN, BUDGETS, load, restore, controls, reconcile, outcome
+from .diagnostics import history_summary
 from .policy import freeze, NS, STEP, METHODS, save
 
 CONTRASTS = (
@@ -170,6 +171,8 @@ def run(output=HERE):
     for factor, calls in scenarios():
         primary = (factor, calls) == (1, 0)
         data = list(records(paths, checks, settings, actions, factor, calls))
+        if primary:
+            save(output / "history.json", history_summary(data))
         for m in [*METHODS, "grid"]:
             for n in [*NS, "all"]:
                 group = [

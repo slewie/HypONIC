@@ -246,6 +246,52 @@ def verify_primary(output, panel):
     return primary
 
 
+def verify_history(output, panel):
+    report = json.loads((output / "history.json").read_text())
+    h = json.loads((HERE.parent / "noisy/development/manifest.json").read_text())[
+        "validation_end_ns"
+    ]
+    check(report["history_ns"] == h, "development clock")
+    for ref in ("0", "F"):
+        totals = [
+            (cost(row[ref], n), cost(row["V"], n))
+            for (_, m, _, n), row in panel.items()
+            if m == "local"
+        ]
+        saved = sum(x - y for x, y in totals)
+        actual = report[ref]
+        check(actual["decisions"] == len(totals) and actual["saved_ns"] == saved, ref)
+        relative = math.fsum(1 - y / x for x, y in totals) / math.fsum(
+            1 / x for x, y in totals
+        )
+        check(math.isclose(actual["relative_margin_ns"], relative, rel_tol=1e-12), ref)
+        check(actual["time_margin_ns"] == saved / len(totals), ref)
+        for field, step in (
+            ("relative_uses", 1),
+            ("expected_time_uses", 1),
+            ("balanced_time_uses", 4),
+        ):
+            count = actual[field]
+            margin = relative if field == "relative_uses" else saved / len(totals)
+            check(
+                count % step == 0 and (count - step) * margin <= h < count * margin,
+                field,
+            )
+    net = {
+        (b, s): cost(r["0"], n) - cost(r["V"], n) - h
+        for (b, m, s, n), r in panel.items()
+        if m == "local" and n == 10000
+    }
+    check(
+        report["at_10000"]
+        == dict(
+            covers_history=sum(x > 0 for x in net.values()),
+            block11_seed89_net_ns=net[11, 89],
+        ),
+        "single use",
+    )
+
+
 def verify(output=HERE):
     settings = calibrate(raw("development"))
     check(settings == json.loads((HERE / "settings.json").read_text()), "settings")
@@ -263,6 +309,7 @@ def verify(output=HERE):
             )
     panel = select(data, settings)
     primary = verify_primary(output, panel)
+    verify_history(output, panel)
     for name in ("costs.csv", "contrasts.csv"):
         table = checked_table(output, name)
         for r in table:

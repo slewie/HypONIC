@@ -185,3 +185,11 @@ def test_primary_required_even_without_table(tmp_path):
     (tmp_path / "primary.json").write_text(json.dumps(primary))
     with pytest.raises(AssertionError):
         verify.verify(tmp_path)
+
+
+def test_strict_payback_and_balanced_portfolio():
+    from benchmarks.budget.diagnostics import first_positive
+
+    assert first_positive(8, 2) == 5
+    assert first_positive(8, 2, 4) == 8
+    assert first_positive(8, 0) is None

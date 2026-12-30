@@ -112,9 +112,24 @@ time under equal scenario weights, not measurements of deployed overhead.
 
 The [development manifest](../noisy/development/manifest.json) records
 5.963 s through validation, including workers, research sweeps and setup.
-If only V had to pay that whole historical run, spreading the same charge
-over at least 481 comparable decisions beats keep on this criterion,
-or 791 against an already available F. One use would wipe out the gain.
+The [post-review calculation](history.json) assigns this entire cost H
+only to V. For a reference bill R and V bill T, the registered mean
+percentage stays positive when H per use is below mean(1 - T/R) divided
+by mean(1/R). For aggregate time the limit is mean(R - T). The table
+uses unrounded margins and requires a strictly positive net gain.
+
+| Reference | Percentage margin per use | Uses for positive mean % | Mean time saved | Uses for positive expected total savings | Balanced portfolio |
+|---|---:|---:|---:|---:|---:|
+| Keep | 12.421 ms | 481 | 1,421.488 ms | 5 | 8 |
+| Available F | 7.545 ms | 791 | 341.322 ms | 18 | 20 |
+
+Expected totals use an equal-probability mix of the four volumes. A balanced
+portfolio has equal counts, so its size is a multiple of four. Both use
+empirical means over blocks and starts. Individual outcomes vary. At 10,000
+requests 12/84 paths recovered H against keep in one use. Block 11, seed 89
+still saved 0.4984013 s after paying H. Likewise A/V saves 2.427 ms in
+mean time despite its 0.137 ms percentage margin.
+
 If F and V share history, their incremental acquisition cost difference
 is zero. Minimal collection, fitting, dispatch of the new rule, deployment,
 failure recovery and monetary prices were not measured.
