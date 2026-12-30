@@ -159,7 +159,9 @@ At 1,000 requests the M9 ordinary 20-call work + coordinator means were
 Grid cost 68.02 + 2.81 ms. At 55 ms the affordable calls and resulting
 totals were 20 / 1,406.08 ms, 20 / 1,379.15 ms, 13.21 / 1,352.54 ms
 and 25 / 1,534.54 ms respectively. The deadline slice knows completed
-costs retrospectively. It cannot guarantee a live deadline.
+costs retrospectively. It cannot guarantee a live deadline. The [review
+supplement](grid_time.csv) dated 2026-12-30 shows different Grid winners
+at 55 ms and 36 calls in all 28 blocks, including IDs 22 and 32 in block 0.
 
 At planned N in ascending order, Local V paid for 0, 84, 166 and 166
 over-cap trials across the 84 paths, A for 0, 44, 126 and 126. F paid

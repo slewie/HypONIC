@@ -106,3 +106,12 @@ time means the 55 ms cut, factor scales actual requests, checks prices
 confirmation calls, and losses count totals above keep. In contrasts.csv,
 X/Y reports the gain of X relative to Y, worst is the smallest gain and
 margin_ns is signed break-even overhead. Counts across volumes reuse paths.
+
+### Grid deadline supplement (review, 2026-12-30)
+
+The original 362c255 lock recorded Grid at 36 calls. The retrospective
+[55 ms grid choices](grid_time.csv) add the paid call count and winning
+ID for every block. A [separate checksum](grid_lock.json) binds them to
+the unchanged original lock. The pilot checks both before scoring.
+Use the policy module to regenerate both sets of files. The independent
+verifier sums the raw grid pairs up to the deadline and checks both fields.

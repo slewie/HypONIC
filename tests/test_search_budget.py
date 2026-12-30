@@ -243,3 +243,13 @@ def test_strict_payback_and_balanced_portfolio():
     assert first_positive(8, 2) == 5
     assert first_positive(8, 2, 4) == 8
     assert first_positive(8, 0) is None
+
+
+@pytest.mark.parametrize("field", ["winner", "trials"])
+def test_grid_deadline_lock(field):
+    data = verify.raw("evaluation")
+    rows = verify.read("grid_time.csv")
+    verify.verify_grid_time(data, rows)
+    rows[0][field] = str(data[0, "grid", 0][36][field])
+    with pytest.raises(ValueError, match="grid deadline"):
+        verify.verify_grid_time(data, rows)

@@ -317,10 +317,23 @@ def verify_equal_calls(output, data):
             )
 
 
+def verify_grid_time(data, rows):
+    expected = [
+        dict(
+            block=str(b),
+            trials=str(data[b, "grid", 0]["time"]["trials"]),
+            winner=str(data[b, "grid", 0]["time"]["winner"]),
+        )
+        for b in range(28)
+    ]
+    check(rows == expected, "grid deadline")
+
+
 def verify(output=HERE):
     settings = calibrate(raw("development"))
     check(settings == json.loads((HERE / "settings.json").read_text()), "settings")
     data = raw("evaluation")
+    verify_grid_time(data, read("grid_time.csv"))
     winners = read("winners.csv")
     keys = {(int(r["block"]), r["method"], int(r["seed"])) for r in winners}
     check(len(winners) == len(keys) == 252, "paths")

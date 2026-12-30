@@ -107,7 +107,7 @@ def freeze(directory):
     save(directory / "settings.json", settings)
     paths = restore(load("evaluation"))
     write_csv(directory / "choices.csv", list(choices(paths, settings)))
-    # Bind every candidate winner, including alternative fixed budgets.
+    # Original lock covers method budgets and the full grid.
     write_csv(
         directory / "winners.csv",
         [
@@ -125,6 +125,20 @@ def freeze(directory):
         directory / name for name in ("settings.json", "choices.csv", "winners.csv")
     ]
     save(directory / "lock.json", {p.name: digest(p) for p in files})
+
+    # Review supplement. Keep the original v1 lock byte-for-byte unchanged.
+    write_csv(
+        directory / "grid_time.csv",
+        [
+            dict(block=b, trials=len(cells["time"].ids), winner=cells["time"].winner)
+            for (b, m, _), cells in sorted(paths.items())
+            if m == "grid"
+        ],
+    )
+    save(
+        directory / "grid_lock.json",
+        {name: digest(directory / name) for name in ("lock.json", "grid_time.csv")},
+    )
 
 
 if __name__ == "__main__":

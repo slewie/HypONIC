@@ -37,12 +37,13 @@ CONTRASTS = (
 def locked():
     with TemporaryDirectory() as tmp:
         freeze(Path(tmp))
-        require(
-            digest(Path(tmp) / "lock.json") == digest(HERE / "lock.json"),
-            "Replay differs from lock",
-        )
-    for name, value in json.loads((HERE / "lock.json").read_text()).items():
-        require(digest(HERE / name) == value, f"Changed {name}")
+        for name in ("lock.json", "grid_lock.json"):
+            require(
+                digest(Path(tmp) / name) == digest(HERE / name),
+                f"Replay differs from {name}",
+            )
+            for filename, value in json.loads((HERE / name).read_text()).items():
+                require(digest(HERE / filename) == value, f"Changed {filename}")
     with (HERE / "choices.csv").open() as f:
         actions = {
             (int(r["block"]), r["method"], int(r["seed"]), int(r["N"])): int(r["A"])
