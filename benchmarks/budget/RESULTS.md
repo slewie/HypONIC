@@ -2,7 +2,9 @@
 
 **Retain the volume table as a benchmark candidate.** On this CPU retrieval
 archive, choosing Local's budget by planned request count saved **9.527%**
-against always buying four trials. The four-call stop rule added **0.211%**
+against always buying four trials. Against a simpler alternative that
+skips tuning for ten requests and buys ten trials otherwise, the table saved
+**0.867%** in a post-review comparison. The four-call stop rule added **0.211%**
 against that table. Even perfect foresight at the same decision point could
 save only **0.608%**. The predeclared 5% hurdle is out of reach here.
 
@@ -80,6 +82,29 @@ Requests     V over F                    A over V
   on this archive for these choices. Random and TPE stopped rarely and
   lost up to 8.465% and 8.288% against their V. Their restricted ceilings
   are 0.368% and 0.343%. The few stops alone cannot establish general harm.
+
+## How much does varying the positive budget add?
+
+This [post-review comparison](launch.csv) uses the same launch decisions
+as V. When a search starts, the simpler policy buys one positive budget
+[fitted on development](skip.json) for all active volumes. Both policies
+skip tuning for ten requests and launch 252 of 336 times per method under the
+equal-volume mix. Calls below are conditional on launching. Gains and
+loss counts include all 336 decisions per method.
+
+| Method | Single budget | Mean V calls | V gain vs single budget with skips | V losses |
+|---|---:|---:|---:|---:|
+| Random | 14 | 15.33 | +0.843% | 141 |
+| Local | 10 | 8.67 | +0.867% | 14 |
+| TPE | 12 | 12.67 | +1.913% | 106 |
+
+Local differs only at 100 requests. Buying six trials instead of ten
+saves 3.466% on average there, with 14 losses in 84 pairs. Across all
+volumes the mean saving is 1.276 ms. This isolates the incremental
+benefit of varying the positive budget for these launch decisions.
+The comparison was proposed after inspecting the pilot. Its denominator
+differs from V/F, so subtracting the percentages cannot allocate the
+original gain between starting and sizing a search.
 
 ## Holding the number of trials fixed
 
@@ -174,7 +199,10 @@ and the ordinary tail from physical attempt indices, sums work and batch
 clocks, adds the 18-call decision only at 20, ranks IDs and takes the
 third of five validation latencies. It independently fits budgets and
 thresholds and checks winners, choices, 528 cost rows, 570 contrasts
-and the bootstrap. M9 reconciliation matched 40 development and 560
+and the bootstrap. It checks the complete v1 key sets and reads the
+primary result even if the comparison table is missing. It also checks
+the history thresholds, 80 equal-call comparisons, 28 Grid deadline
+choices and 15 launch summaries. M9 reconciliation matched 40 development and 560
 evaluation control rows. See [reproduction](README.md#reproduce).
 
 ## Decision on further work
@@ -188,7 +216,9 @@ the available simple choices and evidence of informative stops across starts.
 **V merits a limited transfer check if reusable history and varying demand
 are real.** Keep the four-volume table as a candidate. First obtain a
 representative volume distribution and a price for history and deployment.
-Freeze the table and simple competitors before new independent inputs,
+Check how often short jobs occur, especially volumes where the policies
+disagree. Freeze V and the skip policy with a single positive budget
+before new independent inputs. Report launch rates and calls per launch,
 vary starting pairs and time windows, measure actual decision and confirmation
 overhead, and compare within method against F and keep as well as against
 the strong cross-method choice. Include failed transfers and underused

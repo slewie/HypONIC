@@ -253,3 +253,20 @@ def test_grid_deadline_lock(field):
     rows[0][field] = str(data[0, "grid", 0][36][field])
     with pytest.raises(ValueError, match="grid deadline"):
         verify.verify_grid_time(data, rows)
+
+
+def test_skip_fits_only_development_and_keeps_launch_mask(monkeypatch):
+    from benchmarks.budget import diagnostics
+
+    def load_dev(series):
+        assert series == "development"
+        return archive.load(series)
+
+    monkeypatch.setattr(diagnostics, "load", load_dev)
+    settings = json.loads((archive.HERE / "settings.json").read_text())
+    skip = diagnostics.fit_skip(settings)
+    assert skip["local"] == {"10": 0, "100": 10, "1000": 10, "10000": 10}
+    for method, table in skip.items():
+        assert len({k for k in table.values() if k}) == 1
+        for n, k in table.items():
+            assert bool(k) == bool(settings[method][n]["V"])

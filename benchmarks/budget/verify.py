@@ -329,8 +329,65 @@ def verify_grid_time(data, rows):
     check(rows == expected, "grid deadline")
 
 
+def verify_launch(output, dev, panel, settings):
+    skip = json.loads((output / "skip.json").read_text())
+    with (output / "launch.csv").open() as stream:
+        rows = list(csv.DictReader(stream))
+    actual = {(r["method"], r["N"]): r for r in rows}
+    keys = {(m, str(n)) for m in METHODS for n in (*NS, "all")}
+    check(len(actual) == len(rows) and set(actual) == keys, "launch design")
+    for m in METHODS:
+        active = [n for n in NS if settings[m][str(n)]["V"]]
+
+        def risk(k):
+            return fmean(
+                cost(path[k], n) / cost(path[0], n)
+                for (_, method, _), path in dev.items()
+                if method == m
+                for n in active
+            )
+
+        budget = min(range(2, 21, 2), key=risk) if active else 0
+        check(
+            skip[m] == {str(n): budget if n in active else 0 for n in NS}, "skip budget"
+        )
+        for volume in (*NS, "all"):
+            r = actual[m, str(volume)]
+            group = [
+                (n, p)
+                for (_, method, _, n), p in panel.items()
+                if method == m and volume in ("all", n)
+            ]
+            started = [p["V"]["trials"] for n, p in group if n in active]
+            bills = [
+                (cost(p[str(budget if n in active else 0)], n), cost(p["V"], n))
+                for n, p in group
+            ]
+            expected = dict(
+                decisions=len(group),
+                launches=len(started),
+                launch_rate=len(started) / len(group),
+                skip_calls_if_started=budget if started else None,
+                V_calls_if_started=fmean(started) if started else None,
+                V_gain=fmean(1 - y / x for x, y in bills),
+                saved_ns=fmean(x - y for x, y in bills),
+                V_losses=sum(y > x for x, y in bills),
+            )
+            for key, value in expected.items():
+                if value is None:
+                    check(r[key] == "", (m, volume, key))
+                else:
+                    check(
+                        math.isclose(
+                            float(r[key]), value, abs_tol=1e-14, rel_tol=1e-12
+                        ),
+                        (m, volume, key),
+                    )
+
+
 def verify(output=HERE):
-    settings = calibrate(raw("development"))
+    dev = raw("development")
+    settings = calibrate(dev)
     check(settings == json.loads((HERE / "settings.json").read_text()), "settings")
     data = raw("evaluation")
     verify_grid_time(data, read("grid_time.csv"))
@@ -349,6 +406,8 @@ def verify(output=HERE):
     primary = verify_primary(output, panel)
     verify_history(output, panel)
     verify_equal_calls(output, data)
+    verify_launch(output, dev, panel, settings)
+    print("history, equal-call pairs, grid deadline and launch decisions verified")
     for name in ("costs.csv", "contrasts.csv"):
         table = checked_table(output, name)
         for r in table:

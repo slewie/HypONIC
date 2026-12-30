@@ -6,7 +6,7 @@ from statistics import mean
 
 from benchmarks.noisy.run import ROOT
 
-from .archive import BUDGETS, PLAN
+from .archive import BUDGETS, PLAN, controls, load, outcome, restore
 
 
 def first_positive(history, saving, step=1):
@@ -71,3 +71,52 @@ def equal_calls(data):
                         (r - t) / r for r, t in zip(ref, alt, strict=True)
                     ),
                 )
+
+
+def fit_skip(settings):
+    """Reuse the development launch decision, fit one size conditional on launch."""
+    pairs = load("development")
+    train, checks = restore(pairs), controls(pairs)
+    result = {}
+    for m in PLAN["methods"]:
+        volumes = [n for n in PLAN["requests"] if settings[m][str(n)]["V"] > 0]
+
+        def loss(k):
+            values = []
+            for (b, method, _), path in train.items():
+                if method == m:
+                    for n in volumes:
+                        row = outcome(path[k], checks[b], n)
+                        values.append(Fraction(row["total"], row["keep"]))
+            return mean(values)
+
+        k = min(BUDGETS[1:], key=loss) if volumes else 0
+        result[m] = {str(n): k if n in volumes else 0 for n in PLAN["requests"]}
+    return result
+
+
+def launch_summary(data, skip):
+    for method in PLAN["methods"]:
+        for n in [*PLAN["requests"], "all"]:
+            rows = [
+                (row[str(skip[m][str(v)])], row["V"])
+                for (_, m, _, v), row in data
+                if m == method and n in ("all", v)
+            ]
+            launches = sum(x["trials"] > 0 for x, y in rows)
+            yield dict(
+                method=method,
+                N=n,
+                decisions=len(rows),
+                launches=launches,
+                launch_rate=launches / len(rows),
+                skip_calls_if_started=sum(x["trials"] for x, y in rows) / launches
+                if launches
+                else None,
+                V_calls_if_started=sum(y["trials"] for x, y in rows) / launches
+                if launches
+                else None,
+                V_gain=mean((x["total"] - y["total"]) / x["total"] for x, y in rows),
+                saved_ns=mean(x["total"] - y["total"] for x, y in rows),
+                V_losses=sum(x["total"] < y["total"] for x, y in rows),
+            )

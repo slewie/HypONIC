@@ -115,3 +115,25 @@ ID for every block. A [separate checksum](grid_lock.json) binds them to
 the unchanged original lock. The pilot checks both before scoring.
 Use the policy module to regenerate both sets of files. The independent
 verifier sums the raw grid pairs up to the deadline and checks both fields.
+
+### Additional analyses after review (2026-12-30)
+
+The pilot and verifier commands above also generate and independently
+check these retrospective analyses. All use the original primary cost
+scenario and leave the v1 criteria and selected policies intact.
+
+* [History](history.json) compares the whole development wall clock with
+  the margin on mean paired percentages and with mean time saved. The
+  first strictly profitable count uses exact fractions before rounding.
+* [Equal calls](equal_calls.csv) holds the block, seed, N and trial count
+  fixed. The reference is Local, with worker and coordinator time included.
+* [Launch decisions](launch.csv) separate starting a search from sizing it.
+  The [single positive budget](skip.json) reuses the N values where V
+  starts. Within each method, minimize mean total / keep on development
+  over those volumes and budgets 2, 4, …, 20, breaking ties toward fewer
+  calls. Skip all other volumes. A blank conditional mean indicates no
+  launches. V_gain uses the simpler policy as reference and saved_ns
+  averages its total minus V's total over all decisions in the row.
+
+The verifier requires canonical v1 scenario keys, including factor 1
+written as 1, and independently checks primary.json against raw blocks.

@@ -13,7 +13,7 @@ from benchmarks.noisy.analysis import require, write_csv
 from benchmarks.noisy.run import digest
 
 from .archive import HERE, PLAN, BUDGETS, load, restore, controls, reconcile, outcome
-from .diagnostics import equal_calls, history_summary
+from .diagnostics import equal_calls, history_summary, fit_skip, launch_summary
 from .policy import freeze, NS, STEP, METHODS, save
 
 CONTRASTS = (
@@ -165,6 +165,8 @@ def bootstrap(values):
 
 def run(output=HERE):
     settings, actions = locked()
+    skip = fit_skip(settings)
+    save(output / "skip.json", skip)
     pairs = load("evaluation")
     paths, checks = restore(pairs), controls(pairs)
     reconcile(pairs, paths, checks)
@@ -174,6 +176,7 @@ def run(output=HERE):
         data = list(records(paths, checks, settings, actions, factor, calls))
         if primary:
             save(output / "history.json", history_summary(data))
+            write_csv(output / "launch.csv", list(launch_summary(data, skip)))
             write_csv(output / "equal_calls.csv", list(equal_calls(data)))
         for m in [*METHODS, "grid"]:
             for n in [*NS, "all"]:
