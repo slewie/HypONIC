@@ -1,5 +1,6 @@
 """M17 archival accounting and information boundaries."""
 
+import csv
 import json
 from dataclasses import replace
 from statistics import mean
@@ -195,6 +196,43 @@ def test_reproduction_and_independent_check(tmp_path, monkeypatch):
             verify.raw("evaluation"),
             json.loads((archive.HERE / "settings.json").read_text()),
         )
+
+
+@pytest.mark.parametrize("offset", [0, 1], ids=["fake-first", "fake-last"])
+def test_duplicate_gain_rejected_before_mapping(tmp_path, offset):
+    name = "contrasts.csv"
+    with (archive.HERE / name).open(newline="") as stream:
+        rows = list(csv.reader(stream))
+    col = rows[0].index("gain")
+    primary = next(r for r in rows if r[:5] == ["local", "all", "1", "0", "A/V"])
+    for row in rows:
+        row.insert(col, row[col])
+    primary[col + offset] = "0.08"
+    with (tmp_path / name).open("w", newline="") as stream:
+        csv.writer(stream).writerows(rows)
+    with pytest.raises(ValueError, match="contrasts.csv: duplicate header"):
+        verify.checked_table(tmp_path, name)
+
+
+@pytest.mark.parametrize("name", sorted(verify.HEADERS))
+@pytest.mark.parametrize("change", ["rename", "reorder", "short", "long"])
+def test_csv_contract(tmp_path, name, change):
+    with (archive.HERE / name).open(newline="") as stream:
+        reader = csv.reader(stream)
+        header, row = next(reader), next(reader)
+    if change == "rename":
+        header[-1] = "not_" + header[-1]  # Includes winner in choices.csv.
+    elif change == "reorder":
+        header[0], header[1] = header[1], header[0]
+    elif change == "short":
+        row.pop()
+    else:
+        row.append("")
+    with (tmp_path / name).open("w", newline="") as stream:
+        csv.writer(stream).writerows([header, row])
+    message = "unexpected header" if change in ("rename", "reorder") else "fields"
+    with pytest.raises(ValueError, match=message):
+        verify.read(name, tmp_path)
 
 
 @pytest.mark.parametrize(

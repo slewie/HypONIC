@@ -14,15 +14,52 @@ METHODS = ("random", "local", "tpe")
 NS = (10, 100, 1000, 10000)
 KS = range(0, 21, 2)
 
+# Keep the export contract independent of the writers. Order matters for
+# choices, whose fields are compared with the replayed decision tuples.
+HEADERS = {
+    "choices.csv": "block method seed N A reason winner",
+    "winners.csv": "block method seed 0 2 4 6 8 10 12 14 16 18 20 time",
+    "grid_time.csv": "block trials winner",
+    "costs.csv": (
+        "method N factor checks policy paths trials work coord confirmation "
+        "total gain errors over failed losses"
+    ),
+    "contrasts.csv": (
+        "method N factor checks pair gain median loo_min loo_max worst losses "
+        "changed_calls changed_id failed ref_failed margin_ns"
+    ),
+    "equal_calls.csv": "N calls method pairs local_ns method_ns gain_vs_local",
+    "launch.csv": (
+        "method N decisions launches launch_rate skip_calls_if_started "
+        "V_calls_if_started V_gain saved_ns V_losses"
+    ),
+}
+
 
 def check(ok, detail):
     if not ok:
         raise ValueError(f"Independent replay mismatch: {detail}")
 
 
-def read(name):
-    with (HERE / name).open() as stream:
-        return list(csv.DictReader(stream))
+def read(name, directory=HERE):
+    """Reject ambiguous columns and ragged records before mapping values."""
+    expected = HEADERS[name].split()
+    rows = []
+    with (directory / name).open(encoding="utf-8", newline="") as stream:
+        reader = csv.reader(stream, strict=True)
+        try:
+            header = next(reader, [])
+            check(len(header) == len(set(header)), f"{name}: duplicate header")
+            check(header == expected, f"{name}: unexpected header {header!r}")
+            for fields in reader:
+                check(
+                    len(fields) == len(header),
+                    f"{name}:{reader.line_num}: expected {len(header)} fields, got {len(fields)}",
+                )
+                rows.append(dict(zip(header, fields, strict=True)))
+        except csv.Error as exc:
+            raise ValueError(f"{name}:{reader.line_num}: {exc}") from exc
+    return rows
 
 
 def raw(series):
@@ -216,8 +253,7 @@ def expected_keys(name):
 
 
 def checked_table(output, name):
-    with (output / name).open() as stream:
-        table = list(csv.DictReader(stream))
+    table = read(name, output)
     label = "policy" if name == "costs.csv" else "pair"
     keys = [
         tuple(r[k] for k in ("method", "N", "factor", "checks", label)) for r in table
@@ -293,8 +329,7 @@ def verify_history(output, panel):
 
 
 def verify_equal_calls(output, data):
-    with (output / "equal_calls.csv").open() as stream:
-        rows = list(csv.DictReader(stream))
+    rows = read("equal_calls.csv", output)
     actual = {(int(r["N"]), int(r["calls"]), r["method"]): r for r in rows}
     keys = {(n, k, m) for n in NS for k in range(2, 21, 2) for m in ("random", "tpe")}
     check(len(actual) == len(rows) and set(actual) == keys, "equal calls design")
@@ -331,8 +366,7 @@ def verify_grid_time(data, rows):
 
 def verify_launch(output, dev, panel, settings):
     skip = json.loads((output / "skip.json").read_text())
-    with (output / "launch.csv").open() as stream:
-        rows = list(csv.DictReader(stream))
+    rows = read("launch.csv", output)
     actual = {(r["method"], r["N"]): r for r in rows}
     keys = {(m, str(n)) for m in METHODS for n in (*NS, "all")}
     check(len(actual) == len(rows) and set(actual) == keys, "launch design")

@@ -137,3 +137,7 @@ scenario and leave the v1 criteria and selected policies intact.
 
 The verifier requires canonical v1 scenario keys, including factor 1
 written as 1, and independently checks primary.json against raw blocks.
+All seven CSV files must use the exact column names and order in
+[HEADERS](verify.py). The verifier rejects duplicate headings and rows
+with missing or extra cells before mapping values to names. Preserve
+empty cells such as a missing winner when exporting a table.
