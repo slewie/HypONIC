@@ -1,5 +1,8 @@
 # HAR validation strategies · decision
 
+Follow-up completed on [day-ahead electricity forecasts](../../load/RESULTS.md).
+The unchanged rule failed the independent screen.
+
 [Protocol fixed before fitting](README.md) · [Measured comparisons](measurements.md) · [Panel results](panels.csv)
 
 **Only Conservative qualified for further evaluation. Keep it experimental.**

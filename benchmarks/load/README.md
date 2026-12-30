@@ -1,5 +1,7 @@
 # Day-ahead load forecasting · prospective decision protocol
 
+[Results and recommendation](RESULTS.md)
+
 Test the [HAR refusal rule](../har/validation/README.md) unchanged on
 a different domain, forecast horizon, loss and set of groups. This is
 a public-data replay. The incumbent and deployment costs are simulated.
@@ -83,3 +85,29 @@ experimental. The screen is a project decision heuristic. Shared weather,
 calendar and repeated decisions limit independence. No threshold tuning
 or significance claims. Report the uncorrected seasonal forecast separately
 as a sensitivity check on the incumbent.
+
+## Reproduce from the repository root
+
+Use the project's test extras. The archived run used Python 3.13.13,
+NumPy 2.5.5, pandas 3.1.2 and threadpoolctl 3.8.0. The first command
+recalculates the comparison using just the committed artifacts.
+For the other commands, download the original ZIP linked above as
+`uci321.zip` and leave it compressed. Write to a fresh directory.
+
+```sh
+python -m benchmarks.load.report
+python -m benchmarks.load.verify uci321.zip
+python -m benchmarks.load.replay uci321.zip tasks/build/load/new
+python -m benchmarks.load.report tasks/build/load/new
+python -m benchmarks.load.verify uci321.zip tasks/build/load/new
+python -m pytest -q tests/test_load_replay.py tests/test_har_validation.py
+```
+
+`choices.json.gz` stores out-of-fold mean absolute errors in repeat,
+development client and grid order, plus decisions. `transfer.json`
+binds the uncompressed choices by digest and stores held-out errors
+in transfer client and listed setting order. All indices start at zero.
+The [verification script](verify.py) reconstructs scores using another
+implementation of the features, fitting and policy logic. Numerical
+agreement is checked with absolute and relative tolerances of 1e-8.
+Raw source data are excluded from the repository.
