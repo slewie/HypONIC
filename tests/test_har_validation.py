@@ -6,6 +6,7 @@ import numpy as np
 from benchmarks.compare import single_worker
 from benchmarks.har.model import Sample, Fold
 from benchmarks.har.validation.select import Validation, SLICES, search
+from benchmarks.har.validation.report import pick, screen
 
 from benchmarks.har.stability.design import PEOPLE, layout, subjects
 from benchmarks.har.validation.design import PANELS, allow, design
@@ -71,3 +72,45 @@ def test_quadratic_scores_match_direct_ridge_and_group_weighting():
                 winner, trace = search(validation, m, d, 0, mode)
                 assert winner["index"] == np.argmin([np.mean(s) for _, s in trace])
                 assert winner["winner"]["x"] == trace[winner["index"]][0]
+
+
+def test_fallback_is_specific_to_incumbent_and_budget():
+    task = dict(
+        accept=True,
+        accept_alt=False,
+        accept_short=True,
+        Repeated=dict(winner={"x": [0.1]}, short={"x": [0.2]}),
+        Grouped=dict(winner={"x": [0.3]}),
+    )
+    assert pick(task, "Conservative", "main") == [0.1]
+    assert pick(task, "Conservative", "alternate") is None
+    assert pick(task, "Conservative", "matched") == [0.2]
+    assert pick(task, "Grouped", "matched") == [0.3]
+    assert pick(task, "Repeated", "alternate") == [0.1]
+
+
+def test_product_screen_rejects_do_nothing_and_wave_reversal():
+    rows = [
+        dict(
+            panel=p,
+            study="main",
+            strategy=m,
+            loss=0.3,
+            accuracy=90.0,
+            accuracy_delta=0.0,
+            gain=g,
+            harm=h,
+            useful=0.0,
+            change=0.0,
+        )
+        for p in PANELS
+        for m, g, h in (("Grouped", -2.0, 0.4), ("Conservative", 0.0, 0.0))
+    ]
+    assert not screen(rows, "Conservative")["vs_center"]
+    for r in rows[1::2]:
+        r.update(gain=1.0, harm=0.25)
+    assert all(screen(rows, "Conservative").values())
+    for r in rows[1::2]:
+        if r["panel"] >= 21:
+            r["gain"] = -2.1
+    assert not screen(rows, "Conservative")["waves"]
